@@ -63,6 +63,18 @@ var _kill_y := -1000.0
 var STATIONS: Array = []  ## [{"label","spawn","face","section"}, ...]
 var CLUSTERS: Array = []  ## [{"section","label","x","z","bodies"}, ...] -- every Obs* body, by row
 
+# DEBUG PROBE — remove before gates: per-tick rider telemetry (T12 scrub campaign + every ride).
+const PROBE_CAPTURE_DIR := "res://tools/probe/captures"  ## DEBUG PROBE — git-excluded via tools/probe/
+const PROBE_FLUSH_TICKS := 30  ## DEBUG PROBE — CSV flush cadence (events flush immediately)
+const PROBE_COLUMNS := "tick,station,x,y,z,vx,vy,vz,hspeed,floor,jump,restart,obs,event"  ## DEBUG PROBE
+var _probe_file: FileAccess  ## DEBUG PROBE
+var _probe_path := ""  ## DEBUG PROBE
+var _probe_live := false  ## DEBUG PROBE — false until the first reset places the rider
+var _probe_restart := false  ## DEBUG PROBE — next row is the first tick after a reset (#20 stale floor)
+var _probe_prev_z := 0.0  ## DEBUG PROBE — rider z on the previous logged tick (row crossings)
+var _probe_prev_obs: Array = []  ## DEBUG PROBE — Obs* names in contact on the previous tick
+var _probe_station := -1  ## DEBUG PROBE — station on the previous tick (checkpoint advances)
+
 @onready var _player: Player = $Player
 @onready var _speed_label: Label = $HUD/SpeedLabel
 @onready var _station_label: Label = $HUD/StationLabel
@@ -91,6 +103,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(_delta: float) -> void:
 	var speed := Vector2(_player.velocity.x, _player.velocity.z).length()
 	_speed_label.text = "%.2f m/s" % speed
+	_probe_tick(speed)  ## DEBUG PROBE
 	if _player.global_position.y < _kill_y:
 		_reset_to_station()
 		return
@@ -98,10 +111,12 @@ func _physics_process(_delta: float) -> void:
 
 
 func _reset_to_station() -> void:
+	_probe_on_reset()  ## DEBUG PROBE
 	var s: Dictionary = STATIONS[_station]
 	_player.teleport(s["spawn"], s["face"])
 	_player.velocity = (s["face"] as Vector3) * SPAWN_SPEED  # teleport() zeroes velocity
 	_station_label.text = s["label"]
+	_probe_begin()  ## DEBUG PROBE
 
 
 ## Landing past the next station's spawn on the same lane makes it the current
@@ -226,3 +241,90 @@ func _box_body(centre: Vector3, size: Vector3, color: Color) -> StaticBody3D:
 ## Kill-plane tracking (surf_lab R1 #14): the plane sits below every built surface.
 func _track_lowest(y: float) -> void:
 	_lowest_geometry_y = minf(_lowest_geometry_y, y)
+
+
+## DEBUG PROBE — opens the CSV sink once and prints the OBSTACLE_PROBE header.
+func _probe_open() -> void:
+	if _probe_path != "":
+		return
+	var dir := ProjectSettings.globalize_path(PROBE_CAPTURE_DIR)
+	DirAccess.make_dir_recursive_absolute(dir)
+	var stamp := Time.get_datetime_string_from_system().replace(":", "-")
+	_probe_path = "%s/obstacle_%s.csv" % [dir, stamp]
+	_probe_file = FileAccess.open(_probe_path, FileAccess.WRITE)
+	print("OBSTACLE_PROBE: capture=%s FLUSH_TICKS=%d tick_hz=%d kill_y=%.2f | rows read the rider state after the previous player tick; obs = Obs* bodies in slide contact; restart=1 marks the first tick after a reset (#20: skip it); events START/RESET/RESPAWN/STATION:<label>/CLIP:<name>@nx/ny/nz/UNCLIP:<name>/ROW:<section>:<label>:xoff/y/hspeed (rider z crosses the row plane)" % [
+		_probe_path, PROBE_FLUSH_TICKS, Engine.physics_ticks_per_second, _kill_y])
+	if _probe_file:
+		_probe_file.store_line(PROBE_COLUMNS)
+		_probe_file.flush()
+
+
+## DEBUG PROBE — a reset/respawn ends the run in flight (called before the teleport).
+func _probe_on_reset() -> void:
+	_probe_open()
+	if _probe_live:
+		_probe_row(Engine.get_physics_frames(), "RESPAWN" if _player.global_position.y < _kill_y else "RESET", [])
+	if _probe_file:
+		_probe_file.flush()
+
+
+## DEBUG PROBE — called after the teleport: the next logged tick starts a fresh run.
+func _probe_begin() -> void:
+	_probe_live = true
+	_probe_restart = true
+	_probe_prev_z = _player.global_position.z
+	_probe_prev_obs = []
+	_probe_station = _station
+
+
+## DEBUG PROBE — one CSV row per physics tick with contact, row-crossing and station events.
+func _probe_tick(speed: float) -> void:
+	if not _probe_live:
+		return
+	var p := _player.global_position
+	var tick := Engine.get_physics_frames()
+	var events: Array = []
+	if _probe_restart:
+		events.append("START")
+	if _station != _probe_station:
+		events.append("STATION:%s" % STATIONS[_station]["label"])
+		_probe_station = _station
+	var obs: Array = []
+	for i in _player.get_slide_collision_count():
+		var c := _player.get_slide_collision(i)
+		var body := c.get_collider() as Node
+		if body == null or not String(body.name).begins_with("Obs"):
+			continue
+		var obs_name := String(body.name)
+		if obs.has(obs_name):
+			continue
+		obs.append(obs_name)
+		if not _probe_prev_obs.has(obs_name):
+			var n := c.get_normal()
+			events.append("CLIP:%s@%.2f/%.2f/%.2f" % [obs_name, n.x, n.y, n.z])
+	for prev in _probe_prev_obs:
+		if not obs.has(prev):
+			events.append("UNCLIP:%s" % prev)
+	for cl in CLUSTERS:
+		var cz: float = cl["z"]
+		if absf(p.x - float(cl["x"])) <= LANE_WIDTH and _probe_prev_z > cz and p.z <= cz:
+			events.append("ROW:%s:%s:xoff=%.2f/y=%.2f/hs=%.2f" % [cl["section"], cl["label"], p.x - float(cl["x"]), p.y, speed])
+	_probe_row(tick, "|".join(events), obs)
+	_probe_prev_obs = obs
+	_probe_prev_z = p.z
+	_probe_restart = false
+	if not events.is_empty() or tick % PROBE_FLUSH_TICKS == 0:
+		if _probe_file:
+			_probe_file.flush()
+
+
+## DEBUG PROBE — writes one CSV row of rider state.
+func _probe_row(tick: int, event: String, obs: Array) -> void:
+	if not _probe_file:
+		return
+	var p := _player.global_position
+	var v := _player.velocity
+	_probe_file.store_line("%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d,%d,%s,%s" % [
+		tick, _station, p.x, p.y, p.z, v.x, v.y, v.z, Vector2(v.x, v.z).length(),
+		int(_player.is_on_floor()), int(Input.is_action_pressed(&"jump")), int(_probe_restart),
+		"|".join(obs), event])
