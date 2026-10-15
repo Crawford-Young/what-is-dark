@@ -20,8 +20,10 @@ extends Node3D
 ##   arch   (ARCH rows)   -- speed-cost: floor to a strict ARCH_LINTEL_HEIGHT
 ##     lintel, a ground-level pass; hard-stop: a window sized to the arc over the
 ##     void, HS_ARCH_SILL_HEIGHT to HS_ARCH_LINTEL_HEIGHT.
-## Capsule 0.35 x 1.8 m, origin at the feet: "feet >= sill" means the sill box top
-## sits at the sill height.
+## Capsule 0.35 x 1.8 m, origin at the feet: "feet >= sill" means the sill's ridge
+## apex sits at the sill height. Sill tops are 45 deg ridges and the speed-cost lintel's
+## rider-facing edge is a 45 deg chamfer (user rulings 2026-10-15), so a graze clips
+## and deflects rather than landing (sill) or meeting a vertical face (lintel).
 ## Obstacle bodies are named Obs* and carry no metadata -- the `obstacle` role is
 ## declared in 4.1b's lab fixture manifests (plan R1 #16).
 ## Station cycling follows the gate_lab pattern. The hard-stop lane has one
@@ -32,7 +34,10 @@ extends Node3D
 const LANE_WIDTH := 8.4
 const LINE_MIN_WIDTH := 1.6  ## narrowest opening counted as a line = the arch opening
 const SCREEN_DEPTH := 0.6  ## screen thickness along z
-const OVERHANG := 2.5  ## hard-stop screens reach this far past each lane edge over the void
+const OVERHANG := 8.0  ## hard-stop screens reach this far past each lane edge over the void.
+## Ruled 2.5 m; widened because scripted max-air-turn curves (AIR_ACCEL 150 / AIR_CAP 1.5) strafed
+## out past it and back onto the far floor -- landings crossed the row plane at |x| up to 10.46 m
+## (capsule edge 10.81 m); the screen edge sits at 12.2 m
 const OPENING_WIDTH := 2.0  ## slot and window width
 const ARCH_WIDTH := 1.6  ## arch opening width
 const SILL_HEIGHT := 1.5  ## window sill top (feet), both lanes
@@ -40,6 +45,13 @@ const ARCH_LINTEL_HEIGHT := 2.2  ## speed-cost arch lintel underside (strict, us
 ## 0.4 m over the 1.8 m capsule, so a hopping rider must land within ~0.5 m of the screen
 const HS_ARCH_SILL_HEIGHT := 1.2  ## hard-stop arch window: feet 1.2-2.6 m mid-gap fits every
 const HS_ARCH_LINTEL_HEIGHT := 4.4  ## lip-level jump arc (apex 2.51 m + 1.8 m capsule = 4.31 m)
+const SILL_RIDGE_RISE := SCREEN_DEPTH / 2.0  ## every sill tops out in a 45 deg ridge (user ruling
+## 2026-10-15, "Ridge-top sills"): a square prism turned 45 deg spanning the full depth, its apex
+## at the sill height. Faces steeper than player.gd FLOOR_LIMIT_DEG 38, so a graze clips instead
+## of landing on a flat top and auto-hopping off it (the screen-sweep hop-pad finding).
+const LINTEL_CHAMFER := 0.3  ## speed-cost arch lintel: the rider-facing underside edge is cut
+## back 45 deg by this much (user ruling 2026-10-15, "Chamfer the lintel"), so a head hit deflects
+## down and keeps part of its speed; the 2.2 m clear height holds under the rest of the depth
 
 ## One row per cluster, the same openings in both sections: [kind, centre x],
 ## lane-relative, kind "slot" | "window" | "arch". The openings keep T11's
@@ -163,10 +175,11 @@ func _build_hard_stop(x: float) -> void:
 
 
 ## Builds ROWS[index] as a screen across the lane at x: full-height pillars between
-## the openings, a sill under and a lintel over any opening that stops short of
-## the screen's bottom or top. Every box is its own Obs* body named
-## Obs<section tag><row number><part><letter>, e.g. ObsHS6SillB. The cluster's
-## "openings" ([{"x0","x1","y0","y1"}], lane-absolute) is the bypass sweep's contract.
+## the openings, a ridge-topped sill under and a lintel over any opening that stops
+## short of the screen's bottom or top (the speed-cost lintel chamfered). Every box is
+## its own Obs* body named Obs<section tag><row number><part><letter>, e.g. ObsHS6SillB.
+## The cluster's "openings" ([{"x0","x1","y0","y1"}], lane-absolute) is the bypass
+## sweep's contract.
 func _build_row(section: String, tag: String, index: int, x: float) -> void:
 	var z := _row_z(index)
 	var bottom := 0.0 if section == "speed_cost" else -FLOOR_THICKNESS
@@ -180,12 +193,15 @@ func _build_row(section: String, tag: String, index: int, x: float) -> void:
 		if o["x0"] > cursor:
 			bodies.append(_add_screen_box("Obs%s%dPillar%s" % [tag, index + 1, letter], z,
 				cursor, o["x0"], bottom, WALL_HEIGHT))
+		var part := "Obs%s%d%%s%s" % [tag, index + 1, letter]
 		if o["y0"] > bottom:
-			bodies.append(_add_screen_box("Obs%s%dSill%s" % [tag, index + 1, letter], z,
-				o["x0"], o["x1"], bottom, o["y0"]))
-		if o["y1"] < WALL_HEIGHT:
-			bodies.append(_add_screen_box("Obs%s%dLintel%s" % [tag, index + 1, letter], z,
-				o["x0"], o["x1"], o["y1"], WALL_HEIGHT))
+			bodies.append(_add_screen_box(part % "Sill", z, o["x0"], o["x1"], bottom, o["y0"] - SILL_RIDGE_RISE))
+			bodies.append(_add_diamond(part % "Ridge", Vector3((o["x0"] + o["x1"]) / 2.0,
+				o["y0"] - SILL_RIDGE_RISE, z), o["x1"] - o["x0"], SILL_RIDGE_RISE))
+		if o["y1"] < WALL_HEIGHT and section == "speed_cost":
+			bodies.append_array(_add_chamfered_lintel(part, z, o["x0"], o["x1"], o["y1"]))
+		elif o["y1"] < WALL_HEIGHT:
+			bodies.append(_add_screen_box(part % "Lintel", z, o["x0"], o["x1"], o["y1"], WALL_HEIGHT))
 		cursor = o["x1"]
 	if x + half > cursor:
 		bodies.append(_add_screen_box("Obs%s%dPillar%s" % [tag, index + 1, String.chr(65 + openings.size())],
@@ -213,8 +229,35 @@ func _row_openings(section: String, index: int, x: float, bottom: float) -> Arra
 
 
 func _add_screen_box(obs_name: String, z: float, x0: float, x1: float, y0: float, y1: float) -> StaticBody3D:
-	var body := _box_body(Vector3((x0 + x1) / 2.0, (y0 + y1) / 2.0, z),
-		Vector3(x1 - x0, y1 - y0, SCREEN_DEPTH), Color(0.85, 0.45, 0.15))
+	return _add_obs(obs_name, Vector3((x0 + x1) / 2.0, (y0 + y1) / 2.0, z), Vector3(x1 - x0, y1 - y0, SCREEN_DEPTH))
+
+
+## A square prism along x turned 45 deg about x: a diamond in the y-z plane reaching
+## `reach` from its centre in +-y and +-z, so its faces sit at 45 deg.
+func _add_diamond(obs_name: String, centre: Vector3, width: float, reach: float) -> StaticBody3D:
+	var side := reach * sqrt(2.0)
+	return _add_obs(obs_name, centre, Vector3(width, side, side), PI / 4.0)
+
+
+## A lintel from `y1` to the screen top whose rider-facing (+z) underside edge is cut
+## back 45 deg by LINTEL_CHAMFER: a full-depth box above the chamfer, a base box behind
+## it, and a diamond whose lower-front face IS the chamfer (the rest of it lies inside
+## the other two boxes).
+func _add_chamfered_lintel(part: String, z: float, x0: float, x1: float, y1: float) -> Array:
+	var c := LINTEL_CHAMFER
+	var front := z + SCREEN_DEPTH / 2.0
+	var x := (x0 + x1) / 2.0
+	return [
+		_add_screen_box(part % "Lintel", z, x0, x1, y1 + c, WALL_HEIGHT),
+		_add_obs(part % "LintelBase", Vector3(x, y1 + c / 2.0, (z - SCREEN_DEPTH / 2.0 + front - c) / 2.0),
+			Vector3(x1 - x0, c, SCREEN_DEPTH - c)),
+		_add_diamond(part % "Chamfer", Vector3(x, y1 + c, front - c), x1 - x0, c),
+	]
+
+
+func _add_obs(obs_name: String, centre: Vector3, size: Vector3, tilt_x := 0.0) -> StaticBody3D:
+	var body := _box_body(centre, size, Color(0.85, 0.45, 0.15))
+	body.rotation.x = tilt_x
 	body.name = obs_name
 	$Geometry.add_child(body)
 	return body

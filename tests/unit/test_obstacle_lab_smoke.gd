@@ -17,11 +17,24 @@ func _capsule(lab: Node3D) -> CapsuleShape3D:
 	return lab.get_node("Player/Collider").shape
 
 
+## A box body's world extents as [x0, x1, y0, y1, z0, z1]. Screen boxes only ever turn
+## about x (asserted), so this is an axis-aligned prism along x and its x/y extents are
+## EXACTLY its cross-section seen down the lane -- a ridge or chamfer diamond projects to
+## a rectangle -- which keeps the tiling check exact.
+func _extents_of(body: Node3D) -> Array:
+	var half: Vector3 = (body.get_node("Col").shape as BoxShape3D).size / 2.0
+	var b: Basis = body.transform.basis
+	assert_true(b.x.is_equal_approx(Vector3.RIGHT), "%s turns about more than x" % body.name)
+	var p := body.position
+	var e := Vector3.ZERO
+	for axis in 3:
+		e[axis] = absf(b.x[axis]) * half.x + absf(b.y[axis]) * half.y + absf(b.z[axis]) * half.z
+	return [p.x - e.x, p.x + e.x, p.y - e.y, p.y + e.y, p.z - e.z, p.z + e.z]
+
+
 ## A body's x/y cross-section as [x0, x1, y0, y1].
 func _section_of(body: Node3D) -> Array:
-	var size: Vector3 = (body.get_node("Col").shape as BoxShape3D).size
-	var p := body.position
-	return [p.x - size.x / 2.0, p.x + size.x / 2.0, p.y - size.y / 2.0, p.y + size.y / 2.0]
+	return _extents_of(body).slice(0, 4)
 
 
 func _opening_rects(openings: Array) -> Array:
@@ -33,7 +46,9 @@ func _opening_rects(openings: Array) -> Array:
 
 ## Errors where solid boxes and openings fail to tile [lo, hi] x [bottom, top] exactly.
 ## Every vertical strip between consecutive x breakpoints must be stacked bottom to top
-## with no gap (a hidden passage) and no overlap (an opening a box fills).
+## with no gap (a hidden passage) and no overlap (an opening a box fills). Solids may
+## overlap each other (a ridge diamond sinks into its sill box), so a strip's solid spans
+## are merged first; an opening may still not touch any of them.
 func _tiling_errors(solids: Array, openings: Array, lo: float, hi: float, bottom: float, top: float) -> Array:
 	var errors := []
 	var xs := [lo, hi]
@@ -46,8 +61,12 @@ func _tiling_errors(solids: Array, openings: Array, lo: float, hi: float, bottom
 		if xs[i + 1] - xs[i] < EPS:
 			continue
 		var mid: float = (xs[i] + xs[i + 1]) / 2.0
-		var spans := []
-		for r in solids + openings:
+		var solid := []
+		for r in solids:
+			if r[0] < mid and mid < r[1]:
+				solid.append([r[2], r[3]])
+		var spans := _merged(solid)
+		for r in openings:
 			if r[0] < mid and mid < r[1]:
 				spans.append([r[2], r[3]])
 		spans.sort_custom(func(a, b): return a[0] < b[0])
@@ -59,6 +78,18 @@ func _tiling_errors(solids: Array, openings: Array, lo: float, hi: float, bottom
 		if absf(cursor - top) > EPS:
 			errors.append("x=%.2f: column ends at y %.2f, not %.2f" % [mid, cursor, top])
 	return errors
+
+
+## Union of [y0, y1] spans as sorted disjoint spans (touching spans join).
+func _merged(spans: Array) -> Array:
+	spans.sort_custom(func(a, b): return a[0] < b[0])
+	var out := []
+	for s in spans:
+		if not out.is_empty() and s[0] <= out[-1][1] + EPS:
+			out[-1][1] = maxf(out[-1][1], s[1])
+		else:
+			out.append([s[0], s[1]])
+	return out
 
 
 func _screen_bounds(lab: Node3D, c: Dictionary) -> Array:
@@ -111,6 +142,10 @@ func test_tiling_check_catches_a_hidden_gap_and_a_filled_opening() -> void:
 	var filled := solids + [[-1.0, 1.0, 1.5, 12.0]]
 	assert_eq(_tiling_errors(filled, window, -4.2, 4.2, 0.0, 12.0).size(), 1, "box inside the window")
 	assert_gt(_tiling_errors(solids, window, -4.2, 5.0, 0.0, 12.0).size(), 0, "screen short of the wall")
+	var ridged := [[-4.2, -1.0, 0.0, 12.0], [1.0, 4.2, 0.0, 12.0], [-1.0, 1.0, 0.0, 1.2], [-1.0, 1.0, 0.9, 1.5]]
+	assert_eq(_tiling_errors(ridged, window, -4.2, 4.2, 0.0, 12.0), [], "a ridge sunk into its sill")
+	var proud := [[-4.2, -1.0, 0.0, 12.0], [1.0, 4.2, 0.0, 12.0], [-1.0, 1.0, 0.0, 1.2], [-1.0, 1.0, 0.9, 1.6]]
+	assert_eq(_tiling_errors(proud, window, -4.2, 4.2, 0.0, 12.0).size(), 1, "a ridge poking into the window")
 
 
 func test_each_screen_is_solid_wall_to_wall_and_full_height_except_its_openings() -> void:
@@ -124,13 +159,19 @@ func test_each_screen_is_solid_wall_to_wall_and_full_height_except_its_openings(
 		assert_eq(errors, [], "%s %s" % [c["section"], c["label"]])
 
 
+## Every box stays inside its row's SCREEN_DEPTH slab, and the slab is solid front to
+## back somewhere (the plain pillar/sill/lintel boxes span it exactly).
 func test_every_screen_box_sits_in_the_row_plane() -> void:
 	var lab := _lab()
+	var half: float = lab.SCREEN_DEPTH / 2.0
 	for c in lab.CLUSTERS:
+		var full := 0
 		for body in c["bodies"]:
-			var size: Vector3 = (body.get_node("Col").shape as BoxShape3D).size
-			assert_almost_eq(body.position.z, c["z"], EPS, body.name)
-			assert_almost_eq(size.z, lab.SCREEN_DEPTH, EPS, body.name)
+			var e := _extents_of(body)
+			assert_true(e[4] >= c["z"] - half - EPS and e[5] <= c["z"] + half + EPS, "%s leaves the slab" % body.name)
+			if absf(e[4] - (c["z"] - half)) < EPS and absf(e[5] - (c["z"] + half)) < EPS:
+				full += 1
+		assert_gt(full, 0, "%s %s" % [c["section"], c["label"]])
 
 
 func test_every_row_has_two_or_three_openings_a_rider_fits() -> void:
@@ -144,9 +185,78 @@ func test_every_row_has_two_or_three_openings_a_rider_fits() -> void:
 			assert_true(o["y1"] - o["y0"] >= height, "%s opening %s shorter than the capsule" % [where, o])
 
 
+func _ray(lab: Node3D, from: Vector3, to: Vector3) -> Dictionary:
+	return lab.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to))
+
+
+## Down-rays across each sill's depth in the live physics space (user ruling 2026-10-15,
+## "Ridge-top sills"): every hit off the apex is steeper than the player's floor limit, so a
+## graze clips instead of landing and auto-hopping, and the apex sits at the opening's sill
+## height, so the window does not shrink.
+func test_every_sill_top_is_a_ridge_steeper_than_the_floor_limit() -> void:
+	var lab := _lab()
+	await wait_physics_frames(1)
+	var floor_ny := cos(deg_to_rad(Player.FLOOR_LIMIT_DEG))
+	var sills := 0
+	for c in lab.CLUSTERS:
+		var bottom: float = _screen_bounds(lab, c)[2]
+		for o in c["openings"]:
+			if o["y0"] <= bottom + EPS:
+				continue
+			sills += 1
+			var x: float = (o["x0"] + o["x1"]) / 2.0
+			var where := "%s %s sill at x %.2f" % [c["section"], c["label"], x]
+			var apex := _ray(lab, Vector3(x, o["y0"] + 1.0, c["z"]), Vector3(x, o["y0"] - 1.0, c["z"]))
+			assert_false(apex.is_empty(), where)
+			if apex.is_empty():
+				continue
+			assert_almost_eq(apex["position"].y, o["y0"], 0.01, "%s: apex at the sill height" % where)
+			for k in 12:
+				var dz := -0.275 + 0.05 * k
+				var hit := _ray(lab, Vector3(x, o["y0"] + 1.0, c["z"] + dz), Vector3(x, o["y0"] - 1.0, c["z"] + dz))
+				assert_false(hit.is_empty(), "%s dz %.3f" % [where, dz])
+				if not hit.is_empty():
+					assert_lt(hit["normal"].y, floor_ny, "%s dz %.3f: floor-classified sill face" % [where, dz])
+					assert_true(hit["position"].y <= o["y0"] + EPS, "%s dz %.3f: above the apex" % [where, dz])
+	assert_eq(sills, 14, "5 windows per lane + 4 hard-stop arch sills")
+
+
+## Up-rays under the speed-cost arch lintel (user ruling 2026-10-15, "Chamfer the lintel"):
+## the back of the underside keeps the strict 2.2 m clear height, the rider-facing edge is a
+## ~45 deg chamfer facing down and toward the rider, so a head hit deflects down instead of
+## meeting a vertical face.
+func test_speed_cost_arch_lintels_are_chamfered_toward_the_rider() -> void:
+	var lab := _lab()
+	await wait_physics_frames(1)
+	var lintels := 0
+	for c in lab.CLUSTERS:
+		if c["section"] != "speed_cost":
+			continue
+		for o in c["openings"]:
+			if o["y1"] >= lab.WALL_HEIGHT - EPS:
+				continue
+			lintels += 1
+			var x: float = (o["x0"] + o["x1"]) / 2.0
+			var where := "%s lintel at x %.2f" % [c["label"], x]
+			var back := _ray(lab, Vector3(x, 1.0, c["z"] - 0.2), Vector3(x, 5.0, c["z"] - 0.2))
+			assert_false(back.is_empty(), where)
+			if not back.is_empty():
+				assert_almost_eq(back["position"].y, o["y1"], 0.01, "%s: clear height" % where)
+				assert_almost_eq(back["normal"].y, -1.0, 0.01, where)
+			var front := _ray(lab, Vector3(x, 1.0, c["z"] + 0.25), Vector3(x, 5.0, c["z"] + 0.25))
+			assert_false(front.is_empty(), where)
+			if not front.is_empty():
+				assert_gt(front["position"].y, o["y1"] + 0.05, "%s: front edge cut back" % where)
+				assert_almost_eq(front["normal"].y, -sqrt(0.5), 0.05, "%s: 45 deg chamfer" % where)
+				assert_almost_eq(front["normal"].z, sqrt(0.5), 0.05, "%s: faces the rider (+z)" % where)
+	assert_eq(lintels, 4, "ARCH-1 x3 + ARCH-PILLAR x1")
+
+
 func test_hard_stop_screens_overhang_the_void_down_to_the_floor_bottom() -> void:
 	var lab := _lab()
-	assert_eq(lab.OVERHANG, 2.5, "user ruling 2026-10-15")
+	# 2.5 m (user ruling 2026-10-15) widened to 8.0 m: scripted max-air-turn curves crossed the
+	# row plane at |x| up to 10.46 m and still landed (capsule edge 10.81 m vs the 12.2 m screen edge)
+	assert_eq(lab.OVERHANG, 8.0, "curve-bypass sizing, #13")
 	for c in lab.CLUSTERS:
 		if c["section"] != "hard_stop":
 			continue
