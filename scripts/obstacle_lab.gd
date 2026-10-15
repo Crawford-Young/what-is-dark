@@ -2,17 +2,26 @@ extends Node3D
 ## Obstacle lab (4.1 T11): parent §5.3's obstacle vocabulary at both bite levels,
 ## two lanes side by side on x. No new mechanic code -- the collision solver
 ## supplies the punishment. Lane (travel along -Z, floor top y = 0):
-##   SPEED-COST: one solid walled straight with an obstacle row every
-##     CLUSTER_SPACING. A clip scrubs speed and breaks the hop chain; the rider
-##     keeps moving.
-##   HARD-STOP: the same rows, each standing mid-gap over a GAP_LENGTH void at
-##     lip level. A clip kills horizontal speed over the drop -> kill plane ->
-##     respawn (the lab's stand-in for the course's existing fall/reset path).
-## Every row leaves 2-3 viable lines at both bite levels (parent §5.3's
-## >=2-lines floor, plan R2 #12). A line is a lateral clear passage of at least
-## LINE_MIN_WIDTH inside the lane. Hurdle bars count as blocking (jumping one is
-## not counted as a line), and over the void an arch's opening is no line: a
-## jump arc mid-gap always reaches its lintel.
+##   SPEED-COST: one solid walled straight with a row every CLUSTER_SPACING.
+##     A clip scrubs speed and breaks the hop chain; the rider keeps moving.
+##   HARD-STOP: the same rows, each mid-gap over a GAP_LENGTH void. A clip kills
+##     horizontal speed over the drop -> kill plane -> respawn (the lab's
+##     stand-in for the course's existing fall/reset path).
+## Every row is a SCREEN (user ruling 2026-10-15, "Screens, both lanes"): wall to
+## wall and full height (WALL_HEIGHT), so there is no over, around or wall-kick
+## path -- the T11 free-standing shapes were optional (probe ride: 6 rows, 0
+## clips). Over the void the screen also overhangs each lane edge by OVERHANG
+## and reaches down to the floor bottom. Its only lines are 2-3 openings per row
+## (parent §5.3's >=2-lines floor, plan R2 #12), each >= LINE_MIN_WIDTH wide,
+## built from the pillar / lintel / sill vocabulary:
+##   slot   (PILLAR rows) -- full height: forces lateral aim.
+##   window (HURDLE rows) -- a sill under feet height SILL_HEIGHT: forces a pass
+##     near the hop apex.
+##   arch   (ARCH rows)   -- speed-cost: floor to a strict ARCH_LINTEL_HEIGHT
+##     lintel, a ground-level pass; hard-stop: a window sized to the arc over the
+##     void, HS_ARCH_SILL_HEIGHT to HS_ARCH_LINTEL_HEIGHT.
+## Capsule 0.35 x 1.8 m, origin at the feet: "feet >= sill" means the sill box top
+## sits at the sill height.
 ## Obstacle bodies are named Obs* and carry no metadata -- the `obstacle` role is
 ## declared in 4.1b's lab fixture manifests (plan R1 #16).
 ## Station cycling follows the gate_lab pattern. The hard-stop lane has one
@@ -20,24 +29,28 @@ extends Node3D
 ## a fall respawns before the row that caused it.
 ## Keys: N/P = next/previous station, R = restart the current station.
 
-const PILLAR_SIZE := Vector3(0.6, 3.0, 0.6)
-const ARCH_OPENING := Vector2(1.6, 2.2)  ## w x h between the pillars, under the lintel
-const HURDLE_HEIGHT := 0.5  ## jumpable: there is no crouch/slide verb
-const HURDLE_DEPTH := 0.3
-const LANE_WIDTH := 8.4  ## exactly three arch footprints (0.6 + 1.6 + 0.6 m each)
-const LINE_MIN_WIDTH := 1.6  ## narrowest passage counted as a line = the arch opening
+const LANE_WIDTH := 8.4
+const LINE_MIN_WIDTH := 1.6  ## narrowest opening counted as a line = the arch opening
+const SCREEN_DEPTH := 0.6  ## screen thickness along z
+const OVERHANG := 2.5  ## hard-stop screens reach this far past each lane edge over the void
+const OPENING_WIDTH := 2.0  ## slot and window width
+const ARCH_WIDTH := 1.6  ## arch opening width
+const SILL_HEIGHT := 1.5  ## window sill top (feet), both lanes
+const ARCH_LINTEL_HEIGHT := 2.2  ## speed-cost arch lintel underside (strict, user ruling 2026-10-15):
+## 0.4 m over the 1.8 m capsule, so a hopping rider must land within ~0.5 m of the screen
+const HS_ARCH_SILL_HEIGHT := 1.2  ## hard-stop arch window: feet 1.2-2.6 m mid-gap fits every
+const HS_ARCH_LINTEL_HEIGHT := 4.4  ## lip-level jump arc (apex 2.51 m + 1.8 m capsule = 4.31 m)
 
-## One row per cluster, the same rows in both sections. Shapes: ["pillar", x] and
-## ["arch", x] by centre, ["hurdle", x_left, x_right]; x is lane-relative and the
-## lane edges sit at +-LANE_WIDTH / 2. Every clear gap is either 0 or a full line.
+## One row per cluster, the same openings in both sections: [kind, centre x],
+## lane-relative, kind "slot" | "window" | "arch". The openings keep T11's
+## lateral line layout; the screen fills everything else.
 const ROWS := [
-	{"label": "PILLAR-1", "shapes": [["pillar", 0.0]]},  ## lines: 2 speed-cost / 2 hard-stop
-	{"label": "HURDLE-3", "shapes": [["hurdle", -2.0, -0.8], ["hurdle", 0.8, 2.0]]},  ## 3 / 3
-	{"label": "ARCH-1", "shapes": [["arch", 0.0]]},  ## 3 / 2
-	{"label": "PILLAR-2", "shapes": [["pillar", -1.4], ["pillar", 1.4]]},  ## 3 / 3
-	{"label": "HURDLE-2",
-		"shapes": [["hurdle", -4.2, -2.4], ["hurdle", -0.8, 0.8], ["hurdle", 2.4, 4.2]]},  ## 2 / 2
-	{"label": "ARCH-PILLAR", "shapes": [["arch", -2.8], ["pillar", 1.4]]},  ## 3 / 2
+	{"label": "PILLAR-1", "openings": [["slot", -2.25], ["slot", 2.25]]},
+	{"label": "HURDLE-3", "openings": [["window", -2.9], ["window", 0.0], ["window", 2.9]]},
+	{"label": "ARCH-1", "openings": [["arch", -2.8], ["arch", 0.0], ["arch", 2.8]]},
+	{"label": "PILLAR-2", "openings": [["slot", -2.9], ["slot", 0.0], ["slot", 2.9]]},
+	{"label": "HURDLE-2", "openings": [["window", -1.6], ["window", 1.6]]},
+	{"label": "ARCH-PILLAR", "openings": [["arch", -2.8], ["slot", 0.0], ["slot", 2.9]]},
 ]
 
 const RUN_UP_LENGTH := 40.0  ## spawn -> first row
@@ -50,7 +63,8 @@ const SPAWN_SPEED := 18.0  ## m/s along the lane at every spawn -- inside the 15
 const SPAWN_HEIGHT := 1.5  ## spawn origin (feet) y: the rider starts airborne, as in gate_lab
 const SPAWN_BACK := 4.0  ## floor extends this far behind the spawn (+z)
 const STATION_INSET := 2.0  ## a hard-stop row station spawns this far past the previous far lip
-const WALL_HEIGHT := 12.0  ## side walls, out of wall-kick reach (gate_lab value)
+const WALL_HEIGHT := 12.0  ## side walls and screen tops, out of wall-kick reach (gate_lab value;
+## scripted wall-kick chains in a lane-width corridor peak at feet 5.1 m)
 const WALL_THICKNESS := 1.0
 const LANE_SPACING := 40.0  ## lane centre-to-centre on x
 const FLOOR_THICKNESS := 1.0
@@ -148,35 +162,59 @@ func _build_hard_stop(x: float) -> void:
 	_add_walls(x, near_z, near_z - RUNOUT_LENGTH)
 
 
-## Builds ROWS[index] across the lane at x, every box its own Obs* body named
-## Obs<section tag><row number><shape><shape letter>[part], e.g. ObsHS6ArchAPillarL.
+## Builds ROWS[index] as a screen across the lane at x: full-height pillars between
+## the openings, a sill under and a lintel over any opening that stops short of
+## the screen's bottom or top. Every box is its own Obs* body named
+## Obs<section tag><row number><part><letter>, e.g. ObsHS6SillB. The cluster's
+## "openings" ([{"x0","x1","y0","y1"}], lane-absolute) is the bypass sweep's contract.
 func _build_row(section: String, tag: String, index: int, x: float) -> void:
 	var z := _row_z(index)
+	var bottom := 0.0 if section == "speed_cost" else -FLOOR_THICKNESS
+	var half := LANE_WIDTH / 2.0 + (0.0 if section == "speed_cost" else OVERHANG)
+	var openings := _row_openings(section, index, x, bottom)
 	var bodies: Array = []
-	var shapes: Array = ROWS[index]["shapes"]
-	for n in shapes.size():
-		var shape: Array = shapes[n]
-		var obs_name := "Obs%s%d%s%s" % [tag, index + 1, (shape[0] as String).capitalize(), String.chr(65 + n)]
-		match shape[0]:
-			"pillar":
-				bodies.append(_add_obstacle(obs_name, Vector3(x + shape[1], PILLAR_SIZE.y / 2.0, z), PILLAR_SIZE))
+	var cursor := x - half
+	for n in openings.size():
+		var o: Dictionary = openings[n]
+		var letter := String.chr(65 + n)
+		if o["x0"] > cursor:
+			bodies.append(_add_screen_box("Obs%s%dPillar%s" % [tag, index + 1, letter], z,
+				cursor, o["x0"], bottom, WALL_HEIGHT))
+		if o["y0"] > bottom:
+			bodies.append(_add_screen_box("Obs%s%dSill%s" % [tag, index + 1, letter], z,
+				o["x0"], o["x1"], bottom, o["y0"]))
+		if o["y1"] < WALL_HEIGHT:
+			bodies.append(_add_screen_box("Obs%s%dLintel%s" % [tag, index + 1, letter], z,
+				o["x0"], o["x1"], o["y1"], WALL_HEIGHT))
+		cursor = o["x1"]
+	if x + half > cursor:
+		bodies.append(_add_screen_box("Obs%s%dPillar%s" % [tag, index + 1, String.chr(65 + openings.size())],
+			z, cursor, x + half, bottom, WALL_HEIGHT))
+	CLUSTERS.append({"section": section, "label": ROWS[index]["label"], "x": x, "z": z,
+		"bodies": bodies, "openings": openings})
+
+
+## The row's openings, lane-absolute and sorted by x; a slot runs the screen's full height.
+func _row_openings(section: String, index: int, x: float, bottom: float) -> Array:
+	var openings: Array = []
+	for o in ROWS[index]["openings"]:
+		var width := ARCH_WIDTH if o[0] == "arch" else OPENING_WIDTH
+		var span := Vector2(bottom, WALL_HEIGHT)
+		match o[0]:
+			"window":
+				span = Vector2(SILL_HEIGHT, WALL_HEIGHT)
 			"arch":
-				var offset := (ARCH_OPENING.x + PILLAR_SIZE.x) / 2.0
-				for side in [["L", -1.0], ["R", 1.0]]:
-					bodies.append(_add_obstacle(obs_name + "Pillar" + side[0],
-						Vector3(x + shape[1] + side[1] * offset, PILLAR_SIZE.y / 2.0, z), PILLAR_SIZE))
-				var lintel := Vector3(ARCH_OPENING.x, PILLAR_SIZE.y - ARCH_OPENING.y, PILLAR_SIZE.z)
-				bodies.append(_add_obstacle(obs_name + "Lintel",
-					Vector3(x + shape[1], ARCH_OPENING.y + lintel.y / 2.0, z), lintel))
-			"hurdle":
-				var size := Vector3(shape[2] - shape[1], HURDLE_HEIGHT, HURDLE_DEPTH)
-				bodies.append(_add_obstacle(obs_name,
-					Vector3(x + (shape[1] + shape[2]) / 2.0, HURDLE_HEIGHT / 2.0, z), size))
-	CLUSTERS.append({"section": section, "label": ROWS[index]["label"], "x": x, "z": z, "bodies": bodies})
+				span = Vector2(0.0, ARCH_LINTEL_HEIGHT) if section == "speed_cost" \
+					else Vector2(HS_ARCH_SILL_HEIGHT, HS_ARCH_LINTEL_HEIGHT)
+		openings.append({"x0": x + o[1] - width / 2.0, "x1": x + o[1] + width / 2.0,
+			"y0": span.x, "y1": span.y})
+	openings.sort_custom(func(a, b): return a["x0"] < b["x0"])
+	return openings
 
 
-func _add_obstacle(obs_name: String, centre: Vector3, size: Vector3) -> StaticBody3D:
-	var body := _box_body(centre, size, Color(0.85, 0.45, 0.15))
+func _add_screen_box(obs_name: String, z: float, x0: float, x1: float, y0: float, y1: float) -> StaticBody3D:
+	var body := _box_body(Vector3((x0 + x1) / 2.0, (y0 + y1) / 2.0, z),
+		Vector3(x1 - x0, y1 - y0, SCREEN_DEPTH), Color(0.85, 0.45, 0.15))
 	body.name = obs_name
 	$Geometry.add_child(body)
 	return body

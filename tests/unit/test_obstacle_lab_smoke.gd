@@ -1,9 +1,10 @@
 extends GutTest
-## Obstacle lab smoke + the parent §5.3 lines floor, read off the BUILT colliders
-## (not the ROWS table that built them): every row leaves 2-3 viable lines at both
-## bite levels.
+## Obstacle lab smoke + the screen contract, read off the BUILT colliders (not the
+## ROWS table that built them): every row is a wall-to-wall, full-height screen whose
+## only clear passages are its 2-3 declared openings (parent §5.3's lines floor).
 
 const ROW_LABELS := ["PILLAR-1", "HURDLE-3", "ARCH-1", "PILLAR-2", "HURDLE-2", "ARCH-PILLAR"]
+const EPS := 0.001
 
 
 func _lab() -> Node3D:
@@ -16,58 +17,57 @@ func _capsule(lab: Node3D) -> CapsuleShape3D:
 	return lab.get_node("Player/Collider").shape
 
 
-## The rider's vertical extent passing a row: standing on the speed-cost floor, or
-## anywhere on a jump arc from lip level up to its apex over the hard-stop void.
-func _band(lab: Node3D, section: String) -> Vector2:
-	var height := _capsule(lab).height
-	if section == "speed_cost":
-		return Vector2(0.0, height)
-	var apex := SourceMove.JUMP_SPEED * SourceMove.JUMP_SPEED / (2.0 * SourceMove.GRAVITY)
-	return Vector2(0.0, apex + height)
+## A body's x/y cross-section as [x0, x1, y0, y1].
+func _section_of(body: Node3D) -> Array:
+	var size: Vector3 = (body.get_node("Col").shape as BoxShape3D).size
+	var p := body.position
+	return [p.x - size.x / 2.0, p.x + size.x / 2.0, p.y - size.y / 2.0, p.y + size.y / 2.0]
 
 
-## Widths of the lateral clear gaps across the lane at a row: a body blocks when its
-## box overlaps the rider's vertical band.
-func _clear_widths(bodies: Array, lane_x: float, lane_width: float, band: Vector2) -> Array:
-	var blocked := []
-	for body in bodies:
-		var size: Vector3 = (body.get_node("Col").shape as BoxShape3D).size
-		var p: Vector3 = body.position
-		if p.y - size.y / 2.0 < band.y and p.y + size.y / 2.0 > band.x:
-			blocked.append([p.x - lane_x - size.x / 2.0, p.x - lane_x + size.x / 2.0])
-	blocked.sort_custom(func(a, b): return a[0] < b[0])
-	var widths := []
-	var cursor := -lane_width / 2.0
-	for span in blocked:
-		if span[0] - cursor > 0.001:
-			widths.append(span[0] - cursor)
-		cursor = maxf(cursor, span[1])
-	if lane_width / 2.0 - cursor > 0.001:
-		widths.append(lane_width / 2.0 - cursor)
-	return widths
+func _opening_rects(openings: Array) -> Array:
+	var rects := []
+	for o in openings:
+		rects.append([o["x0"], o["x1"], o["y0"], o["y1"]])
+	return rects
 
 
-## Lines through a row; -1 when a gap is passable but narrower than a line (an
-## ambiguous squeeze the lines law could not classify).
-func _lines(widths: Array, line_min: float, capsule_diameter: float) -> int:
-	var lines := 0
-	for w in widths:
-		if w >= line_min - 0.001:
-			lines += 1
-		elif w >= capsule_diameter:
-			return -1
-	return lines
+## Errors where solid boxes and openings fail to tile [lo, hi] x [bottom, top] exactly.
+## Every vertical strip between consecutive x breakpoints must be stacked bottom to top
+## with no gap (a hidden passage) and no overlap (an opening a box fills).
+func _tiling_errors(solids: Array, openings: Array, lo: float, hi: float, bottom: float, top: float) -> Array:
+	var errors := []
+	var xs := [lo, hi]
+	for r in solids + openings:
+		if r[0] < lo - EPS or r[1] > hi + EPS:
+			errors.append("rect %s outside [%.2f, %.2f]" % [r, lo, hi])
+		xs.append_array([clampf(r[0], lo, hi), clampf(r[1], lo, hi)])
+	xs.sort()
+	for i in xs.size() - 1:
+		if xs[i + 1] - xs[i] < EPS:
+			continue
+		var mid: float = (xs[i] + xs[i + 1]) / 2.0
+		var spans := []
+		for r in solids + openings:
+			if r[0] < mid and mid < r[1]:
+				spans.append([r[2], r[3]])
+		spans.sort_custom(func(a, b): return a[0] < b[0])
+		var cursor := bottom
+		for s in spans:
+			if absf(s[0] - cursor) > EPS:
+				errors.append("x=%.2f: %s at y %.2f..%.2f" % [mid, "gap" if s[0] > cursor else "overlap", cursor, s[0]])
+			cursor = maxf(cursor, s[1])
+		if absf(cursor - top) > EPS:
+			errors.append("x=%.2f: column ends at y %.2f, not %.2f" % [mid, cursor, top])
+	return errors
 
 
-func _box(centre: Vector3, size: Vector3) -> StaticBody3D:
-	var body: StaticBody3D = autofree(StaticBody3D.new())
-	body.position = centre
-	var col := CollisionShape3D.new()
-	col.name = "Col"
-	col.shape = BoxShape3D.new()
-	(col.shape as BoxShape3D).size = size
-	body.add_child(col)
-	return body
+func _screen_bounds(lab: Node3D, c: Dictionary) -> Array:
+	var half: float = lab.LANE_WIDTH / 2.0
+	var bottom := 0.0
+	if c["section"] == "hard_stop":
+		half += lab.OVERHANG
+		bottom = -lab.FLOOR_THICKNESS
+	return [c["x"] - half, c["x"] + half, bottom, lab.WALL_HEIGHT]
 
 
 func test_lab_scene_instantiates_with_player() -> void:
@@ -102,21 +102,66 @@ func test_obstacles_are_named_obs_and_carry_no_metadata() -> void:
 	assert_gt(listed, 0)
 
 
-func test_lines_counter_catches_a_blocked_row_and_a_squeeze() -> void:
-	var full := [_box(Vector3(0.0, 0.25, 0.0), Vector3(8.4, 0.5, 0.3))]
-	assert_eq(_lines(_clear_widths(full, 0.0, 8.4, Vector2(0.0, 1.8)), 1.6, 0.7), 0)
-	var squeeze := [_box(Vector3(0.5, 1.5, 0.0), Vector3(7.4, 3.0, 0.6))]  # leaves 1.0 m at -x
-	assert_eq(_lines(_clear_widths(squeeze, 0.0, 8.4, Vector2(0.0, 1.8)), 1.6, 0.7), -1)
+func test_tiling_check_catches_a_hidden_gap_and_a_filled_opening() -> void:
+	var solids := [[-4.2, -1.0, 0.0, 12.0], [1.0, 4.2, 0.0, 12.0], [-1.0, 1.0, 0.0, 1.5]]
+	var window := [[-1.0, 1.0, 1.5, 12.0]]
+	assert_eq(_tiling_errors(solids, window, -4.2, 4.2, 0.0, 12.0), [])
+	var gappy := [[-4.2, -1.0, 0.0, 12.0], [1.0, 4.2, 0.0, 12.0], [-1.0, 1.0, 0.0, 1.0]]
+	assert_eq(_tiling_errors(gappy, window, -4.2, 4.2, 0.0, 12.0).size(), 1, "0.5 m slit under the window")
+	var filled := solids + [[-1.0, 1.0, 1.5, 12.0]]
+	assert_eq(_tiling_errors(filled, window, -4.2, 4.2, 0.0, 12.0).size(), 1, "box inside the window")
+	assert_gt(_tiling_errors(solids, window, -4.2, 5.0, 0.0, 12.0).size(), 0, "screen short of the wall")
 
 
-func test_every_row_leaves_two_or_three_lines_at_both_bite_levels() -> void:
+func test_each_screen_is_solid_wall_to_wall_and_full_height_except_its_openings() -> void:
 	var lab := _lab()
-	var diameter := _capsule(lab).radius * 2.0
 	for c in lab.CLUSTERS:
-		var widths := _clear_widths(c["bodies"], c["x"], lab.LANE_WIDTH, _band(lab, c["section"]))
-		var lines := _lines(widths, lab.LINE_MIN_WIDTH, diameter)
-		var where := "%s %s widths=%s" % [c["section"], c["label"], widths]
-		assert_between(lines, 2, 3, where)
+		var solids := []
+		for body in c["bodies"]:
+			solids.append(_section_of(body))
+		var b := _screen_bounds(lab, c)
+		var errors := _tiling_errors(solids, _opening_rects(c["openings"]), b[0], b[1], b[2], b[3])
+		assert_eq(errors, [], "%s %s" % [c["section"], c["label"]])
+
+
+func test_every_screen_box_sits_in_the_row_plane() -> void:
+	var lab := _lab()
+	for c in lab.CLUSTERS:
+		for body in c["bodies"]:
+			var size: Vector3 = (body.get_node("Col").shape as BoxShape3D).size
+			assert_almost_eq(body.position.z, c["z"], EPS, body.name)
+			assert_almost_eq(size.z, lab.SCREEN_DEPTH, EPS, body.name)
+
+
+func test_every_row_has_two_or_three_openings_a_rider_fits() -> void:
+	var lab := _lab()
+	var height := _capsule(lab).height
+	for c in lab.CLUSTERS:
+		var where := "%s %s" % [c["section"], c["label"]]
+		assert_between(c["openings"].size(), 2, 3, where)
+		for o in c["openings"]:
+			assert_true(o["x1"] - o["x0"] >= lab.LINE_MIN_WIDTH - EPS, "%s opening %s narrower than a line" % [where, o])
+			assert_true(o["y1"] - o["y0"] >= height, "%s opening %s shorter than the capsule" % [where, o])
+
+
+func test_hard_stop_screens_overhang_the_void_down_to_the_floor_bottom() -> void:
+	var lab := _lab()
+	assert_eq(lab.OVERHANG, 2.5, "user ruling 2026-10-15")
+	for c in lab.CLUSTERS:
+		if c["section"] != "hard_stop":
+			continue
+		var lo := INF
+		var hi := -INF
+		var bottom := INF
+		for body in c["bodies"]:
+			var r := _section_of(body)
+			lo = minf(lo, r[0])
+			hi = maxf(hi, r[1])
+			bottom = minf(bottom, r[2])
+		var half: float = lab.LANE_WIDTH / 2.0 + lab.OVERHANG
+		assert_almost_eq(lo, c["x"] - half, EPS, c["label"])
+		assert_almost_eq(hi, c["x"] + half, EPS, c["label"])
+		assert_true(bottom <= -lab.FLOOR_THICKNESS + EPS, c["label"])
 
 
 func test_hard_stop_rows_stand_over_void_and_speed_cost_rows_on_floor() -> void:
