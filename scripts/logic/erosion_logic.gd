@@ -3,7 +3,8 @@ extends RefCounted
 ## Erosion v3 (phase 3b, ruling #14): the player never erodes — movement
 ## constants are immutable across loops forever. Pressure is world-side
 ## instead: a per-loop scale ramping 0→1 as loops accumulate, consumed by
-## world systems (void creep speedup, hand-picked platform shrink, fog ramp)
+## world systems (the void's shrinking trail target, VoidLogic.trail_target;
+## hand-picked platform shrink; fog ramp)
 ## rather than by scaling the player's own acceleration.
 
 const PLATEAU_LOOP := 5
