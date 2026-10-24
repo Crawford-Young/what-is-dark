@@ -116,10 +116,21 @@ func test_a_barrier_inside_flat_reach_fails() -> void:
 	assert_eq(_laws(CourseSweep.sweep(survey, decls)), ["barrier_reach"] as Array[String])
 
 
+## #26: past FLAT_REACH is no longer enough — carried speed hopped the 10× kitchen's 8.5 m
+## barriers, and the finding names the carried-speed bound it is measured against.
+func test_a_barrier_past_flat_reach_but_inside_carried_reach_fails() -> void:
+	var survey := _survey({"spans": [{"id": "A>B", "span": 20.0, "landing_width": 12.0}]})
+	var findings := CourseSweep.sweep(survey, {"A>B": {"decl": "barrier"}})
+	assert_eq(_laws(findings), ["barrier_reach"] as Array[String])
+	var detail := str(findings[0]["detail"])
+	assert_string_contains(detail, "%.5f" % CourseLaw.BARRIER_REACH)
+	assert_string_contains(detail, "%.2f m/s" % CourseLaw.TOP_SPEED)
+
+
 ## A barrier is not a landing: nobody arrives on its far side by that gap, so the landing-width
 ## and compound laws have nothing to judge — a narrow far strip is not a trap there.
 func test_a_barrier_past_reach_is_silent_even_onto_a_narrow_strip() -> void:
-	var survey := _survey({"spans": [{"id": "A>B", "span": 8.5, "landing_width": 0.5}]})
+	var survey := _survey({"spans": [{"id": "A>B", "span": 27.0, "landing_width": 0.5}]})
 	var decls := {"A>B": {"decl": "barrier"}}
 	assert_eq(CourseSweep.sweep(survey, decls).size(), 0)
 
@@ -159,6 +170,31 @@ func test_carried_speed_from_a_declared_surf_source_is_verified_against_its_exit
 		"R2>C": {"decl": "carried_speed", "entry_speed": 12.6, "source": "R1>R2"},
 	}
 	assert_eq(CourseSweep.sweep(survey, decls).size(), 0, "17.31 m/s exit covers 12.6")
+
+
+# --- junctions (#26 leg frames) -----------------------------------------------------------
+
+
+## A turn of the route is declared exactly like a span: an undeclared corner is a FAIL naming the
+## surface it turns on.
+func test_an_undeclared_corner_is_a_failure() -> void:
+	var survey := _survey({"junctions": [{"id": "Deck", "corner": 0}]})
+	var findings := CourseSweep.sweep(survey, {})
+	assert_eq(_laws(findings), ["junction"] as Array[String])
+	assert_eq(_subjects(findings), ["Deck"] as Array[String])
+	assert_eq(_sev(findings, "junction"), CourseSweep.SEV_FAIL)
+	assert_string_contains(str(findings[0]["detail"]), "undeclared corner")
+
+
+func test_a_declared_junction_is_silent() -> void:
+	var survey := _survey({"junctions": [{"id": "Deck", "corner": 0}]})
+	assert_eq(CourseSweep.sweep(survey, {"Deck": {"decl": "junction"}}).size(), 0)
+
+
+func test_a_corner_declared_as_a_span_verb_is_a_failure() -> void:
+	var survey := _survey({"junctions": [{"id": "Deck", "corner": 0}]})
+	var findings := CourseSweep.sweep(survey, {"Deck": {"decl": "bare_run"}})
+	assert_eq(_laws(findings), ["junction"] as Array[String])
 
 
 # --- wall rides and kicks -----------------------------------------------------------------
@@ -609,6 +645,61 @@ func _chain_decls(spans: Array) -> Dictionary:
 	return decls
 
 
+## A route of several legs (#26): each leg's survey reads in its own −z frame, so frame z means
+## nothing across legs. `offset_origin` is the course offset at frame z 0 — a lip at frame z
+## sits at `offset_origin − z` along the line — and the chain walk orders by that.
+func _leg_survey(spans: Array, z_froms: Array, origin: float) -> Dictionary:
+	var rows: Array[Dictionary] = []
+	for i in spans.size():
+		var row: Dictionary = (spans[i] as Dictionary).duplicate()
+		row["z_from"] = z_froms[i]
+		rows.append(row)
+	return _survey({"spans": rows, "offset_origin": origin})
+
+
+## Ruling #7 does not stop at a corner: two void-punished jumps either side of a turn are four in
+## a row. Leg 1's frame z values are deliberately ABOVE leg 0's, so a walk ordered by z instead
+## of course offset would split the run in two.
+func test_a_precision_chain_carries_across_a_junction() -> void:
+	var spans := _chain_spans(4, -1)
+	var decls := _chain_decls(spans)
+	var leg0 := _leg_survey([spans[0], spans[1]], [-10.0, -20.0], 0.0)
+	var leg1 := _leg_survey([spans[2], spans[3]], [50.0, 40.0], 100.0)
+	assert_false(_laws(CourseSweep.sweep(leg0, decls)).has("precision_chain"), "two alone")
+	var findings := CourseSweep.sweep_legs([leg0, leg1], decls)
+	assert_eq(_laws(findings).count("precision_chain"), 1, str(_laws(findings)))
+	assert_true(_subjects(findings).has("P0>P1"), "the run starts on leg 0")
+
+
+## A span read in two legs (a corner box sits in both) is one jump, not two.
+func test_a_span_seen_from_two_legs_is_counted_once() -> void:
+	var spans := _chain_spans(3, -1)
+	var decls := _chain_decls(spans)
+	var leg0 := _leg_survey([spans[0], spans[1], spans[2]], [-10.0, -20.0, -30.0], 0.0)
+	var leg1 := _leg_survey([spans[2]], [5.0], 35.0)
+	var laws := _laws(CourseSweep.sweep_legs([leg0, leg1], decls))
+	assert_eq(laws.count("precision_chain_at_cap"), 1, str(laws))
+	assert_false(laws.has("precision_chain"), "three, not four")
+
+
+## Every other family is still swept per leg, in that leg's own frame.
+func test_each_leg_keeps_its_own_laws() -> void:
+	var leg0 := _survey({"spans": [{"id": "A>B", "span": 8.0, "landing_width": 12.0}]})
+	var leg1 := _survey({"spans": [{"id": "C>D", "span": 9.0, "landing_width": 12.0}]})
+	var decls := {"A>B": {"decl": "bare_run"}, "C>D": {"decl": "bare_run"}}
+	var findings := CourseSweep.sweep_legs([leg0, leg1], decls)
+	assert_eq(_laws(findings), ["bare_run_reach"] as Array[String])
+	assert_eq(_subjects(findings), ["C>D"] as Array[String])
+
+
+## One leg is the pre-#26 sweep exactly — the slice regression pins its report order.
+func test_one_leg_sweeps_exactly_as_before() -> void:
+	var spans := _chain_spans(4, -1)
+	var survey := _survey({"spans": spans})
+	var decls := _chain_decls(spans)
+	assert_eq(CourseSweep.sweep_legs([survey], decls), CourseSweep.sweep(survey, decls))
+
+
 func test_marker_break_resets_the_precision_chain_per_ruling_27() -> void:
 	var spans := _chain_spans(4, 2)
 	var laws := _laws(CourseSweep.sweep(_survey({"spans": spans}), _chain_decls(spans)))
@@ -634,7 +725,7 @@ func test_a_stretch_at_the_cap_warns_once() -> void:
 func test_a_barrier_is_not_a_link_in_the_precision_chain() -> void:
 	var spans := _chain_spans(4, -1)
 	var decls := _chain_decls(spans)
-	spans[2]["span"] = 8.5
+	spans[2]["span"] = 27.0
 	decls[spans[2]["id"]] = {"decl": "barrier"}
 	var laws := _laws(CourseSweep.sweep(_survey({"spans": spans}), decls))
 	assert_false(laws.has("precision_chain"), "two, a barrier, then one — no run of four")

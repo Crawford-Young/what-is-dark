@@ -14,7 +14,8 @@ const DECLARATIONS: Array[String] = [
 	"chasm",  ## grows per loop; audited against the plateau ceiling
 	"surf_transfer",  ## ramp exit carries into the next gap
 	"gate_deploy",  ## reserved for 4.1 — gate laws are not built in this wave
-	"barrier",  ## built NOT to be crossed on foot; audited as wider than the flat reach
+	"barrier",  ## built NOT to be crossed; audited as wider than the top-speed reach (#26)
+	"junction",  ## a turn of the route (#26 leg frames), keyed by the surface it turns on
 ]
 
 const ROLES: Array[String] = [
@@ -42,6 +43,7 @@ const REQUIRED_KEYS := {
 	"surf_transfer": ["entry_speed", "drop", "kicker", "factor"],
 	"gate_deploy": ["sightline_m"],
 	"barrier": [],
+	"junction": [],
 }
 
 ## The one required key that cannot be authored at a desk, because it is a MEASUREMENT
@@ -49,6 +51,14 @@ const REQUIRED_KEYS := {
 ## measure; `CourseSweep` downgrades its absence to a WARN rather than failing a course over a
 ## datum nobody has taken yet. Named here so neither side carries a copy of the string.
 const MEASURED_EXIT_KEY := "exit_h_speed"
+
+const JUNCTION_VERB := "junction"
+
+## The roles that mean "stood on": the aspect test never turns one of these into a wall.
+const FLOOR_ROLES: Array[String] = ["floor", "marker_floor", "feed_platform", "kicker"]
+
+## Wall when `size.y >= min(size.x, size.z) * WALL_ASPECT` and no floor-type role says otherwise.
+const WALL_ASPECT := 1.0
 
 ## Only a plain floor may erode. `marker_floor` is excluded DELIBERATELY: a shrinking respawn
 ## floor is the softlock class (issue #12, confirmed by 3b probe P3) — the player returns to a
@@ -65,6 +75,9 @@ static func validate_span(id: String, decl: Dictionary) -> Array[String]:
 	var decl_name := str(decl["decl"])
 	if not DECLARATIONS.has(decl_name):
 		errors.append('%s: unknown declaration "%s"' % [id, decl_name])
+		return errors
+	if decl_name == JUNCTION_VERB:
+		errors.append("%s: a junction declares a corner surface, never a span" % id)
 		return errors
 
 	for key in REQUIRED_KEYS[decl_name]:
@@ -125,3 +138,35 @@ static func validate_surface(surface_name: String, surface: Dictionary) -> Array
 
 static func erodable_legal_for_role(role: String) -> bool:
 	return role == EROD_ROLE
+
+
+## A corner of the route (#26): where one straight leg turns into the next. Keyed by the name of
+## the ONE surface the turn stands on — never `<near>><far>` — so a junction id cannot collide
+## with a span id, and it fits the declarations file's `spans` map unchanged (`ZoneSpec` checks
+## every `>`-separated part names a box; a lone box name passes).
+static func validate_junction(id: String, decl: Dictionary) -> Array[String]:
+	var errors: Array[String] = []
+	if not decl.has("decl"):
+		errors.append(
+			"%s: undeclared corner — every turn of the route is a declared junction" % id
+		)
+	elif str(decl["decl"]) != JUNCTION_VERB:
+		errors.append(
+			'%s: corner declared "%s" — a turn of the route is a "%s"' % [
+				id, str(decl["decl"]), JUNCTION_VERB
+			]
+		)
+	return errors
+
+
+## The aspect half of floor/wall classification: a box standing at least as tall as its
+## footprint's short side reads as wall. The un-roled shell ribs are why it exists — declaring
+## them would not make them chainable, so role alone cannot make the call.
+##
+## A floor-type ROLE overrules it (#26): at 100× a counter block is a 90 m-tall slab, and an
+## eroded strip goes thinner than it is thick; the role states what the box is for, and nothing
+## is derived that the manifest states.
+static func wall_like(size: Vector3, role: String) -> bool:
+	if FLOOR_ROLES.has(role):
+		return false
+	return size.y >= minf(size.x, size.z) * WALL_ASPECT

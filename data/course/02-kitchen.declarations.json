@@ -14,6 +14,13 @@
     "WorktopR0_0>WorktopR1_0": {"decl": "barrier"},
     "WorktopR0_1>WorktopR1_1": {"decl": "barrier"},
     "WorktopR1_0>WorktopR2_0": {"decl": "barrier"},
-    "WorktopR1_1>WorktopR2_1": {"decl": "barrier"}
+    "WorktopR1_1>WorktopR2_1": {"decl": "barrier"},
+    "WorktopR0_1>WorktopL1_4": {"decl": "bare_run"},
+    "WorktopL1_4>WorktopR1_1": {"decl": "bare_run"},
+    "WorktopL1_2>WorktopL1_3": {"decl": "bare_run"},
+    "WorktopR0_0": {"decl": "junction"},
+    "WorktopL1_0": {"decl": "junction"},
+    "WorktopL1_3": {"decl": "junction"},
+    "BreadBin_0": {"decl": "junction"}
   }
 }

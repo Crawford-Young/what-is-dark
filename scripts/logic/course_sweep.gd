@@ -18,14 +18,50 @@ const GROUND_SOURCE := "ground"
 const BARRIER_VERB := "barrier"
 
 ## Order is the reading order of the report: what the pass saw, then what the surfaces claim,
-## then the spans in course order, then the standalone families. T4b inserts floors before
-## the shell runs.
+## then the spans in course order and the corners joining the legs, then the standalone
+## families. T4b inserts floors before the shell runs.
 static func sweep(survey: Dictionary, declarations: Dictionary) -> Array[Dictionary]:
+	return _sweep(survey, declarations, true)
+
+
+## One method's surveys of every leg of a route (#26), in leg order. Each leg is swept in its own
+## frame, but ruling #7 does not stop at a corner, so the precision chain is walked ONCE over the
+## union of every leg's spans (by id — a span seen from two legs is one jump), ordered by course
+## offset: each survey's `offset_origin` is the offset at its frame z 0, so a lip at frame z sits
+## at `offset_origin − z` along the line. One leg is `sweep()` exactly, report order included.
+static func sweep_legs(surveys: Array, declarations: Dictionary) -> Array[Dictionary]:
+	if surveys.size() == 1:
+		return sweep(surveys[0] as Dictionary, declarations)
+	var findings: Array[Dictionary] = []
+	var edges: Array[Dictionary] = []
+	var seen := {}
+	for row in surveys:
+		var survey: Dictionary = row
+		findings.append_array(_sweep(survey, declarations, false))
+		var origin := float(survey.get("offset_origin", 0.0))
+		for edge_row in _chain_edges(survey, declarations):
+			var edge: Dictionary = edge_row
+			if seen.has(edge["id"]):
+				continue
+			seen[edge["id"]] = true
+			# Minus the offset, so the walk's descending order is course order on every leg.
+			edge["key"] = float(edge["key"]) - origin
+			edges.append(edge)
+	if not surveys.is_empty():
+		findings.append_array(_walk_chains(surveys[0] as Dictionary, edges))
+	return findings
+
+
+static func _sweep(
+	survey: Dictionary, declarations: Dictionary, chains: bool
+) -> Array[Dictionary]:
 	var findings: Array[Dictionary] = []
 	findings.append_array(_sweep_samples(survey))
 	findings.append_array(_sweep_surfaces(survey))
 	findings.append_array(_sweep_spans(survey, declarations))
-	findings.append_array(_sweep_chains(survey, declarations))
+	findings.append_array(_sweep_junctions(survey, declarations))
+	if chains:
+		findings.append_array(_walk_chains(survey, _chain_edges(survey, declarations)))
 	findings.append_array(_sweep_ramps(survey))
 	findings.append_array(_sweep_chasms(survey))
 	findings.append_array(_sweep_markers(survey))
@@ -188,6 +224,17 @@ static func _sweep_spans(survey: Dictionary, declarations: Dictionary) -> Array[
 	return findings
 
 
+## A turn of the route (#26 leg frames) carries a declaration exactly as a span does: the corner
+## is keyed by the surface it turns on, so an undeclared corner is a FAIL naming that surface.
+static func _sweep_junctions(survey: Dictionary, declarations: Dictionary) -> Array[Dictionary]:
+	var findings: Array[Dictionary] = []
+	for row in _rows(survey, "junctions"):
+		var id := str((row as Dictionary).get("id", "<unnamed>"))
+		for error in CourseDecl.validate_junction(id, declarations.get(id, {}) as Dictionary):
+			findings.append(_finding(survey, "junction", id, error))
+	return findings
+
+
 ## Ruling #7's chain, counted along the successor GRAPH: consecutive means you land the far
 ## surface and its own span is the next jump — row-order counting glued parallel lanes and
 ## fan-outs into phantom runs, which made the at-cap law unreachable on any multi-lane course
@@ -198,8 +245,10 @@ static func _sweep_spans(survey: Dictionary, declarations: Dictionary) -> Array[
 ## #28 both count it) — those seams are dissolved from the span graph by the same-floor
 ## filter, so they re-enter here from the lane holes aligned with a chasm seam. Staggered
 ## holes stay out: a sidestep is not commitment.
-static func _sweep_chains(survey: Dictionary, declarations: Dictionary) -> Array[Dictionary]:
-	var findings: Array[Dictionary] = []
+##
+## The edges come from one survey (`_chain_edges`, keyed by lip z in that survey's frame); the
+## walk (`_walk_chains`) may run over one leg's edges or, re-keyed by course offset, every leg's.
+static func _chain_edges(survey: Dictionary, declarations: Dictionary) -> Array[Dictionary]:
 	var edges: Array[Dictionary] = []
 	for row in _rows(survey, "spans"):
 		var span_row: Dictionary = row
@@ -235,7 +284,11 @@ static func _sweep_chains(survey: Dictionary, declarations: Dictionary) -> Array
 					"break": false,
 					"verb": "",
 				})
+	return edges
 
+
+static func _walk_chains(survey: Dictionary, edges: Array[Dictionary]) -> Array[Dictionary]:
+	var findings: Array[Dictionary] = []
 	# DP order: lip z descending, so every fan-in lands before its surface's own outgoing
 	# edge. Ties keep insertion order — unit surveys carry no z and rely on row order.
 	for i in edges.size():
@@ -344,8 +397,11 @@ static func _sweep_verb(
 						"barrier_reach",
 						id,
 						(
-							"%.2f m barrier is within the %.5f m flat reach — it can be crossed"
-							% [length, CourseLaw.FLAT_REACH]
+							(
+								"%.2f m barrier is within the %.5f m carried-speed reach (airtime at "
+								+ "the %.2f m/s top speed) — it can be crossed"
+							)
+							% [length, CourseLaw.BARRIER_REACH, CourseLaw.TOP_SPEED]
 						)
 					)
 				)

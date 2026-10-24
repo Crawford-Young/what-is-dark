@@ -513,3 +513,93 @@ func test_rays_on_every_kitchen_pinned_edge_hit_at_every_loop() -> void:
 	add_child_autofree(kitchen)
 	await wait_physics_frames(2)
 	await _assert_rays_on_pinned_edges_hit(kitchen, "kitchen")
+
+
+# --- leg frames on built fixtures (#26) --------------------------------------------------------
+
+
+## A level slab (top at `top`, 1 m thick) built straight onto the zone, outside its sidecar: the
+## collector walks every `StaticBody3D` under the course, so it is audited like any other box.
+func _slab(box_name: String, x: Vector2, z: Vector2, top := 0.0) -> void:
+	var body := StaticBody3D.new()
+	body.name = box_name
+	body.position = Vector3((x.x + x.y) * 0.5, top - 0.5, (z.x + z.y) * 0.5)
+	var col := CollisionShape3D.new()
+	col.name = "Col"
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(x.y - x.x, 1.0, z.y - z.x)
+	col.shape = shape
+	body.add_child(col)
+	_zone.add_child(body)
+
+
+func _line(points: Array) -> void:
+	var curve := Curve3D.new()
+	for point in points:
+		curve.add_point(point)
+	(_zone.get_node("CoursePath") as Path3D).curve = curve
+
+
+func _all_span_ids(audit: CourseAudit) -> Array[String]:
+	var ids: Array[String] = []
+	for leg in audit.legs().size():
+		for row in audit.survey_boxes(0, leg)["spans"] as Array:
+			ids.append(str((row as Dictionary)["id"]))
+	return ids
+
+
+func _assert_no_span_between(ids: Array[String], one: Array, other: Array) -> void:
+	for a in one:
+		for b in other:
+			for id in ["%s>%s" % [a, b], "%s>%s" % [b, a]]:
+				assert_false(ids.has(id), "cross-leg span %s" % id)
+
+
+## A U-turn whose return leg runs beside the outbound one. `U_A` is wide enough to reach into the
+## return leg, so it belongs to both; `U_E` lies on the return leg only, ahead of `U_A` in leg 0's
+## frame and overlapping it. Each floor offers one successor, so `U_E` answering leg 0 would be a
+## false span hiding the real `U_A>U_B`.
+func test_a_parallel_return_leg_never_answers_the_outbound_leg() -> void:
+	_line([Vector3(1000, 0, 0), Vector3(1000, 0, -60), Vector3(1040, 0, -60), Vector3(1040, 0, 10)])
+	_slab("U_A", Vector2(985, 1030), Vector2(-20, 0))
+	_slab("U_B", Vector2(985, 1015), Vector2(-50, -40))
+	_slab("U_E", Vector2(1025, 1055), Vector2(-35, -25))
+	_slab("U_F", Vector2(1032, 1055), Vector2(-23, -15))
+	var audit := CourseAudit.new(_zone)
+	assert_eq(audit.legs().size(), 3)
+	var ids := _all_span_ids(audit)
+	assert_true(ids.has("U_A>U_B"), str(ids))
+	assert_true(ids.has("U_E>U_F"), "the return leg keeps its own span: %s" % str(ids))
+	_assert_no_span_between(ids, ["U_A", "U_B"], ["U_E", "U_F"])
+
+
+## A leg stacked 20 m above leg 0, running the same heading: `S_U` hangs over the `S_A>S_B` gap.
+## Neither level may answer the other's successor search.
+func test_a_stacked_leg_never_answers_the_leg_below_or_above() -> void:
+	_line([
+		Vector3(2000, 0, 0), Vector3(2000, 0, -50), Vector3(2020, 0, -50), Vector3(2020, 0, 20),
+		Vector3(2020, 20, 20), Vector3(2000, 20, 20), Vector3(2000, 20, -50)
+	])
+	_slab("S_A", Vector2(1997, 2003), Vector2(-20, 0))
+	_slab("S_B", Vector2(1997, 2003), Vector2(-45, -30))
+	_slab("S_U", Vector2(1997, 2003), Vector2(-28, -22), 20.0)
+	_slab("S_V", Vector2(1997, 2003), Vector2(-45, -35), 20.0)
+	var audit := CourseAudit.new(_zone)
+	assert_eq(audit.legs().size(), 5)
+	var ids := _all_span_ids(audit)
+	assert_true(ids.has("S_A>S_B"), str(ids))
+	assert_true(ids.has("S_U>S_V"), str(ids))
+	_assert_no_span_between(ids, ["S_A", "S_B"], ["S_U", "S_V"])
+
+
+## A turn with nothing under it has no surface to name, so its junction reports as `corner <n>`
+## — undeclarable by construction, a FAIL until a ruling or a deck under the turn.
+func test_a_turn_over_void_reports_as_a_numbered_corner() -> void:
+	_line([Vector3(2000, 0, 0), Vector3(2000, 0, -50), Vector3(2020, 0, -50)])
+	_slab("S_A", Vector2(1997, 2003), Vector2(-20, 0))
+	var survey := CourseAudit.new(_zone).survey_boxes(0, 0)
+	assert_eq(str(((survey["junctions"] as Array)[0] as Dictionary)["id"]), "corner 0")
+	var keys: Array[String] = []
+	for f in CourseSweep.sweep(survey, {}):
+		keys.append("%s:%s" % [f["law"], f["subject"]])
+	assert_true(keys.has("junction:corner 0"), str(keys))
