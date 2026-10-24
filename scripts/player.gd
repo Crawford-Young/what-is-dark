@@ -9,6 +9,9 @@ const GLANCE_TURN_SPEED := 18.0
 const FLOOR_LIMIT_DEG := 38.0  ## lab-parity classification boundary: steeper than
 ## this = wall (surfable in 3b). Every existing lap floor is flat (normal y = 1.0),
 ## so nothing reclassifies; 38° must hold so future pitched ramps read as walls.
+## Colliders a wall ride never uses: chasm and barrier lips (#26), tagged `ride=False` in the
+## builder and grouped by `Zone`.
+const NO_RIDE_GROUP := "no_ride"
 
 var frozen := false
 var glancing := false
@@ -96,13 +99,22 @@ func _physics_process(delta: float) -> void:
 	_rays_stale = false
 
 
+## The wall a ride may use: the left ray's hit, else the right's, skipping any collider in
+## `NO_RIDE_GROUP` (a chasm or barrier lip, #26).
 func _wall_normal() -> Vector3:
 	var raw := Vector3.ZERO
-	if $RayWallLeft.is_colliding():
+	if _ride_hit($RayWallLeft):
 		raw = $RayWallLeft.get_collision_normal()
-	elif $RayWallRight.is_colliding():
+	elif _ride_hit($RayWallRight):
 		raw = $RayWallRight.get_collision_normal()
 	return WallrunLogic.wall_normal_after_shift(_rays_stale, raw)
+
+
+func _ride_hit(ray: RayCast3D) -> bool:
+	if not ray.is_colliding():
+		return false
+	var body := ray.get_collider() as Node
+	return body == null or not body.is_in_group(NO_RIDE_GROUP)
 
 
 func camera_forward() -> Vector3:

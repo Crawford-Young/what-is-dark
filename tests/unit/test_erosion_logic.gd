@@ -1,5 +1,7 @@
 extends GutTest
 
+const SLICE_FOG := ErosionLogic.FOG_DENSITY_MAX
+
 
 func test_world_scale_zero_at_loop_zero() -> void:
 	assert_almost_eq(ErosionLogic.world_scale(0), 0.0, 0.0001)
@@ -75,19 +77,32 @@ func test_anchored_origin_unchanged_when_size_unchanged() -> void:
 
 
 func test_fog_density_is_zero_at_zero_scale() -> void:
-	assert_almost_eq(ErosionLogic.fog_density(0.0), 0.0, 0.000001)
+	assert_almost_eq(ErosionLogic.fog_density(0.0, SLICE_FOG), 0.0, 0.000001)
 
 
 func test_fog_density_reaches_max_at_full_scale() -> void:
-	assert_almost_eq(ErosionLogic.fog_density(1.0), ErosionLogic.FOG_DENSITY_MAX, 0.000001)
+	assert_almost_eq(ErosionLogic.fog_density(1.0, SLICE_FOG), SLICE_FOG, 0.000001)
 
 
 func test_fog_density_ramps_linearly() -> void:
 	assert_almost_eq(
-		ErosionLogic.fog_density(0.4), ErosionLogic.FOG_DENSITY_MAX * 0.4, 0.000001
+		ErosionLogic.fog_density(0.4, SLICE_FOG), SLICE_FOG * 0.4, 0.000001
 	)
 
 
 func test_fog_density_clamps_scale_outside_unit_range() -> void:
-	assert_almost_eq(ErosionLogic.fog_density(-1.0), 0.0, 0.000001)
-	assert_almost_eq(ErosionLogic.fog_density(4.0), ErosionLogic.FOG_DENSITY_MAX, 0.000001)
+	assert_almost_eq(ErosionLogic.fog_density(-1.0, SLICE_FOG), 0.0, 0.000001)
+	assert_almost_eq(ErosionLogic.fog_density(4.0, SLICE_FOG), SLICE_FOG, 0.000001)
+
+
+## Per-place fog (#26, user ruling "0.0025 /m"): fog is per metre, so a room ten times the size
+## takes a tenth of the density. The place hands in its own plateau maximum.
+func test_fog_density_ramps_to_the_places_own_maximum() -> void:
+	assert_almost_eq(ErosionLogic.fog_density(1.0, 0.0025), 0.0025, 0.0000001)
+	assert_almost_eq(ErosionLogic.fog_density(0.4, 0.0025), 0.001, 0.0000001)
+	assert_almost_eq(ErosionLogic.fog_density(3.0, 0.0025), 0.0025, 0.0000001)
+	assert_almost_eq(ErosionLogic.fog_density(0.0, 0.0025), 0.0, 0.0000001)
+
+
+func test_the_slices_fog_maximum_is_unchanged() -> void:
+	assert_eq(ErosionLogic.FOG_DENSITY_MAX, 0.025)

@@ -2,6 +2,9 @@ class_name SwallowDirector
 extends CanvasLayer
 ## The silent swallow (spec §2, §5): the dark holds you, says nothing —
 ## this phase ships the FIRST swallow only, which is always silent.
+##
+## Every respawn here is a teleport onto a marker, and every one reseeds the course's windowed
+## progress at that marker (#26), so the next frame never searches round where the rider was.
 
 const FADE_OUT := 0.6
 const HOLD := 2.5
@@ -44,6 +47,7 @@ func _fall_respawn(course: Course, player: Player) -> void:
 	var idx := maxi(course.marker_logic.nearest_passed_marker(course.player_progress()), 0)
 	var offset: float = course.marker_progresses[idx]
 	player.teleport(course.respawn_position(idx), course.course_direction_at(offset))
+	course.reseed_progress(offset)
 	course.void_logic.limit_behind(offset, FALL_VOID_GAP)
 	course.sync_void_wall()
 
@@ -56,6 +60,7 @@ func _respawn(course: Course, player: Player) -> void:
 	var idx := course.marker_logic.setback_index(course.player_progress(), SETBACK_MARKERS)
 	var offset: float = course.marker_progresses[idx]
 	player.teleport(course.respawn_position(idx), course.course_direction_at(offset))
+	course.reseed_progress(offset)
 	course.void_logic.reset_behind(offset)
 	course.sync_void_wall()
 
@@ -80,6 +85,7 @@ func _loop_respawn(course: Course, player: Player) -> void:
 	if player.frozen:
 		return
 	player.shift_to(course.respawn_position(0))
+	course.reseed_progress(course.marker_progresses[0])
 	course.loop_logic.advance_loop()
 	course.apply_erosion()
 	course.void_logic.progress = course.void_start

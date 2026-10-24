@@ -25,6 +25,7 @@ func _sidecar() -> Dictionary:
 		"markers": [0, 4.5],
 		"door_progress": 15.0,
 		"fall_y": -6,
+		"fall_depth": 6,
 	}
 
 
@@ -45,6 +46,7 @@ func test_a_valid_sidecar_parses_clean() -> void:
 	assert_eq(spec.markers, [0.0, 4.5] as Array[float])
 	assert_eq(spec.door_progress, 15.0)
 	assert_eq(spec.fall_y, -6.0)
+	assert_eq(spec.fall_depth, 6.0)
 	assert_eq(spec.spawn, Vector3(0, 1, 0))
 	var line: Array[Vector3] = [Vector3(0, 0, 0), Vector3(0, 0, -10), Vector3(6, 0, -10)]
 	assert_eq(spec.path, line)
@@ -61,6 +63,35 @@ func test_a_box_carries_typed_geometry_and_its_erosion() -> void:
 	assert_eq(eroding["solid"], true)
 	assert_eq(eroding["erode"], {"axis": 0, "min": 0.25, "anchor": -1.0})
 	assert_eq((spec.boxes[0] as Dictionary)["erode"], {}, "no erode key = a box that never erodes")
+	assert_eq(eroding["ride"], true, "no ride key = a box a wall ride may use")
+
+
+## `no_ride` lips (#26): a chasm or barrier lip says `"ride": false`, and its body joins the
+## `no_ride` group, so its side face never carries a wall ride across the gap it guards.
+func test_a_lip_box_carries_ride_false() -> void:
+	var sidecar := _sidecar()
+	(sidecar["boxes"][1] as Dictionary)["ride"] = false
+	var spec := ZoneSpec.parse(sidecar, _declarations())
+	assert_eq(spec.errors, [] as Array[String])
+	assert_eq((spec.boxes[1] as Dictionary)["ride"], false)
+
+
+func test_a_ride_flag_that_is_not_a_bool_is_an_error() -> void:
+	var sidecar := _sidecar()
+	(sidecar["boxes"][1] as Dictionary)["ride"] = 0
+	var spec := ZoneSpec.parse(sidecar, _declarations())
+	assert_string_contains(_joined(spec), "Slab_1")
+	assert_string_contains(_joined(spec), "ride")
+	assert_eq(spec.boxes.size(), 2, "the malformed box is dropped")
+
+
+## A ride wall exists to be ridden: one tagged no-ride is a contradiction, not a lip.
+func test_a_ride_wall_that_may_not_be_ridden_is_an_error() -> void:
+	var sidecar := _sidecar()
+	(sidecar["boxes"][2] as Dictionary)["ride"] = false
+	var spec := ZoneSpec.parse(sidecar, _declarations())
+	assert_string_contains(_joined(spec), "Wall_0")
+	assert_string_contains(_joined(spec), "ride_wall")
 
 
 func test_an_unknown_role_is_an_error() -> void:
@@ -163,11 +194,21 @@ func test_a_non_dictionary_sidecar_is_an_error() -> void:
 
 
 func test_missing_top_level_keys_are_errors_not_defaults() -> void:
-	for key in ["boxes", "spawn", "fall_y", "path", "markers", "place"]:
+	for key in ["boxes", "spawn", "fall_y", "fall_depth", "path", "markers", "place"]:
 		var sidecar := _sidecar()
 		sidecar.erase(key)
 		var spec := ZoneSpec.parse(sidecar, _declarations())
 		assert_string_contains(_joined(spec), key, "missing %s" % key)
+
+
+## The exporter writes the fall depth with the backstop it derives `fall_y` from (#26, user ruling
+## "6 m below line"), one number for both; the zone reads it, never a constant of its own.
+func test_the_fall_depth_must_be_a_positive_number() -> void:
+	for depth in [0, -6, "6"]:
+		var sidecar := _sidecar()
+		sidecar["fall_depth"] = depth
+		var spec := ZoneSpec.parse(sidecar, _declarations())
+		assert_string_contains(_joined(spec), "fall_depth", "depth %s" % str(depth))
 
 
 # --- the line ---------------------------------------------------------------------------------
@@ -322,6 +363,7 @@ func test_the_course_spec_carries_the_line_and_the_parse_errors() -> void:
 	assert_eq(course.markers, [0.0, 4.5] as Array[float])
 	assert_eq(course.door_progress, 15.0)
 	assert_eq(course.fall_y, -6.0)
+	assert_eq(course.fall_depth, 6.0)
 	assert_eq(course.load_errors, [] as Array[String])
 
 	var sidecar := _sidecar()

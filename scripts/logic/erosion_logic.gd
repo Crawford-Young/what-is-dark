@@ -7,8 +7,9 @@ extends RefCounted
 ## rather than by scaling the player's own acceleration.
 
 const PLATEAU_LOOP := 5
-const FOG_DENSITY_MAX := 0.025  ## plateau exponential-fog density: ~71% fogged at 50 m,
-## ~31% at 15 m — the far course dissolves into the dark, the next landing stays legible
+const FOG_DENSITY_MAX := 0.025  ## the slice's plateau exponential-fog density: ~71% fogged at
+## 50 m, ~31% at 15 m — the far course dissolves into the dark, the next landing stays legible.
+## It is per metre, so each place states its own (`CourseSpec.fog_density_max`, #26).
 
 
 static func world_scale(loop: int, plateau_loop: int = PLATEAU_LOOP) -> float:
@@ -31,5 +32,6 @@ static func anchored_origin(
 	return base_origin + anchor * (base_size - new_size) * 0.5
 
 
-static func fog_density(scale: float) -> float:
-	return FOG_DENSITY_MAX * clampf(scale, 0.0, 1.0)
+## Fog at the given world scale, ramping to the place's own plateau density `max_density`.
+static func fog_density(scale: float, max_density: float) -> float:
+	return max_density * clampf(scale, 0.0, 1.0)

@@ -278,7 +278,8 @@
     "axis": 0,
     "min": 0.25,
     "anchor": 1
-   }
+   },
+   "ride": false
   },
   {
    "name": "WorktopL1_0",
@@ -310,7 +311,8 @@
     0.4,
     7.5
    ],
-   "solid": true
+   "solid": true,
+   "ride": false
   },
   {
    "name": "WorktopL1_2",
@@ -363,7 +365,8 @@
     "axis": 0,
     "min": 0.25,
     "anchor": 1
-   }
+   },
+   "ride": false
   },
   {
    "name": "WorktopL2_0",
@@ -379,7 +382,8 @@
     0.4,
     15.0
    ],
-   "solid": true
+   "solid": true,
+   "ride": false
   },
   {
    "name": "WorktopL2_1",
@@ -400,7 +404,8 @@
     "axis": 0,
     "min": 0.25,
     "anchor": 1
-   }
+   },
+   "ride": false
   },
   {
    "name": "WorktopL2_2",
@@ -432,7 +437,8 @@
     0.4,
     32.5
    ],
-   "solid": true
+   "solid": true,
+   "ride": false
   },
   {
    "name": "WorktopR0_1",
@@ -453,7 +459,8 @@
     "axis": 0,
     "min": 0.25,
     "anchor": -1
-   }
+   },
+   "ride": false
   },
   {
    "name": "WorktopR1_0",
@@ -469,7 +476,8 @@
     0.4,
     12.0
    ],
-   "solid": true
+   "solid": true,
+   "ride": false
   },
   {
    "name": "WorktopR1_1",
@@ -490,7 +498,8 @@
     "axis": 0,
     "min": 0.25,
     "anchor": -1
-   }
+   },
+   "ride": false
   },
   {
    "name": "WorktopR2_0",
@@ -506,7 +515,8 @@
     0.4,
     13.0
    ],
-   "solid": true
+   "solid": true,
+   "ride": false
   },
   {
    "name": "WorktopR2_1",
@@ -527,7 +537,8 @@
     "axis": 0,
     "min": 0.25,
     "anchor": -1
-   }
+   },
+   "ride": false
   },
   {
    "name": "WorktopR2_2",
@@ -1392,5 +1403,6 @@
   56.296693
  ],
  "door_progress": 89.558512,
- "fall_y": -6.0
+ "fall_y": -6.0,
+ "fall_depth": 6.0
 }

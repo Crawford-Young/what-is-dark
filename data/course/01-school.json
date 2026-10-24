@@ -3291,5 +3291,6 @@
   4.0
  ],
  "markers": [],
- "fall_y": -6.0
+ "fall_y": -6.0,
+ "fall_depth": 6.0
 }

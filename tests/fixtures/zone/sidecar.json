@@ -7,7 +7,7 @@
      "center": [0, -0.2, -4], "size": [4, 0.4, 12], "solid": true},
     {"name": "Slab_1", "object": "Slab", "role": "floor",
      "center": [0, -0.2, -16], "size": [4, 0.4, 8], "solid": true,
-     "erode": {"axis": 2, "min": 4, "anchor": -1}},
+     "erode": {"axis": 2, "min": 4, "anchor": -1}, "ride": false},
     {"name": "Wall_0", "object": "Wall", "role": "ride_wall",
      "center": [3, 2, -10], "size": [0.4, 6, 24], "solid": false}
   ],
@@ -15,5 +15,6 @@
   "spawn": [0, 1, 0],
   "markers": [0, 5],
   "door_progress": 18,
-  "fall_y": -6
+  "fall_y": -6,
+  "fall_depth": 6
 }

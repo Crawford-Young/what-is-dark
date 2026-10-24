@@ -5,8 +5,14 @@ Entry (run.py rebuilds the place from its builder, which saves the .blend, then 
 export_all.sh does both places, after selftest.py. Writes:
     assets/course/0N-<place>.glb   PLAY, DRESS and MEMORY; modifiers applied, custom props as
                                    extras, collections as nodes, no lights or cameras
-    data/course/0N-<place>.json    sidecar v1: boxes (role, centre, size, solid, erode), path,
-                                   spawn, markers, door_progress, fall_y
+    data/course/0N-<place>.json    sidecar v1: boxes (role, centre, size, solid, erode, ride),
+                                   path, spawn, markers, door_progress, fall_y, fall_depth
+
+Falls (#26, user ruling "6 m below line"). fall_depth = FALL_DEPTH: a zone resets a rider more than
+that far under the line at their progress. fall_y = the lowest ridden PLAY top (every role but
+NOT_RIDDEN) - FALL_DEPTH, in the Godot frame: the absolute backstop under every surface you can
+land on, and the audit's ray depth. One margin for both, so they never drift apart. A box tagged
+ride=False (a chasm or barrier lip) carries "ride": false; rideable boxes carry no ride key.
 
 Frame. Godot = (-bx, bz - top, by), with top = the top of the PLAY box the SPAWN stands on. That
 is a turn of 180 degrees about the vertical plus a drop, not a mirror, so the glb gets the same
@@ -38,7 +44,10 @@ from mathutils import Matrix, Vector
 REPO = os.path.normpath(os.path.join(BUILD, "..", "..", ".."))
 EPS = 1e-4            # metres: a record matches its island to a tenth of a millimetre
 MARKER_SNAP = 0.5     # metres: a MARKER_n empty sits on the LINE
-FALL_Y = -6.0         # Godot y, 6 m under the spawn surface: below it the rider has fallen
+FALL_DEPTH = 6.0      # metres: under the line (zone) or the lowest ridden top (fall_y) is a fall
+NOT_RIDDEN = ("ride_wall", "prop", "ceiling")   # roles left out of fall_y: walls, ceilings, props
+# Props are left out although the line may ride their tops: the 10x kitchen has a floor prop at
+# -8.2 m that is no route surface. A place whose lowest ridden surface is a prop revisits this.
 SPAWN_UP = 1.0        # the SPAWN empty stands this far over its surface, as respawns do
 MARKER_FOOTING = 0.1  # metres: a marker's respawn point sits on its slab, never above it
 EXPORTED = ("PLAY", "DRESS", "MEMORY")
@@ -160,6 +169,10 @@ def _record_errors(name, r, roles, erod_role):
     role = r.get("role")
     if role not in roles:
         errors.append(f'{name}: unknown role "{role}" (course_decl.gd ROLES)')
+    if "ride" in r and not isinstance(r["ride"], bool):
+        errors.append(f"{name}: ride {r['ride']!r} is not true or false")
+    elif r.get("ride") is False and role == "ride_wall":
+        errors.append(f"{name}: a ride_wall tagged ride=False; a ride wall exists to be ridden")
     e = r.get("erode")
     if e:
         if role != erod_role:
@@ -247,6 +260,25 @@ def _box_under(p, records, roles=None, max_above=None):
     return best
 
 
+def derive_fall_y(records, top):
+    """The fall plane in the Godot frame: the lowest top of any ridden record, FALL_DEPTH under."""
+    tops = [r["center"][2] + r["size"][2] / 2 for _, r in records if r["role"] not in NOT_RIDDEN]
+    if not tops:
+        raise ExportError(f"no ridden PLAY box (every role is one of {NOT_RIDDEN}): no fall plane")
+    return _r(min(tops) - top - FALL_DEPTH)
+
+
+def sidecar_box(name, r, solid, top):
+    """One box record in the sidecar's Godot frame."""
+    rec = {"name": name, "object": name.rsplit("_", 1)[0], "role": r["role"],
+           "center": to_godot(r["center"], top), "size": size_to_godot(r["size"]), "solid": solid}
+    if r.get("erode"):
+        rec["erode"] = erode_to_godot(r["erode"])
+    if r.get("ride") is False:
+        rec["ride"] = False
+    return rec
+
+
 # ---------------------------------------------------------------- the place
 
 def _course(name):
@@ -293,19 +325,14 @@ def build_sidecar(place, play, records):
             door_progress = _r(polyline_offset(pts, tuple(door.matrix_world.translation)))
     if errors:
         raise ExportError("\n  ".join(errors))
-    boxes = []
-    for name, r in records:
-        rec = {"name": name, "object": name.rsplit("_", 1)[0], "role": r["role"],
-               "center": to_godot(r["center"], top), "size": size_to_godot(r["size"]),
-               "solid": bool(play[name.rsplit("_", 1)[0]].get("solid", 0))}
-        if r.get("erode"):
-            rec["erode"] = erode_to_godot(r["erode"])
-        boxes.append(rec)
+    boxes = [sidecar_box(name, r, bool(play[name.rsplit("_", 1)[0]].get("solid", 0)), top)
+             for name, r in records]
     sidecar = {"version": 1, "place": place, "frame": "godot", "boxes": boxes, "path": path,
                "spawn": to_godot(sp, top), "markers": markers}
     if door_progress is not None:   # absent, not null, for a place with no line
         sidecar["door_progress"] = door_progress
-    sidecar["fall_y"] = FALL_Y
+    sidecar["fall_y"] = derive_fall_y(records, top)
+    sidecar["fall_depth"] = FALL_DEPTH
     return top, sidecar
 
 

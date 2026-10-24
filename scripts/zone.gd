@@ -6,7 +6,8 @@ extends Course
 ## stays identity.
 ##
 ## Built children: `Art` (the glb), `PLAY/<box name>` (one `StaticBody3D` per sidecar box, `Col`
-## a `BoxShape3D`; eroding boxes carry the erodable-platform contract) and `CoursePath`. The scene
+## a `BoxShape3D`; eroding boxes carry the erodable-platform contract, lip boxes join
+## `Player.NO_RIDE_GROUP`) and `CoursePath`. The scene
 ## supplies the rest of the `Course` contract: `Player`, `VoidWall`, `SwallowDirector`,
 ## `WorldEnvironment`. The door is a progress threshold on the line (`door_progress`), no box.
 ##
@@ -67,6 +68,8 @@ func _init() -> void:
 
 func _ready() -> void:
 	super._ready()
+	# The spawn is no marker: progress stays unseeded, and the first frame seeds it from a search
+	# of the whole line at the spawn.
 	_player.teleport(_zone.spawn, course_direction_at(0.0))
 
 
@@ -128,6 +131,9 @@ func _build_play(materials: Dictionary) -> void:
 			body.set_meta("erode_axis", erode["axis"])
 			body.set_meta("erode_min", erode["min"])
 			body.set_meta("erode_anchor", erode["anchor"])
+		# A chasm or barrier lip (#26): its side face must never carry a wall ride over its gap.
+		if not box["ride"]:
+			body.add_to_group(Player.NO_RIDE_GROUP)
 		play.add_child(body)
 
 
