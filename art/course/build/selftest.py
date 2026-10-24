@@ -130,6 +130,96 @@ line = [(0, 0, 0), (0, -10, 0), (5, -10, 0)]
 check(abs(polyline_offset(line, (5, -10, 0)) - 15.0) < 1e-9, "progress at the end = arc length")
 check(abs(polyline_offset(line, (1, -4, 0)) - 4.0) < 1e-9, "progress projects onto the nearest segment")
 
+def section(name, fn):
+    """Run one block of checks; an exception in it is a failure of that block, not a crash."""
+    try:
+        fn()
+    except Exception as exc:  # noqa: BLE001 - the self-test reports, it never stops halfway
+        FAILS.append(f"{name}: raised {exc!r}")
+
+
+# ---- no_ride lips (#26): ride=False on a box (or per box) is recorded; rideable boxes say nothing
+def _ride_records():
+    lip = box("Lip", (0.0, -30.0, 0.0), (2.0, 2.0, 0.4), mat, "PLAY", role="floor", ride=False)
+    check(json.loads(lip["wid_boxes"])[0].get("ride") is False, "box(ride=False) records ride: false")
+    two = boxes_object("Two", [((0, -40, 0), (1, 1, 1), 0), ((3, -40, 0), (1, 1, 1), 0, {"ride": False})],
+                       [mat], "PLAY", role="floor")
+    recs2 = json.loads(two["wid_boxes"])
+    check("ride" not in recs2[0], "a rideable box records no ride key (the school's records stay as they were)")
+    check(recs2[1].get("ride") is False, "a per-box ride=False override is recorded")
+    bpy.context.view_layer.update()
+    check(errors_of([lip, two]) == [], f"lip boxes validate: {errors_of([lip, two])}")
+    bad = box("BadRide", (0, -50, 0), (1, 1, 1), mat, "PLAY", role="ride_wall", ride=False)
+    bpy.context.view_layer.update()
+    check(any("BadRide_0" in e and "ride" in e for e in errors_of([bad])), "a ride_wall tagged ride=False fails")
+    odd_ = box("OddRide", (0, -60, 0), (1, 1, 1), mat, "PLAY", role="floor")
+    odd_["wid_boxes"] = json.dumps([dict(json.loads(odd_["wid_boxes"])[0], ride="no")])
+    check(any("OddRide_0" in e and "ride" in e for e in errors_of([odd_])), "a non-bool ride fails")
+    rec = sidecar_box("Lip_0", json.loads(lip["wid_boxes"])[0], False, 0.0)
+    check(rec.get("ride") is False, "the sidecar box carries ride: false")
+    check("ride" not in sidecar_box("Two_0", recs2[0], False, 0.0), "a rideable sidecar box has no ride key")
+
+
+section("ride", _ride_records)
+
+
+# ---- fall_y (#26, user ruling "6 m below line"): the lowest ridden top - FALL_DEPTH, Godot frame
+def _fall_y():
+    check(FALL_DEPTH == 6.0, "the fall depth is 6 m")
+    recs_ = [("F_0", {"role": "floor", "center": [0, 0, 8.8], "size": [4, 4, 0.4]}),       # top 9
+             ("M_0", {"role": "marker_floor", "center": [0, 9, 4.8], "size": [4, 4, 0.4]}),  # top 5
+             ("P_0", {"role": "prop", "center": [0, 9, 0.5], "size": [1, 1, 1]}),            # top 1
+             ("W_0", {"role": "ride_wall", "center": [0, 9, -2.0], "size": [1, 1, 1]})]      # top -1.5
+    check(derive_fall_y(recs_, 9.0) == -10.0, f"lowest ridden top 5 - 9 - 6 = -10, got {derive_fall_y(recs_, 9.0)}")
+    try:
+        derive_fall_y([recs_[2], recs_[3]], 9.0)
+        check(False, "no ridden box is an export error")
+    except ExportError:
+        pass
+
+
+section("fall_y", _fall_y)
+
+
+# ---- scale (#26): at the default scale every literal is today's; at S = 100 each scales
+def _approx(a, b):
+    return abs(a - b) <= 1e-6 * max(1.0, abs(b))   # Blender stores these as float32
+
+
+def _scale(s, sc_):
+    cam = camera(f"Cam{s}", (0, 0, 0), 0.0)
+    check(_approx(cam.data.clip_end, 500 * s), f"S={s}: clip_end {cam.data.clip_end}")
+    check(_approx(cam.data.clip_start, 0.05), f"S={s}: clip_start stays rider-relative")
+    lamp = area_lamp(f"Area{s}", (0, 0, 0), (1.0, 1.0), 2.0)
+    check(_approx(lamp.data.energy, 2.0 * s * s), f"S={s}: area energy x S^2, got {lamp.data.energy}")
+    pt = point_lamp(f"Pt{s}", (0, 0, 0), 3.0, (1, 1, 1), radius=0.1)
+    check(_approx(pt.data.energy, 3.0 * s * s), f"S={s}: point energy x S^2, got {pt.data.energy}")
+    check(_approx(pt.data.shadow_soft_size, 0.1 * s), f"S={s}: point radius x S")
+    bev = box(f"Bev{s}", (0, -70, 0), (1, 1, 1), material(f"B{s}", (0.5, 0.5, 0.5)), "DRESS", 0.01)
+    check(_approx(bev.modifiers["Bevel"].width, 0.01 * s), f"S={s}: bevel {bev.modifiers['Bevel'].width}")
+    m = material(f"Tex{s}", (0.5, 0.5, 0.5))
+    v = world_tex_coord(m.node_tree.nodes, m.node_tree.links, 2.0)
+    check(all(_approx(x, 2.0 / s) for x in v.node.inputs["Scale"].default_value), f"S={s}: texture scale")
+    check(doors(10.0, 5.0 / s) == (2, 5.0), f"S={s}: door pitch x S, got {doors(10.0, 5.0 / s)}")
+    noise = sorted(n.inputs["Scale"].default_value for n in bpy.data.node_groups["WID_Fade"].nodes
+                   if n.type == "TEX_NOISE")
+    check([round(x * s, 6) for x in noise] == [0.45, 0.55], f"S={s}: fade noise scales {noise}")
+    apply_loop(3)
+    nodes = sc_.world.node_tree.nodes
+    check(_approx(nodes["Absorb"].inputs["Density"].default_value, ABSORB[3] / s), f"S={s}: absorb per metre / S")
+    check(_approx(nodes["Fog"].inputs["Density"].default_value, SCATTER[3] / s), f"S={s}: scatter per metre / S")
+    check(_approx(sc_["wid_edge"], EDGE[3] * s), f"S={s}: void bite x S")
+    apply_loop(0)
+
+
+section("scale 1", lambda: (_scale(1, bpy.context.scene),
+                            check("wid_scale" not in bpy.context.scene, "scale 1 writes no wid_scale prop")))
+section("scale 100", lambda: (_scale(100, reset_scene("SelfTestS", scale=100)),
+                              check(bpy.context.scene["wid_scale"] == 100.0, "S=100 is a scene prop")))
+section("scale reset", lambda: check("wid_scale" not in reset_scene("SelfTestBack"),
+                                     "a later reset at scale 1 drops the prop"))
+
+
 # ---- sidecar v2 materials (#24): pattern tags, material() records, build_sidecar v2
 def same(a, b):
     """Equal JSON values, numbers to float32 precision (node sockets store floats)."""
@@ -337,7 +427,8 @@ for version in (None, 1):
     place_scene(version)
     box("Old", (0, 0, 25), (1, 1, 1), bpy.data.materials.new("NoRecord"), "DRESS")
     _, side, err = sidecar_of()
-    check(err is None and list(side) == ["version", "place", "frame", "boxes", "path", "spawn", "markers", "fall_y"]
+    check(err is None and list(side) == ["version", "place", "frame", "boxes", "path", "spawn", "markers", "fall_y",
+                                         "fall_depth"]
           and side["version"] == 1 and all("material" not in b for b in side["boxes"]),
           f"wid_sidecar {version}: v1 shape, got {err or side}")
 
@@ -383,6 +474,36 @@ for where in ("PLAY", "DRESS", "MEMORY", "text", "explicit"):
     _, _, err = sidecar_of()
     check(err is not None and bad.name in err and name in err,
           f"record-less material on a {where} surface fails naming it and the object, got {err}")
+
+
+# ---- pattern records at scale S (#24 x #26): the record says what the nodes draw, in room metres
+def _pattern_scale(s):
+    reset_scene(f"SelfTestPattern{s}", scale=s)
+
+    def pattern(cb):
+        m = material("P_scaled", C3, base_tex=cb)
+        return m, rec_of(m)["pattern"]
+
+    for cb in (kit["speckle"](C1, C2, 9.0), kit["mottled"](C1, C2, 0.25)):
+        m, p = pattern(cb)
+        drawn = (node_input(m, "ShaderNodeTexNoise", "Scale")
+                 * node_input(m, "ShaderNodeMapping", "Scale")[0])
+        check(_approx(p["noise"]["scale"], drawn), f"S={s}: {p['kind']} noise {p['noise']['scale']}, drawn {drawn}")
+    m, p = pattern(kit["checker"](3.0, C1, C2))
+    drawn = 1.0 / (node_input(m, "ShaderNodeTexChecker", "Scale")
+                   * node_input(m, "ShaderNodeMapping", "Scale")[0])
+    check(_approx(p["size_m"], drawn) and _approx(drawn, 3.0 * s), f"S={s}: checker {p['size_m']} m, drawn {drawn} m")
+    # built on the raw position: their literals are room metres already, whatever the scale
+    m, p = pattern(kit["tiles"]("XZ", 2.0, C1, C2, C3)[0])
+    check(_approx(p["size_m"], 1.0 / node_input(m, "ShaderNodeTexBrick", "Scale")), f"S={s}: tiles {p['size_m']} m")
+    m, p = pattern(kit["stripes"](C1, C2, "Z", period=6.0, width=1.4))
+    check(p["period_m"] == 6.0 and p["width_m"] == 1.4, f"S={s}: stripes {p['period_m']} {p['width_m']}")
+    m, p = pattern(kit["wiped"])
+    check(_approx(p["noise"]["scale"], node_input(m, "ShaderNodeTexNoise", "Scale")), f"S={s}: wiped {p['noise']}")
+
+
+section("patterns at scale 1", lambda: _pattern_scale(1))
+section("patterns at scale 100", lambda: _pattern_scale(100))
 
 if FAILS:
     raise SystemExit("SELFTEST FAILED (%d):\n  " % len(FAILS) + "\n  ".join(FAILS))

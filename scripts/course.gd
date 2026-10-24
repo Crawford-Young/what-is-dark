@@ -1,7 +1,8 @@
 @abstract
 class_name Course
 extends Node3D
-## A ridden course: projects the player onto the path, evaluates posture, advances the void,
+## A ridden course: tracks the player's progress along the path (windowed, `CourseProgress`),
+## evaluates posture, advances the void,
 ## detects the catch, ends the lap at the door and erodes the world per loop. Any course scene —
 ## the slice now, Blender-exported zones from #23 on — extends this and supplies its data through
 ## `_build_spec()`; nothing here reads a particular course's constants.
@@ -36,6 +37,10 @@ var void_start: float:
 		return _spec.void_start
 
 var _erodable: Array[Dictionary] = []
+## The rider's windowed progress over the path's baked polyline, and the curve it was built
+## from: replacing the path's curve rebuilds it (unseeded) on the next read.
+var _track: CourseProgress
+var _track_curve: Curve3D
 
 @onready var _player: Player = $Player
 @onready var _path: Path3D = $CoursePath
@@ -62,6 +67,7 @@ func _ready() -> void:
 		push_error("%s: %s" % [name, error])
 	player_caught.connect(func() -> void:
 		($SwallowDirector as SwallowDirector).begin_swallow(self, _player))
+	_void_wall.size_sheet(_spec.void_sheet, _spec.void_sheet_below)
 	_cache_erodable()
 	apply_erosion()
 
@@ -74,7 +80,7 @@ func apply_erosion() -> void:
 	var scale := ErosionLogic.world_scale(loop_logic.loop_count)
 	for entry in _erodable:
 		_erode(entry, scale)
-	var density := ErosionLogic.fog_density(scale)
+	var density := ErosionLogic.fog_density(scale, _spec.fog_density_max)
 	var env := _world_env.environment
 	env.fog_density = density
 	env.fog_enabled = density > 0.0
@@ -137,21 +143,44 @@ func _erode(entry: Dictionary, scale: float) -> void:
 	(entry["body"] as StaticBody3D).position = origin
 
 
+## The rider's progress, metres along the path: the nearest offset within ±`CourseProgress.WINDOW`
+## of the last frame's (#26), so a stacked or adjacent leg can't pull it away. Before the first
+## frame — or after the path's curve is replaced — a search of the whole line seeds it.
 func player_progress() -> float:
-	return _path.curve.get_closest_offset(_path.to_local(_player.global_position))
+	if not _line_track().is_seeded():
+		_track_player()
+	return _line_track().progress()
+
+
+## Every teleport lands on a marker and calls this with its offset: the next frame's window opens
+## round the marker, not round where the rider was.
+func reseed_progress(offset: float) -> void:
+	_line_track().reseed(offset)
+
+
+func _track_player() -> float:
+	return _line_track().track(_path.to_local(_player.global_position))
+
+
+func _line_track() -> CourseProgress:
+	if _track == null or _track_curve != _path.curve:
+		_track_curve = _path.curve
+		_track = CourseProgress.new(_track_curve.get_baked_points())
+	return _track
 
 
 func _physics_process(delta: float) -> void:
 	if _player.frozen:
 		return
-	if _player.global_position.y < fall_y:
+	var progress := _track_player()
+	var line_y := _path.to_global(_line_track().point_at(progress)).y
+	if CourseProgress.has_fallen(_player.global_position.y, fall_y, line_y, _spec.fall_depth):
 		($SwallowDirector as SwallowDirector).begin_fall_reset(self, _player)
 		return
-	var progress := player_progress()
 	var dir_to_void := _horizontal_dir(_void_wall.global_position - _player.global_position)
 	var posture := Posture.evaluate(_player.camera_forward(), dir_to_void, _player.glancing)
 	void_logic.advance(posture, delta, loop_logic.loop_count)
-	_void_wall.place_on_path(_path, void_logic.progress)
+	sync_void_wall()
 	if catch_armed and void_logic.has_caught(progress):
 		catch_armed = false
 		player_caught.emit()
@@ -159,8 +188,13 @@ func _physics_process(delta: float) -> void:
 		($SwallowDirector as SwallowDirector).begin_loop(self, _player)
 
 
+## Stands the void's sheet at its progress, facing on along the line's PLAN heading (a climb
+## keeps the leg before it); behind the line's start it stands back along the first heading.
 func sync_void_wall() -> void:
-	_void_wall.place_on_path(_path, void_logic.progress)
+	var track := _line_track()
+	var at := void_logic.progress
+	var heading := _path.global_basis * track.horizontal_tangent(at)
+	_void_wall.place(_path.to_global(track.sheet_point(at)), _horizontal_dir(heading))
 
 
 func respawn_position(marker_index: int) -> Vector3:
@@ -168,11 +202,9 @@ func respawn_position(marker_index: int) -> Vector3:
 	return _path.to_global(_path.curve.sample_baked(offset)) + Vector3.UP
 
 
+## The level direction down the line at `offset` — the respawn facing (`CourseProgress`).
 func course_direction_at(offset: float) -> Vector3:
-	var curve := _path.curve
-	var here := curve.sample_baked(offset)
-	var ahead := curve.sample_baked(minf(offset + 1.0, curve.get_baked_length()))
-	return _horizontal_dir(_path.to_global(ahead) - _path.to_global(here))
+	return _horizontal_dir(_path.global_basis * _line_track().horizontal_tangent(offset))
 
 
 func _horizontal_dir(v: Vector3) -> Vector3:

@@ -14,6 +14,8 @@ func _valid() -> CourseSpec:
 	spec.door_progress = 30.0
 	spec.fall_y = -6.0
 	spec.void_start = -20.0
+	spec.fog_density_max = 0.025
+	spec.void_sheet = Vector3(40, 24, 60)
 	spec.baseline = ["law_a:A>B", "law_b:C"] as Array[String]
 	return spec
 
@@ -86,6 +88,44 @@ func test_baseline_keys_are_unique_law_subject_pairs() -> void:
 	assert_string_contains(_joined(errors), "duplicate")
 
 
+## The path-relative fall (#26, user ruling "6 m below line") is opt-in: 0 keeps the fall plane
+## only, as the slice does; a negative depth would reset a rider standing on the line.
+func test_fall_depth_is_off_by_default_and_never_negative() -> void:
+	assert_eq(CourseSpec.new().fall_depth, 0.0)
+	var spec := _valid()
+	spec.fall_depth = 6.0
+	assert_eq(spec.validate(), [] as Array[String])
+	spec.fall_depth = -1.0
+	var errors := spec.validate()
+	assert_eq(errors.size(), 1, _joined(errors))
+	assert_string_contains(_joined(errors), "fall_depth")
+
+
+## Fog is per metre, so every place states its own maximum (#26, user ruling "0.0025 /m"): a
+## course that forgot to would ride without fog, or at another room's density.
+func test_every_course_states_its_own_fog_maximum() -> void:
+	var spec := _valid()
+	spec.fog_density_max = 0.0
+	var errors := spec.validate()
+	assert_eq(errors.size(), 1, _joined(errors))
+	assert_string_contains(_joined(errors), "fog_density_max")
+
+
+## The void's sheet is sized per place (#26): a 1x sheet in a 400 x 500 m room leaves the void a
+## black postage stamp. `void_sheet_below` is how far under the line it reaches.
+func test_the_void_sheet_is_a_real_box_that_reaches_from_below_the_line() -> void:
+	var spec := _valid()
+	spec.void_sheet = Vector3(40, 0, 60)
+	assert_string_contains(_joined(spec.validate()), "void_sheet")
+	spec = _valid()
+	spec.void_sheet_below = -1.0
+	assert_string_contains(_joined(spec.validate()), "void_sheet_below")
+	spec.void_sheet_below = 25.0
+	assert_string_contains(_joined(spec.validate()), "void_sheet_below")
+	spec.void_sheet_below = 24.0
+	assert_eq(spec.validate(), [] as Array[String])
+
+
 ## A spec built from a file (a Blender zone's sidecar) carries what went wrong reading it, and
 ## `validate()` reports those first — so the CLI and `Course._ready` gate on them with no second
 ## error channel.
@@ -113,6 +153,16 @@ func test_the_slice_spec_carries_the_slice_constants() -> void:
 	assert_eq(spec.door_progress, 1795.0)
 	assert_eq(spec.fall_y, -6.0)
 	assert_eq(spec.void_start, -20.0)
+
+
+## #26 leaves the slice exactly as it rode: its plane only, its fog, its 40 x 24 x 60 m sheet
+## standing on the line.
+func test_the_slice_keeps_its_fall_plane_fog_and_sheet() -> void:
+	var spec := Slice.spec()
+	assert_eq(spec.fall_depth, 0.0)
+	assert_eq(spec.fog_density_max, 0.025)
+	assert_eq(spec.void_sheet, Vector3(40, 24, 60))
+	assert_eq(spec.void_sheet_below, 0.0)
 
 
 ## 46 ruled keys at T9 (repo CLAUDE.md, course-law harness). Changing this count is a ruling.

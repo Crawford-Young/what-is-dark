@@ -89,6 +89,108 @@ func test_erosion_shrinks_the_eroding_box_toward_its_pinned_edge() -> void:
 	assert_almost_eq(body.position.z, -18.0, 0.001)
 
 
+# --- place control at scale (#26) --------------------------------------------------------------
+
+
+func _director() -> SwallowDirector:
+	return _zone.get_node("SwallowDirector") as SwallowDirector
+
+
+func _player() -> Player:
+	return _zone.get_node("Player") as Player
+
+
+func _void_wall() -> Node3D:
+	return _zone.get_node("VoidWall") as Node3D
+
+
+## A 100 m straight line with the progress window parked at 50 m: a teleport to a marker that
+## did not reseed would leave the window at 40..60, and the next frame would read 40.
+func _parked_at_50() -> void:
+	_line([Vector3(0, 0, 0), Vector3(0, 0, -100)])
+	_zone.reseed_progress(50.0)
+
+
+func test_a_fall_respawn_reseeds_progress_at_its_marker() -> void:
+	_parked_at_50()
+	_director()._fall_respawn(_zone, _player())
+	await wait_physics_frames(1)
+	assert_almost_eq(_zone.player_progress(), 5.0, 0.05)
+
+
+func test_a_swallow_respawn_reseeds_progress_at_its_setback_marker() -> void:
+	_parked_at_50()
+	_director()._respawn(_zone, _player())
+	await wait_physics_frames(1)
+	assert_almost_eq(_zone.player_progress(), 0.0, 0.05)
+
+
+func test_the_loop_restart_reseeds_progress_at_marker_0() -> void:
+	_parked_at_50()
+	_director()._loop_respawn(_zone, _player())
+	await wait_physics_frames(1)
+	assert_almost_eq(_zone.player_progress(), 0.0, 0.05)
+
+
+## The zone's fall rule (#26, user ruling "6 m below line"): on a line 30 m up, 5 m under it is
+## still riding and 6.5 m under it is a fall, though both are far above the fall plane.
+func test_more_than_the_fall_depth_under_the_line_resets() -> void:
+	_line([Vector3(0, 30, 0), Vector3(0, 30, -20)])
+	_player().teleport(Vector3(0, 25, -10), Vector3.FORWARD)
+	await wait_physics_frames(2)
+	assert_false(_player().frozen, "5 m under the line is no fall")
+	_player().teleport(Vector3(0, 23.5, -10), Vector3.FORWARD)
+	await wait_physics_frames(2)
+	assert_true(_player().frozen, "6.5 m under the line is")
+
+
+## A climb straight up has no plan tangent: the sheet keeps the heading of the leg before it and
+## stands upright — `look_at` along a vertical tangent errors and leaves the sheet lying down.
+func test_the_void_sheet_stands_upright_on_a_vertical_leg() -> void:
+	_line([Vector3(0, 0, 0), Vector3(0, 0, -10), Vector3(0, 20, -10), Vector3(0, 20, -30)])
+	_zone.void_logic.progress = 15.0
+	_zone.sync_void_wall()
+	assert_almost_eq(_void_wall().global_position, Vector3(0, 5, -10), Vector3.ONE * 0.01)
+	assert_almost_eq(_void_wall().global_basis.y, Vector3.UP, Vector3.ONE * 0.001)
+	assert_almost_eq(-_void_wall().global_basis.z, Vector3(0, 0, -1), Vector3.ONE * 0.001)
+
+
+## The head start behind the line's start runs back along its first PLAN heading: a line that
+## opens on a ramp must not sink the sheet underground or tip it over.
+func test_the_void_head_start_extends_the_first_plan_heading() -> void:
+	_line([Vector3(0, 0, 0), Vector3(0, 3, -4)])
+	_zone.void_logic.progress = -20.0
+	_zone.sync_void_wall()
+	assert_almost_eq(_void_wall().global_position, Vector3(0, 0, 20), Vector3.ONE * 0.01)
+	assert_almost_eq(_void_wall().global_basis.y, Vector3.UP, Vector3.ONE * 0.001)
+
+
+## The sheet is sized from the place's spec, on a private mesh: the shared `void_wall.tscn` sheet
+## (the slice's 40 x 24 x 60 m) is never resized under another course.
+func test_the_void_sheet_is_sized_by_the_place() -> void:
+	var sheet := _zone.get_node("VoidWall/Sheet") as MeshInstance3D
+	assert_eq((sheet.mesh as BoxMesh).size, Vector3(30, 20, 50))
+	assert_almost_eq(sheet.position, Vector3(0, 6, 25), Vector3.ONE * 0.001, "4 m under the line")
+	var template := (load("res://scenes/void_wall.tscn") as PackedScene).instantiate()
+	add_child_autofree(template)
+	var shared := template.get_node("Sheet") as MeshInstance3D
+	assert_eq((shared.mesh as BoxMesh).size, Vector3(40, 24, 60))
+
+
+func test_the_fog_ramps_to_the_places_own_maximum() -> void:
+	_zone.loop_logic.loop_count = PLATEAU
+	_zone.apply_erosion()
+	var env := (_zone.get_node("WorldEnvironment") as WorldEnvironment).environment
+	assert_almost_eq(env.fog_density, 0.005, 0.0000001)
+
+
+## A lip box (`"ride": false` in the sidecar) joins the `no_ride` group; nothing else does.
+func test_a_lip_box_joins_the_no_ride_group() -> void:
+	assert_true(_body("Slab_1").is_in_group(Player.NO_RIDE_GROUP))
+	assert_false(_body("Slab_0").is_in_group(Player.NO_RIDE_GROUP))
+	assert_false(_body("Wall_0").is_in_group(Player.NO_RIDE_GROUP))
+
+
 # --- the audit on a non-slice course ------------------------------------------------------------
 
 
@@ -513,6 +615,31 @@ func test_rays_on_every_kitchen_pinned_edge_hit_at_every_loop() -> void:
 	add_child_autofree(kitchen)
 	await wait_physics_frames(2)
 	await _assert_rays_on_pinned_edges_hit(kitchen, "kitchen")
+
+
+## #26 place control on the kitchen: the 6 m path-relative fall from its sidecar, its own fog
+## (0.0025 /m), a sheet sized to the 100x room, and its chasm and barrier lips out of wall rides.
+func test_the_kitchen_carries_its_place_control() -> void:
+	var kitchen := load(Kitchen.SCENE_PATH).instantiate() as Kitchen
+	add_child_autofree(kitchen)
+	await wait_physics_frames(2)
+	assert_eq(kitchen.course_spec().fall_depth, 6.0)
+	assert_eq(kitchen.course_spec().fall_y, -6.0, "lowest ridden top (the worktops, y 0) - 6 m")
+	kitchen.loop_logic.loop_count = PLATEAU
+	kitchen.apply_erosion()
+	var env := (kitchen.get_node("WorldEnvironment") as WorldEnvironment).environment
+	assert_almost_eq(env.fog_density, 0.0025, 0.0000001)
+	var sheet := kitchen.get_node("VoidWall/Sheet") as MeshInstance3D
+	assert_eq((sheet.mesh as BoxMesh).size, Vector3(1000, 480, 500))
+	var lips: Array[String] = []
+	for body in kitchen.get_node("PLAY").get_children():
+		if body.is_in_group(Player.NO_RIDE_GROUP):
+			lips.append(String(body.name))
+	lips.sort()
+	assert_eq(lips, [
+		"WorktopL0_1", "WorktopL1_1", "WorktopL1_4", "WorktopL2_0", "WorktopL2_1",
+		"WorktopR0_0", "WorktopR0_1", "WorktopR1_0", "WorktopR1_1", "WorktopR2_0", "WorktopR2_1",
+	] as Array[String])
 
 
 # --- leg frames on built fixtures (#26) --------------------------------------------------------

@@ -12,8 +12,12 @@ const MARKER_PROGRESSES: Array[float] = [
 ]
 ## Light-door threshold: 1795.0 = the 1800 m lap's door (phase 3b).
 const DOOR_PROGRESS := 1795.0
+## The fall plane, the slice's only fall rule: it opts out of the path-relative fall (#26).
 const FALL_Y := -6.0
 const VOID_START := -20.0
+## The void's sheet: 40 m across, 24 m up from the line, 60 m deep behind its face.
+const VOID_SHEET := Vector3(40, 24, 60)
+const VOID_SHEET_BELOW := 0.0
 
 ## The pinned finding set — deduped `law:subject` keys the audit is ALLOWED to report. `just audit`
 ## and the GUT gate case both exit green only when the live set EQUALS this list, so a new defect
@@ -83,6 +87,9 @@ static func spec() -> CourseSpec:
 	s.door_progress = DOOR_PROGRESS
 	s.fall_y = FALL_Y
 	s.void_start = VOID_START
+	s.fog_density_max = ErosionLogic.FOG_DENSITY_MAX
+	s.void_sheet = VOID_SHEET
+	s.void_sheet_below = VOID_SHEET_BELOW
 	s.baseline = BASELINE_FINDINGS
 	return s
 
