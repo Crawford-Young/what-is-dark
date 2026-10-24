@@ -1,6 +1,6 @@
 extends SceneTree
 ## just audit [course] — walks a course against its declared intent at every loop 0..plateau,
-## both survey methods. Prints a sample count per pass, then findings, then a verdict.
+## every leg of its route, both survey methods. Prints a sample count per pass, then findings, then a verdict.
 ## Exit 0 when the finding set equals the course's `CourseSpec.baseline`, 1 when it does not,
 ## 2 when the audit cannot run (unknown course, invalid spec, failed setup).
 
@@ -31,6 +31,18 @@ static func resolve_course(args: PackedStringArray, registry: Dictionary) -> Dic
 	if not registry.has(course_name):
 		return {"course": "", "error": "unknown course \"%s\" — known: %s" % [course_name, known]}
 	return {"course": course_name, "error": ""}
+
+
+## One pass's sample-count line. A one-leg course prints the pre-#26 format byte for byte (the
+## slice regression pins it); a multi-leg course names the leg each pass read.
+static func pass_line(survey: Dictionary, leg_count: int) -> String:
+	if leg_count > 1:
+		return "pass method=%s loop=%d leg=%d samples=%d" % [
+			survey["method"], int(survey["loop"]), int(survey["leg"]), int(survey["sample_count"])
+		]
+	return "pass method=%s loop=%d samples=%d" % [
+		survey["method"], int(survey["loop"]), int(survey["sample_count"])
+	]
 
 
 func _initialize() -> void:
@@ -64,17 +76,22 @@ func _run(spec: CourseSpec) -> void:
 		quit(2)
 		return
 	var declarations := audit.declarations()
+	var leg_count := audit.legs().size()
 	var findings: Array[Dictionary] = []
+	# Every leg of the route (#26), each in its own −z frame, both methods per leg; each method's
+	# legs are swept together so a precision chain is walked across the corners.
 	for loop in ErosionLogic.PLATEAU_LOOP + 1:
-		var box := audit.survey_boxes(loop)
-		var ray: Dictionary = await audit.survey_rays(loop)
-		for survey in [box, ray]:
-			print(
-				"pass method=%s loop=%d samples=%d"
-				% [survey["method"], loop, int(survey["sample_count"])]
-			)
-			findings.append_array(CourseSweep.sweep(survey, declarations))
-		findings.append_array(audit.disagreements(box, ray))
+		var boxes: Array[Dictionary] = []
+		var rays: Array[Dictionary] = []
+		for leg in leg_count:
+			boxes.append(audit.survey_boxes(loop, leg))
+			rays.append(await audit.survey_rays(loop, leg))
+			print(pass_line(boxes[leg], leg_count))
+			print(pass_line(rays[leg], leg_count))
+		findings.append_array(CourseSweep.sweep_legs(boxes, declarations))
+		findings.append_array(CourseSweep.sweep_legs(rays, declarations))
+		for leg in leg_count:
+			findings.append_array(audit.disagreements(boxes[leg], rays[leg]))
 	# Key-set construction duplicated VERBATIM in test_course_audit.gd's baseline gate on
 	# purpose — the GUT copy is CI's independent pin of this CLI; do not DRY them together.
 	var keys: Array[String] = []

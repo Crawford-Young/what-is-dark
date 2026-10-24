@@ -445,6 +445,20 @@ func test_the_longest_shell_run_is_one_shipped_ride_wall_on_each_side() -> void:
 	assert_almost_eq(float((runs["-x"] as Dictionary)["length"]), 24.0, CourseLaw.EPS)
 
 
+## #26: a floor-type role overrules the wall aspect at BOTH sites. `G4RideL` (1.2 × 13.5 × 24,
+## un-roled in the fixture) is the −x side's longest run; roled `floor`, it joins the floor graph
+## (one more floor sample) and leaves the shell scan (its 24 m run is gone).
+func test_a_floor_role_keeps_a_wall_aspect_box_a_floor_at_both_sites() -> void:
+	var before := _audit().survey_boxes(0)
+	var manifest := _fixture()
+	(manifest["surfaces"] as Dictionary)["G4RideL"] = {"role": "floor"}
+	var after := CourseAudit.new(_slice, manifest).survey_boxes(0)
+	assert_eq(int(after["sample_count"]), int(before["sample_count"]) + 1, "one more floor")
+	var runs := _by_id(after, "shell_runs", "side")
+	assert_lt(float((runs["-x"] as Dictionary)["length"]), 24.0 - CourseLaw.EPS)
+	assert_almost_eq(float((runs["+x"] as Dictionary)["length"]), 24.0, CourseLaw.EPS, "control")
+
+
 func test_every_shell_run_stays_under_the_anti_skip_cap() -> void:
 	var audit := _audit()
 	for loop in [0, PLATEAU]:
@@ -454,6 +468,118 @@ func test_every_shell_run_stays_under_the_anti_skip_cap() -> void:
 				CourseLaw.shell_segment_ok(float(shell_run["length"])),
 				"%s run %.2f m at loop %d" % [str(shell_run["side"]), float(shell_run["length"]), loop]
 			)
+
+
+# --- leg frames (#26) ------------------------------------------------------------------------
+
+
+func _keys(findings: Array) -> Array[String]:
+	var keys: Array[String] = []
+	for f in findings:
+		keys.append("%s:%s" % [f["law"], f["subject"]])
+	return keys
+
+
+## The slice's line is one straight −z segment, so it is one identity leg — the frame that makes
+## the byte-identical slice regression possible at all.
+func test_the_slice_is_one_identity_leg() -> void:
+	var legs := _audit().legs()
+	assert_eq(legs.size(), 1)
+	assert_eq(int(legs[0]["turns"]), 0)
+	assert_eq(float(legs[0]["lateral"]), 0.0)
+
+
+func test_every_survey_names_the_leg_it_read() -> void:
+	var audit := _audit()
+	assert_eq(int(audit.survey_boxes(0)["leg"]), 0)
+	var ray: Dictionary = await audit.survey_rays(0)
+	assert_eq(int(ray["leg"]), 0)
+
+
+## The frame round trip, live: the whole slice turned a quarter (it now runs −x) and moved off
+## the origin must audit as the slice does — same spans, same lengths, same shell — and the ray
+## grid, laid out in the leg frame and cast in the world, must still agree with the box read.
+## Rays left in the frame would hit nothing and every span would disagree.
+func test_a_slice_turned_a_quarter_audits_like_the_slice_under_both_methods() -> void:
+	var reference := _audit().survey_boxes(0)
+	remove_child(_slice)  # its bodies leave the physics space, so no ray can hit them
+	var turned := load("res://scenes/slice.tscn").instantiate() as Slice
+	turned.rotation.y = PI / 2.0
+	turned.position = Vector3(0, 0, 3000)
+	add_child_autofree(turned)
+	await wait_physics_frames(2)
+
+	var audit := CourseAudit.new(turned, _fixture())
+	assert_eq(audit.legs().size(), 1)
+	assert_eq(int(audit.legs()[0]["turns"]), 3, "a quarter turn sends the slice down −x")
+	var box := audit.survey_boxes(0)
+	var spans := _by_id(box, "spans", "id")
+	var want := _by_id(reference, "spans", "id")
+	var ids := spans.keys()
+	ids.sort()
+	var want_ids := want.keys()
+	want_ids.sort()
+	assert_eq(ids, want_ids)
+	for id in want:
+		if spans.has(id):
+			assert_almost_eq(
+				float((spans[id] as Dictionary)["span"]), float((want[id] as Dictionary)["span"]),
+				0.01, str(id)
+			)
+	var runs := _by_id(box, "shell_runs", "side")
+	for side in ["+x", "-x"]:
+		var run := float((runs[side] as Dictionary)["length"])
+		assert_almost_eq(run, 24.0, 0.01, "%s relative to the leg" % side)
+
+	var ray: Dictionary = await audit.survey_rays(0)
+	assert_eq(_rows(ray, "spans").size(), _rows(box, "spans").size())
+	var diffs := audit.disagreements(box, ray)
+	assert_eq(diffs.size(), 0, str(_keys(diffs)))
+	for row in _rows(ray, "markers"):
+		var marker: Dictionary = row
+		var label := "marker %d" % int(marker["index"])
+		assert_eq(int(marker["offsets_hit"]), int(marker["offsets_total"]), label)
+
+
+## A turn in the line splits it into two legs and the corner between them is a junction, keyed
+## by the surface the turn stands on (`Sh1FloorA`, top 0 under z −24.5); undeclared it is a FAIL,
+## declared it is silent, and the last leg turns nowhere.
+func test_a_turn_in_the_line_is_a_junction_keyed_by_the_surface_it_stands_on() -> void:
+	var curve := Curve3D.new()
+	for point in [Vector3.ZERO, Vector3(0, 0, -24.5), Vector3(40, 0, -24.5)]:
+		curve.add_point(point)
+	(_slice.get_node("CoursePath") as Path3D).curve = curve
+
+	var audit := _audit()
+	assert_eq(audit.legs().size(), 2)
+	var first := audit.survey_boxes(0, 0)
+	var junctions := _rows(first, "junctions")
+	assert_eq(junctions.size(), 1)
+	assert_eq(str((junctions[0] as Dictionary)["id"]), "Sh1FloorA")
+	assert_eq(_rows(audit.survey_boxes(0, 1), "junctions").size(), 0, "the last leg turns nowhere")
+	assert_true(_keys(CourseSweep.sweep(first, {})).has("junction:Sh1FloorA"))
+	assert_false(
+		_keys(CourseSweep.sweep(first, {"Sh1FloorA": {"decl": "junction"}})).has("junction:Sh1FloorA")
+	)
+
+
+## Leg membership is a fact about the SHIPPED course, read once at loop 0, so erosion can never
+## move a box between legs and every leg's sample count stays loop-invariant by construction.
+## The probe: a turn at z −60 puts `Sh1FloorB`'s outer corner (x 6, z −54.5) nearer leg 1 at
+## loop 0; eroded about its centre to z −53.7 it would sit nearer leg 0 instead.
+func test_leg_membership_is_read_off_the_shipped_course() -> void:
+	var curve := Curve3D.new()
+	for point in [Vector3.ZERO, Vector3(0, 0, -60), Vector3(40, 0, -60)]:
+		curve.add_point(point)
+	(_slice.get_node("CoursePath") as Path3D).curve = curve
+	var audit := _audit()
+	var shipped := int(audit.survey_boxes(0, 1)["sample_count"])
+	assert_eq(int(audit.survey_boxes(PLATEAU, 1)["sample_count"]), shipped)
+	var fresh := _audit()
+	assert_eq(
+		int(fresh.survey_boxes(PLATEAU, 1)["sample_count"]), shipped,
+		"a first survey at plateau must not read membership off the eroded course"
+	)
 
 
 # --- method B: live physics rays -------------------------------------------------------------
@@ -574,14 +700,20 @@ func test_audit_findings_match_the_pinned_baseline() -> void:
 	assert_eq(audit.assert_setup(), [] as Array[String])
 	var declarations := audit.declarations()
 	var keys: Array[String] = []
+	var leg_count := audit.legs().size()
 	for loop in ErosionLogic.PLATEAU_LOOP + 1:
-		var box := audit.survey_boxes(loop)
-		var ray: Dictionary = await audit.survey_rays(loop)
+		var boxes: Array[Dictionary] = []
+		var rays: Array[Dictionary] = []
+		for leg in leg_count:
+			boxes.append(audit.survey_boxes(loop, leg))
+			rays.append(await audit.survey_rays(loop, leg))
+			for survey in [boxes[leg], rays[leg]]:
+				assert_gt(int(survey["sample_count"]), 0, "empty pass at loop %d" % loop)
 		var findings: Array[Dictionary] = []
-		for survey in [box, ray]:
-			assert_gt(int(survey["sample_count"]), 0, "empty pass at loop %d" % loop)
-			findings.append_array(CourseSweep.sweep(survey, declarations))
-		findings.append_array(audit.disagreements(box, ray))
+		findings.append_array(CourseSweep.sweep_legs(boxes, declarations))
+		findings.append_array(CourseSweep.sweep_legs(rays, declarations))
+		for leg in leg_count:
+			findings.append_array(audit.disagreements(boxes[leg], rays[leg]))
 		for f in findings:
 			var key := "%s:%s" % [f["law"], f["subject"]]
 			if not keys.has(key):

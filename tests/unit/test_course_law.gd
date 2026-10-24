@@ -31,12 +31,24 @@ func test_bare_run_span_at_reach_passes_and_just_past_fails() -> void:
 	assert_false(CourseLaw.span_ok_bare_run(CourseLaw.FLAT_REACH + 0.01))
 
 
-## A barrier (#23 kitchen ruling) is a gap built NOT to be crossed on foot, so it must stay wider
-## than the flat reach: a barrier at or inside reach is a route someone will find.
-func test_a_barrier_holds_only_past_flat_reach() -> void:
-	assert_false(CourseLaw.barrier_holds(7.0))
-	assert_false(CourseLaw.barrier_holds(CourseLaw.FLAT_REACH))
-	assert_true(CourseLaw.barrier_holds(CourseLaw.FLAT_REACH + 0.01))
+## #26: the 10× kitchen's 8.5 m barriers cleared FLAT_REACH and were still hopped at 12-17 m/s,
+## so a barrier is sized against the measured top speed, not run speed.
+func test_top_speed_is_the_measured_35_45() -> void:
+	assert_eq(CourseLaw.TOP_SPEED, 35.45)
+
+
+func test_barrier_reach_derives_from_airtime_and_top_speed() -> void:
+	assert_almost_eq(CourseLaw.BARRIER_REACH, CourseLaw.AIRTIME * CourseLaw.TOP_SPEED, 0.000001)
+	assert_almost_eq(CourseLaw.BARRIER_REACH, 26.7688, 0.0001)
+
+
+## A barrier (#23 kitchen ruling) is a gap built NOT to be crossed, so it must stay wider than
+## the carried-speed reach (#26): a barrier at or inside it is a route someone will find.
+func test_a_barrier_holds_only_past_the_carried_speed_reach() -> void:
+	assert_false(CourseLaw.barrier_holds(CourseLaw.FLAT_REACH + 0.01), "the 10× kitchen's bound")
+	assert_false(CourseLaw.barrier_holds(8.5), "the hopped 10× barrier")
+	assert_false(CourseLaw.barrier_holds(CourseLaw.BARRIER_REACH))
+	assert_true(CourseLaw.barrier_holds(CourseLaw.BARRIER_REACH + 0.01))
 
 
 func test_required_entry_speed_is_span_over_airtime() -> void:

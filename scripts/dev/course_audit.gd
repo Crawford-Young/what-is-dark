@@ -30,14 +30,8 @@ const ROLE_CEILING := "ceiling"
 ## and the void wall is a moving hazard, not a surface anyone stands on.
 const SKIP_NODES: Array[String] = ["Player", "VoidWall"]
 
-## A box is wall-like when it stands taller than its own footprint. Slope alone cannot make this
-## call (a yaw-only wall has a level top face), and role alone cannot either — the shell ribs the
-## anti-skip cap is about are never declared, because declaring them would not make them
-## chainable.
-const WALL_ASPECT := 1.0
-
-## Respawn offsets along z — 5 samples reproducing 3b's "24 markers × 5 dz offsets". On z because
-## that is the axis the lanes split and the holes open along.
+## Respawn offsets along the leg's tangent (frame z) — 5 samples reproducing 3b's "24 markers × 5
+## dz offsets". Along the tangent because that is the axis the lanes split and the holes open along.
 const MARKER_OFFSETS: Array[float] = [0.0, -0.5, 0.5, -1.0, 1.0]
 
 ## Method B's grid: the interior of every span is walked at this step looking for a foreign
@@ -50,6 +44,18 @@ const RAY_FILL_DEPTH := 0.4
 var _course: Course
 var _manifest: Dictionary
 var _rays_cast := 0
+## The course line's vertices in world space and the legs derived from them (#26 leg frames),
+## read lazily from the live `CoursePath` on first use. `_leg` is the frame the current pass
+## reads in: every row, marker and ray coordinate below is a frame coordinate, and `_ray_hits`
+## alone converts back to the world.
+var _line: Array[Vector3] = []
+var _legs: Array[Dictionary] = []
+var _leg: Dictionary = {}
+var _leg_index := 0
+## Box name -> the legs it belongs to — read ONCE off the shipped course (loop 0), so erosion can
+## never move a box between legs and every leg's sample count stays loop-invariant by
+## construction. Two boxes sharing a name share the union of their legs.
+var _membership: Dictionary = {}
 
 
 static func load_manifest(path: String) -> Dictionary:
@@ -126,34 +132,103 @@ func set_loop(loop: int) -> void:
 	_course.apply_erosion()
 
 
-func survey_boxes(loop: int) -> Dictionary:
-	set_loop(loop)
+## The course's legs (#26, user ruling "Leg frames"): its `CoursePath` polyline split where the
+## dominant cardinal heading changes, each with the quarter turn carrying it onto −z
+## (`CourseLegs.derive`). A straight −z line — the slice — is one identity leg. A course with no
+## readable line audits as one identity leg too; `assert_setup()` reports the missing line.
+func legs() -> Array[Dictionary]:
+	if _legs.is_empty():
+		_line = _path_points()
+		_legs = CourseLegs.derive(_line)
+	return _legs
 
-	var boxes := _collect_boxes()
-	var surfaces := _surfaces(boxes)
+
+func _path_points() -> Array[Vector3]:
+	var points: Array[Vector3] = []
+	var path := _course.get_node_or_null("CoursePath") as Path3D
+	if path == null or path.curve == null:
+		return points
+	for i in path.curve.point_count:
+		points.append(path.to_global(path.curve.get_point_position(i)))
+	return points
+
+
+## Selects the frame the next reads use. Callers set the loop first; the first call also reads leg
+## membership off the shipped course and puts the caller's loop back.
+func _use_leg(leg: int) -> void:
+	_leg_index = leg
+	_leg = legs()[leg]
+	if _membership.is_empty():
+		var loop := _course.loop_logic.loop_count
+		set_loop(0)
+		for row in _collect_boxes():
+			var box_name := str(row["name"])
+			var hit: Array[int] = []
+			hit.assign(_membership.get(box_name, []))
+			for leg_hit in CourseLegs.row_legs(legs(), _line, row):
+				if not hit.has(leg_hit):
+					hit.append(leg_hit)
+			_membership[box_name] = hit
+		set_loop(loop)
+
+
+func _legs_of(row: Dictionary) -> Array[int]:
+	var hit: Array[int] = []
+	hit.assign(_membership.get(str(row["name"]), []))
+	return hit
+
+
+## The course offset at this leg's frame z 0: a lip at frame z sits at `origin − z` along the
+## line, which is how `CourseSweep.sweep_legs` walks precision chains across corners.
+func _offset_origin() -> float:
+	var start: Vector3 = _leg["start"]
+	return float(_leg["from"]) + CourseLegs.frame_xz(_leg, start.x, start.z)[1]
+
+
+## One leg's box survey, read in that leg's −z frame: every family below is the pre-#26 −z
+## machinery, unchanged, run over the leg's own boxes (`CourseLegs.row_legs`) rotated into its
+## frame. Two reads look past the leg on purpose, over the WHOLE course in this frame: a span's
+## far end (the floor straight on past a corner — a barrier is exactly that gap) and anything
+## that can catch, carry or hold a player (catch ledges, supported loads, ride walls, marker
+## ground). On a one-leg course the two sets are the same set. The corner closing the leg rides
+## along as its junction.
+func survey_boxes(loop: int, leg := 0) -> Dictionary:
+	set_loop(loop)
+	_use_leg(leg)
+
+	var world := _collect_boxes()
+	var framed := _frame_all(world)
+	var boxes := _members(framed)
+	var all_surfaces := _surfaces(framed)
+	var surfaces := _named_in(all_surfaces, boxes)
 	var floor_boxes := _floor_boxes(boxes, surfaces)
-	var spans := _spans(floor_boxes, boxes)
+	var ahead := _floor_boxes(framed, all_surfaces)
+	var spans := _spans(floor_boxes, ahead, framed)
 	var floors := _floors(boxes)
 	var chasms := _chasms(floors, boxes)
 
 	return {
 		"method": "box",
 		"loop": loop,
-		# Fixed by construction from three counts that erosion cannot move: the boxes read, the
-		# floor surfaces each offered one successor, and the declared tiles examined. A count that
-		# drifts between loops means the probe window moved and no number from the run is evidence.
-		"sample_count": boxes.size() + floor_boxes.size() + _declared_tile_count(),
+		"leg": leg,
+		"offset_origin": _offset_origin(),
+		# Fixed by construction from three counts that erosion cannot move: the leg's boxes read,
+		# the floor surfaces each offered one successor, and the declared tiles examined. A count
+		# that drifts between loops means the probe window moved and no number from the run is
+		# evidence.
+		"sample_count": boxes.size() + floor_boxes.size() + _declared_tile_count(boxes),
 		"capsule_diameter": _capsule_diameter(),
 		"surfaces": surfaces,
 		"spans": spans,
-		"walls": _walls(boxes),
+		"walls": _walls(framed),
 		"ramps": _ramps(boxes),
 		"chasms": chasms,
-		"markers": _markers(floor_boxes),
+		"markers": _markers(ahead),
 		"floors": floors,
 		"props": _props(boxes, floors),
 		"landing_bands": _manifest.get("landing_bands", []) as Array,
 		"shell_runs": _shell_runs(boxes),
+		"junctions": _junctions(world),
 	}
 
 
@@ -163,9 +238,13 @@ func survey_boxes(loop: int) -> Dictionary:
 ## interior is walked for foreign colliders. What rays cannot measure is intent: roles and the
 ## floors map are declarations, so `surfaces` and `walls` are carried over for the span laws to
 ## reference, and the manifest-topology families (`floors`, `chasms`, `props`, `ramps`,
-## `shell_runs`) stay empty — the box pass owns their laws, and the CLI dedups across passes.
-func survey_rays(loop: int) -> Dictionary:
+## `shell_runs`, `junctions`) stay empty — the box pass owns their laws, and the CLI dedups
+## across passes. The grid is laid out in the leg's frame, exactly where the box read measures, and
+## every ray is cast at that point's WORLD position (`_ray_hits`), so the two methods compare the
+## same lines on a turned leg too.
+func survey_rays(loop: int, leg := 0) -> Dictionary:
 	set_loop(loop)
+	_use_leg(leg)
 	# Two physics frames: the first carries the eroded sizes into the physics server, the second
 	# guarantees the space sits between steps when the queries run.
 	await _course.get_tree().physics_frame
@@ -173,15 +252,18 @@ func survey_rays(loop: int) -> Dictionary:
 
 	_rays_cast = 0
 	var space := _course.get_world_3d().direct_space_state
-	var boxes := _collect_boxes()
-	var surfaces := _surfaces(boxes)
+	var world := _collect_boxes()
+	var framed := _frame_all(world)
+	var boxes := _members(framed)
+	var all_surfaces := _surfaces(framed)
+	var surfaces := _named_in(all_surfaces, boxes)
 	var floor_boxes := _floor_boxes(boxes, surfaces)
 	var by_name := {}
-	for row in boxes:
+	for row in framed:
 		by_name[str(row["name"])] = row
 
 	var spans: Array[Dictionary] = []
-	for row in _spans(floor_boxes, boxes):
+	for row in _spans(floor_boxes, _floor_boxes(framed, all_surfaces), framed):
 		var box_span: Dictionary = row
 		var id := str(box_span["id"])
 		var near: Dictionary = by_name.get(id.get_slice(">", 0), {})
@@ -194,11 +276,13 @@ func survey_rays(loop: int) -> Dictionary:
 	return {
 		"method": "ray",
 		"loop": loop,
+		"leg": leg,
+		"offset_origin": _offset_origin(),
 		"sample_count": _rays_cast,
 		"capsule_diameter": _capsule_diameter(),
 		"surfaces": surfaces,
 		"spans": spans,
-		"walls": _walls(boxes),
+		"walls": _walls(framed),
 		"ramps": [],
 		"chasms": _ray_chasms(space, _chasms(floors, boxes), floors),
 		"markers": _ray_markers(space),
@@ -206,6 +290,7 @@ func survey_rays(loop: int) -> Dictionary:
 		"props": [],
 		"landing_bands": _manifest.get("landing_bands", []) as Array,
 		"shell_runs": [],
+		"junctions": [],
 	}
 
 
@@ -342,18 +427,19 @@ func _floor_covering(floors: Array[Dictionary], from: float, to: float) -> Dicti
 ## space, so a collider the metadata never mentioned still counts as ground.
 func _ray_markers(space: PhysicsDirectSpaceState3D) -> Array[Dictionary]:
 	var markers: Array[Dictionary] = []
-	for i in _course.marker_progresses.size():
+	for i in _leg_markers():
 		var at := _course.respawn_position(i)
+		var f := CourseLegs.frame_xz(_leg, at.x, at.z)
 		var hit := 0
 		for dz in MARKER_OFFSETS:
 			# Ground counts down to the game's own fall plane: the respawn point rides 1 m above
 			# the path curve, and the curve's height above its floor varies per zone — a fixed
 			# shallow window under-reached every Grief and Depression marker on the first run.
-			if _ray_hits(space, at.x, at.z + dz, at.y + 0.5, _course.fall_y, null):
+			if _ray_hits(space, f[0], f[1] + dz, at.y + 0.5, _course.fall_y, null):
 				hit += 1
 		markers.append({
 			"index": i,
-			"z": at.z,
+			"z": f[1],
 			"offsets_hit": hit,
 			"offsets_total": MARKER_OFFSETS.size(),
 		})
@@ -365,7 +451,11 @@ func _ray_hits(
 	target: Variant
 ) -> bool:
 	_rays_cast += 1
-	var query := PhysicsRayQueryParameters3D.create(Vector3(x, y_from, z), Vector3(x, y_to, z))
+	# The one frame-to-world crossing: every caller lays its probe out in the leg's frame.
+	var at := CourseLegs.world_xz(_leg, x, z)
+	var query := PhysicsRayQueryParameters3D.create(
+		Vector3(at[0], y_from, at[1]), Vector3(at[0], y_to, at[1])
+	)
 	var hit := space.intersect_ray(query)
 	if hit.is_empty():
 		return false
@@ -438,6 +528,38 @@ func _collect_boxes() -> Array[Dictionary]:
 			var box_name := str(col.name) if aggregate else str(body.name)
 			boxes.append(_box_row(box_name, body, col, aggregate))
 	return boxes
+
+
+## Every box of the course rotated into the current leg's frame (`CourseLegs.frame_row`), in
+## collection order, index-aligned with `world`.
+func _frame_all(world: Array[Dictionary]) -> Array[Dictionary]:
+	var framed: Array[Dictionary] = []
+	for row in world:
+		framed.append(CourseLegs.frame_row(_leg, row))
+	return framed
+
+
+## The current leg's own boxes, already framed: every box whose shipped footprint projects onto
+## the leg's stretch of the line (`CourseLegs.row_legs` at loop 0 — a box at a corner lands in
+## both legs, and on a one-leg course every box lands in it). Collection order is kept.
+func _members(framed: Array[Dictionary]) -> Array[Dictionary]:
+	var boxes: Array[Dictionary] = []
+	for row in framed:
+		if _legs_of(row).has(_leg_index):
+			boxes.append(row)
+	return boxes
+
+
+## The rows of `rows` naming one of `boxes`, order kept.
+func _named_in(rows: Array[Dictionary], boxes: Array[Dictionary]) -> Array[Dictionary]:
+	var names := {}
+	for row in boxes:
+		names[str(row["name"])] = true
+	var out: Array[Dictionary] = []
+	for row in rows:
+		if names.has(str(row["name"])):
+			out.append(row)
+	return out
 
 
 func _bodies(node: Node) -> Array[StaticBody3D]:
@@ -663,27 +785,35 @@ func _floor_boxes(boxes: Array[Dictionary], surfaces: Array[Dictionary]) -> Arra
 ## `RAMP_MIN_DEG` because it mirrors the game's own `FLOOR_LIMIT_DEG`, so the collector is
 ## exactly as strict as the game it audits) or a declared surf ramp, ridden at any angle. The
 ## aspect test is what stops a yaw-only wall from entering the span graph as a floor; an
-## un-roled steep slope stays out, exactly as before.
+## un-roled steep slope stays out, exactly as before. A floor-type role overrules the aspect
+## (#26): an ant-scale counter block is a floor however tall it stands.
 func _traversable(row: Dictionary) -> bool:
-	var size: Vector3 = row["size"]
-	if size.y >= minf(size.x, size.z) * WALL_ASPECT:
+	# Wall-like is `CourseDecl.wall_like`: taller than its footprint, unless a floor-type role
+	# says otherwise. Slope alone cannot make the call (a yaw-only wall has a level top face).
+	if CourseDecl.wall_like(row["size"], str(row["role"])):
 		return false
 	if str(row["role"]) == ROLE_RAMP:
 		return true
 	return float(row["normal_y"]) >= cos(deg_to_rad(CourseLaw.RAMP_MIN_DEG))
 
 
-## Each floor surface offers exactly one successor: the nearest floor ahead along −z whose x
-## extent overlaps it. One candidate per surface keeps `sample_count` loop-invariant even though
-## erosion changes which candidates survive the filters.
-func _spans(floor_boxes: Array[Dictionary], boxes: Array[Dictionary]) -> Array[Dictionary]:
+## Each floor surface of the leg offers exactly one successor: the nearest floor ahead along −z
+## whose x extent overlaps it, searched among `ahead` — every floor of the course in this frame
+## that `CourseLegs.successor_allowed` lets answer this leg (#26): its own, the next leg's, and a
+## later same-heading leg's at jump height, so the floor straight on past a corner is found and a
+## parallel return or stacked leg never is.
+## One candidate per surface keeps `sample_count` loop-invariant even though erosion changes
+## which candidates survive the filters.
+func _spans(
+	floor_boxes: Array[Dictionary], ahead: Array[Dictionary], boxes: Array[Dictionary]
+) -> Array[Dictionary]:
 	var spans: Array[Dictionary] = []
 	var floors_map := _manifest.get("floors", {}) as Dictionary
 	var marker_zs := _marker_zs()
 
 	for i in floor_boxes.size():
 		var near: Dictionary = floor_boxes[i]
-		var far := _successor(floor_boxes, i)
+		var far := _successor(ahead, near)
 		if far.is_empty():
 			continue
 
@@ -731,11 +861,21 @@ func _spans(floor_boxes: Array[Dictionary], boxes: Array[Dictionary]) -> Array[D
 ##   lip above): neither an endpoint nor a terminator — skip and keep searching, or the real
 ##   span past the ledge is silently deleted (cold-review finding 1);
 ## - clear z gap → the span.
-func _successor(floor_boxes: Array[Dictionary], index: int) -> Dictionary:
-	var near: Dictionary = floor_boxes[index]
+func _successor(floor_boxes: Array[Dictionary], near: Dictionary) -> Dictionary:
+	var index := -1
+	for j in floor_boxes.size():
+		if is_same(floor_boxes[j], near):
+			index = j
+			break
+	if index < 0:
+		return {}
 	for j in range(index + 1, floor_boxes.size()):
 		var far: Dictionary = floor_boxes[j]
 		if not _overlaps(near, far, "x_min", "x_max"):
+			continue
+		if not CourseLegs.successor_allowed(
+			legs(), _leg_index, _legs_of(far), float(near["top"]), float(far["top"])
+		):
 			continue
 		if float(far["z_max"]) >= float(near["z_min"]) - CourseLaw.MIN_SPAN:
 			if _faces_meet(near, far):
@@ -942,9 +1082,21 @@ func _marker_between(marker_zs: Array[float], near: Dictionary, far: Dictionary)
 
 func _marker_zs() -> Array[float]:
 	var zs: Array[float] = []
-	for i in _course.marker_progresses.size():
-		zs.append(_course.respawn_position(i).z)
+	for i in _leg_markers():
+		var at := _course.respawn_position(i)
+		zs.append(CourseLegs.frame_xz(_leg, at.x, at.z)[1])
 	return zs
+
+
+## The markers standing on this leg, by their own curve offset; one on a corner is checked in
+## both legs, each along its own tangent.
+func _leg_markers() -> Array[int]:
+	var indices: Array[int] = []
+	for i in _course.marker_progresses.size():
+		var offset := _course.marker_progresses[i]
+		if CourseLegs.offset_legs(legs(), offset, CourseLaw.METHOD_TOLERANCE).has(_leg_index):
+			indices.append(i)
+	return indices
 
 
 ## Every respawn point must stand up at every loop, at every offset. A marker over a hole is a
@@ -952,15 +1104,16 @@ func _marker_zs() -> Array[float]:
 ## than the one that placed it.
 func _markers(floor_boxes: Array[Dictionary]) -> Array[Dictionary]:
 	var markers: Array[Dictionary] = []
-	for i in _course.marker_progresses.size():
+	for i in _leg_markers():
 		var at := _course.respawn_position(i)
+		var f := CourseLegs.frame_xz(_leg, at.x, at.z)
 		var hit := 0
 		for dz in MARKER_OFFSETS:
-			if _standable(floor_boxes, at.x, at.z + dz, at.y):
+			if _standable(floor_boxes, f[0], f[1] + dz, at.y):
 				hit += 1
 		markers.append({
 			"index": i,
-			"z": at.z,
+			"z": f[1],
 			"offsets_hit": hit,
 			"offsets_total": MARKER_OFFSETS.size(),
 		})
@@ -1185,19 +1338,47 @@ func _floor_of(surface_name: String, floors_map: Dictionary) -> String:
 	return ""
 
 
-func _declared_tile_count() -> int:
+## The declared tiles this leg examines — those among its boxes.
+func _declared_tile_count(boxes: Array[Dictionary]) -> int:
+	var names := {}
+	for row in boxes:
+		names[str(row["name"])] = true
 	var count := 0
 	for floor_id in (_manifest.get("floors", {}) as Dictionary):
 		for lane_id in (_manifest["floors"] as Dictionary)[floor_id] as Dictionary:
-			count += ((_manifest["floors"] as Dictionary)[floor_id][lane_id] as Array).size()
+			for tile in (_manifest["floors"] as Dictionary)[floor_id][lane_id] as Array:
+				if names.has(str(tile)):
+					count += 1
 	return count
+
+
+# --- junctions ---------------------------------------------------------------------------------
+
+
+## The corner closing this leg (#26), keyed by the surface its turn stands on
+## (`CourseLegs.corner_surface`, read off the WORLD rows at the corner vertex). A turn over void
+## has no surface to name, so it reports as `corner <n>` — undeclarable by construction, so it
+## stays a finding until a ruling or a deck under the turn. The last leg turns nowhere.
+func _junctions(world: Array[Dictionary]) -> Array[Dictionary]:
+	var junctions: Array[Dictionary] = []
+	if _leg_index >= legs().size() - 1:
+		return junctions
+	var at: Vector3 = _leg["end"]
+	var id := CourseLegs.corner_surface(world, at)
+	junctions.append({
+		"id": id if id != "" else "corner %d" % _leg_index,
+		"corner": _leg_index,
+		"x": at.x,
+		"z": at.z,
+	})
+	return junctions
 
 
 # --- shell containment ------------------------------------------------------------------------
 
 
-## The anti-skip cap: the longest unbroken lateral wall run per side, so no wall-jump chain buys a
-## zone skip. Merged z intervals over every wall-like box on that side — no sampling grid, no
+## The anti-skip cap: the longest unbroken lateral wall run per side — ±x of the LEG's own line,
+## in its frame (#26) — so no wall-jump chain buys a zone skip. Merged z intervals over every wall-like box on that side — no sampling grid, no
 ## height band, no floor requirement (issue #11).
 ##
 ## Three properties, and each one is why the method is this and not a probe. It is **exact**, so
@@ -1216,8 +1397,7 @@ func _shell_runs(boxes: Array[Dictionary]) -> Array[Dictionary]:
 func _longest_run(boxes: Array[Dictionary], side: String) -> float:
 	var spans: Array[Vector2] = []
 	for row in boxes:
-		var size: Vector3 = row["size"]
-		if size.y < minf(size.x, size.z) * WALL_ASPECT:
+		if not CourseDecl.wall_like(row["size"], str(row["role"])):
 			continue
 		var centre := (float(row["x_min"]) + float(row["x_max"])) * 0.5
 		if (centre >= 0.0) != (side == "+x"):

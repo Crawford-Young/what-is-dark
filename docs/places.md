@@ -131,8 +131,9 @@ across the chasm, worktop top at 9 m. Each run is a fixed back slab (|x| 4.0–9
 markers stand) and a front strip that erodes on x toward it, pinned at the seam. That makes
 the chasm **3.0 m at loop 0 and 7.5 m at plateau** (0.9 m a loop). Both crossings run
 straight across (z −24 and −34.5), so neither is ever longer than the chasm. Six gaps are
-**barriers**, built never to be crossed on foot: wider than the 8.31 m reach at every loop
-(hob run 8.5 m and 12.5 m, the broken sink run 8.5 m; slab and strip each). The 12.5 m one is
+**barriers**, built never to be crossed: a barrier must stay wider than the 26.8 m carried-speed
+reach (#26), and these (hob run 8.5 m and 12.5 m, the broken sink run 8.5 m; slab and strip
+each) are not — they were hopped at carried speed, so they are baselined until step 3. The 12.5 m one is
 crossed only by the cupboard-face wall ride off the microwave. Behind those three gaps the
 back wall is **open** from the floor to the cupboards' underside (each gap ±1.05 m), so no low
 wall ride crosses a barrier: a rider who flies in falls and resets. Markers stand 0 / 40.3 /

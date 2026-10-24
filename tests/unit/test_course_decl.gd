@@ -8,11 +8,11 @@ func _joined(errors: Array) -> String:
 	return "\n".join(errors)
 
 
-func test_declaration_enum_is_the_seven_verbs() -> void:
-	assert_eq(CourseDecl.DECLARATIONS.size(), 7)
+func test_declaration_enum_is_the_seven_verbs_plus_the_junction() -> void:
+	assert_eq(CourseDecl.DECLARATIONS.size(), 8)
 	for decl_name in [
 		"bare_run", "carried_speed", "wall_ride", "chasm", "surf_transfer", "gate_deploy",
-		"barrier",
+		"barrier", "junction",
 	]:
 		assert_true(CourseDecl.DECLARATIONS.has(decl_name), "missing declaration: %s" % decl_name)
 
@@ -236,3 +236,58 @@ func test_either_erosion_mode_alone_is_clean() -> void:
 		CourseDecl.validate_surface("b", {"role": "floor", "width_shrink": true}).size(),
 		0
 	)
+
+
+# --- junctions (#26 leg frames) ------------------------------------------------------------
+
+
+## A corner of the route is keyed by the ONE surface it turns on — no `>` — so it can never
+## collide with a span id, and an undeclared corner is a finding exactly like an undeclared span.
+func test_an_undeclared_corner_is_an_error_naming_itself() -> void:
+	var errors := CourseDecl.validate_junction("WorktopL1_0", {})
+	assert_eq(errors.size(), 1)
+	assert_string_contains(_joined(errors), "WorktopL1_0")
+	assert_string_contains(_joined(errors), "undeclared corner")
+
+
+func test_a_corner_declared_as_a_junction_is_clean() -> void:
+	assert_eq(CourseDecl.validate_junction("WorktopL1_0", {"decl": "junction"}), [] as Array[String])
+
+
+func test_a_corner_declared_as_any_other_verb_is_an_error() -> void:
+	var errors := CourseDecl.validate_junction("WorktopL1_0", {"decl": "bare_run"})
+	assert_eq(errors.size(), 1)
+	assert_string_contains(_joined(errors), "\"bare_run\"")
+
+
+## The converse: a junction names a corner surface, so a SPAN declared as one is mis-keyed.
+func test_a_span_declared_as_a_junction_is_an_error() -> void:
+	var errors := CourseDecl.validate_span("A>B", {"decl": "junction"})
+	assert_eq(errors.size(), 1)
+	assert_string_contains(_joined(errors), "A>B")
+	assert_string_contains(_joined(errors), "corner")
+
+
+# --- the wall-aspect test (#26) --------------------------------------------------------------
+
+
+## The un-roled shell ribs are why the aspect test exists: a box taller than its footprint reads
+## as wall, so it is never a floor and always shell.
+func test_an_unroled_box_taller_than_its_footprint_is_wall_like() -> void:
+	assert_true(CourseDecl.wall_like(Vector3(1.2, 16.0, 18.0), ""))
+	assert_true(CourseDecl.wall_like(Vector3(2.0, 2.0, 9.0), ""), "the boundary is inclusive")
+	assert_false(CourseDecl.wall_like(Vector3(4.0, 1.0, 12.0), ""))
+
+
+## At 100× a counter block is a 90 m-tall slab and an eroded strip goes thinner than it is
+## thick; a floor-type role says what it is, so the aspect never overrules it.
+func test_a_floor_type_role_stays_a_floor_whatever_its_aspect() -> void:
+	for role in ["floor", "marker_floor", "feed_platform", "kicker"]:
+		assert_false(CourseDecl.wall_like(Vector3(60.0, 90.0, 40.0), role), role)
+		assert_true(CourseDecl.FLOOR_ROLES.has(role), role)
+
+
+func test_a_non_floor_role_still_answers_to_the_aspect() -> void:
+	for role in ["ride_wall", "prop", "door", "ceiling", "surf_ramp", "gate_path"]:
+		assert_true(CourseDecl.wall_like(Vector3(1.0, 9.0, 9.0), role), role)
+		assert_false(CourseDecl.FLOOR_ROLES.has(role), role)

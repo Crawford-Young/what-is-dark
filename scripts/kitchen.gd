@@ -13,11 +13,10 @@ const VOID_START := -20.0
 ## The pinned `law:subject` finding set (see `Slice.BASELINE_FINDINGS`). Changing it is a ruling;
 ## rulings live on issue #23.
 ##
-## Sample counts drop at loop 5 (box 102 -> 96, ray 815 -> 495) — ACCEPTED (user ruling, #23):
-## the six eroding front strips reach their 0.25 m plateau width, under their 0.4 m thickness, so
-## the collector's wall-aspect test (`size.y >= min(size.x, size.z)`) stops counting them as
-## floors. Six floor samples leave the box pass, and the strip spans leave both passes (80 rays
-## each). Loops 0-4 audit those spans in full.
+## The line has five legs since #26's leg frames (−z, +x, −z, −x, −z), audited each in its own
+## frame. Sample counts are loop-invariant per leg (box 25 / 20 / 20 / 26 / 71, ray 325 / 80 /
+## 165 / 165 / 480): the #23 loop-5 drop is gone, because the wall-aspect test is role-aware
+## (#26) and the 0.25 m plateau strips, roled `floor`, stay floors.
 const BASELINE_FINDINGS: Array[String] = [
 	# User ruling (#23): baselined as a tooling false positive (audit fix tracked in #25). Each worktop run is a fixed back slab plus an eroding front strip
 	# abutting it at |x| 4.0, and the span model pairs boxes by x overlap, so the strip-to-strip
@@ -26,12 +25,33 @@ const BASELINE_FINDINGS: Array[String] = [
 	"landing_width:WorktopL0_1>WorktopL1_4",
 	# User ruling (#23): the back walls are OPEN from the floor to the uppers' underside behind
 	# the R0->R1, R1->R2 and L1->L2 gaps (+-1.05 m: ride-ray reach + capsule radius), so no low
-	# wall ride crosses a barrier. The height-blind merge still reads one run per side (+x 79.3 m,
-	# -x 78.5 m), bridged by the lintels over the openings and the uppers spanning the gaps
-	# (UpperR1, UpperR2, UpperL1), which are kept; the user feel-rides (probe running) whether a
-	# high ride across them is reachable.
+	# wall ride crosses a barrier. The height-blind merge still reads one run per side, bridged
+	# by the lintels over the openings and the uppers spanning the gaps (UpperR1, UpperR2,
+	# UpperL1), which are kept; the user feel-rides (probe running) whether a high ride across
+	# them is reachable. Since #26 the runs are read per leg, either side of each leg's own line
+	# (+x 65.50 / 44.86 m, -x 43.00 / 49.00 m; one run per side was 79.3 / 78.5 m).
 	"shell_segment:+x",
 	"shell_segment:-x",
+	# #26: 10× barrier crossable at carried speed; kitchen rebuilt in step 3.
+	"barrier_reach:WorktopL1_1>WorktopL2_0",
+	# #26: 10× barrier crossable at carried speed; kitchen rebuilt in step 3.
+	"barrier_reach:WorktopL1_4>WorktopL2_1",
+	# #26: 10× barrier crossable at carried speed; kitchen rebuilt in step 3.
+	"barrier_reach:WorktopR0_0>WorktopR1_0",
+	# #26: 10× barrier crossable at carried speed; kitchen rebuilt in step 3.
+	"barrier_reach:WorktopR0_1>WorktopR1_1",
+	# #26: 10× barrier crossable at carried speed; kitchen rebuilt in step 3.
+	"barrier_reach:WorktopR1_0>WorktopR2_0",
+	# #26: 10× barrier crossable at carried speed; kitchen rebuilt in step 3.
+	"barrier_reach:WorktopR1_1>WorktopR2_1",
+	# Director ruling (#26): real edge at loop 5 on the 10× kitchen's −x leg (an eroding strip
+	# under the marker's tangent offsets); 10× kitchen retired in step 3, the 100× builder keeps
+	# marker floors non-eroding. Marker 2 (x −4.5) stands on the −x leg, so its offsets run along
+	# x. Loops 1 and 3 are a float32 sliver at the WorktopR1_0 | WorktopR1_1 seam (R1_0 x_max
+	# −4.000000238 vs R1_1 x_min −3.999999881) under the +0.5 m offset at x −4.0 (seam bug #29,
+	# filed separately). At loop 5 WorktopR1_1 has eroded to x [−4, −3.75], so the +1.0 m offset at
+	# x −3.5 is real void.
+	"marker_standable:marker 2",
 ]
 
 
