@@ -108,8 +108,8 @@ hallway. The pan burnt while they listened. Afterwards they cleaned: they wiped 
 counter, scrubbed the pan and put everything away until 2 a.m., so nobody had to talk
 about it.
 
-**Verb.** Wall rides, climbs, furniture scale. You are always moving, and you never get
-off the counter tops.
+**Verb.** Wall rides, climbs, furniture scale. You are always moving, and the route uses
+the whole room on several levels (#26): floor, chair, table, counters, shelf.
 
 **Wrongness.** Scale: they're a child on a giant's counters. Cupboard faces are ride
 walls, and the gap between counters is a chasm. The oven clock reads **23:47** and never
@@ -139,6 +139,18 @@ back wall is **open** from the floor to the cupboards' underside (each gap ±1.0
 wall ride crosses a barrier: a rider who flies in falls and resets. Markers stand 0 / 40.3 /
 56.3 m along the line, and the door at 89.6 m is the landing by the rack. The calendar hangs on
 the sink-side wall across the first crossing.
+
+**Place control at 100× (#26 step 2b, ready for the rebuild).** A rider is reset when more
+than **6 m under the line** at their progress (`fall_depth` 6, from the sidecar), not under
+one plane: a counter miss 90 m up lands on the ridden floor 2.3 s later. The sidecar's
+`fall_y` stays the backstop and the audit's ray depth, derived by the exporter as the lowest
+ridden top − 6 m (−6.0 today: the worktops). Progress is **windowed** (±10 m of the last
+frame, reseeded at the marker on every respawn), so a stacked or neighbouring leg never
+captures it. Plateau fog is **0.0025 /m** (31 % fogged at 150 m, 71 % at 500 m), the void's
+sheet 1000 × 480 × 500 m reaching 240 m under the line, and every chasm and barrier lip
+(the six front strips and the five slab ends on a barrier) is `ride: false`, so its side face
+never carries a wall ride over the gap. The builder takes `reset_scene(..., scale=S)`; this
+10× kitchen still builds at the default S = 1.
 
 ---
 

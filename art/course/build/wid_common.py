@@ -23,14 +23,24 @@ object's `wid_boxes` custom prop (a JSON list, one entry per box, in mesh order)
 (axis, min, anchor) in the Blender frame. apply_loop(n) re-sizes the eroding boxes with
 erosion_logic.gd's formula, so a render at loop n shows the course Godot builds at loop n.
 export.py turns the records into the Godot sidecar. They are the collider source: the mesh is
-only read to check the records against it.
+only read to check the records against it. A box tagged ride=False (a chasm or barrier lip, #26)
+records "ride": false, and its side faces never carry a wall ride in Godot.
 
 Materials travel as records too, never as nodes (#24, sidecar v2). A texture callback states its
 pattern in a `wid_pattern` attribute (kind and literals, in Blender's world metres), and material()
 stores the material's full record as JSON in its `wid_material` custom prop. A look the schema
 cannot say (an untagged callback, a bump on anything but its own tiles) leaves no record: the place
 still builds and renders, but only as a v1 sidecar. A builder whose exported surfaces all carry
-records opts in to v2 with the scene prop `wid_sidecar` = 2 (absent = 1).
+records opts in to v2 with the scene prop `wid_sidecar` = 2 (absent = 1). At a place scale other than
+1 the record is scaled with what the nodes draw (_textured()), so its literals stay the room's metres.
+
+Scale (#26): reset_scene(name, scale=S) builds a place S times the school's (the kitchen is 100).
+The rider never scales; the room does. So every look literal measured in the room's metres scales
+with it: bevel widths, texture scales, lamp radii, the void bite and its noise, the camera's far
+clip and the door pitch (doors()) x S; per-metre haze / S; lamp energy x S^2 (the same light over
+S times the distance). Geometry a builder passes (box centres and sizes, lamp positions and sizes)
+is already in the room's metres and is never scaled. At S = 1 (the default) every value is exactly
+the literal it multiplies and no wid_scale prop is written, so the school exports as it did.
 """
 import json
 import math
@@ -64,8 +74,10 @@ COLLECTIONS = ("PLAY", "DRESS", "MEMORY", "LIGHT", "CAM", "COURSE")
 
 # ---------------------------------------------------------------- scene
 
-def reset_scene(name):
-    """Empty the file and set up one scene: metric, black void, Cycles on the GPU (CPU without one)."""
+def reset_scene(name, scale=1.0):
+    """Empty the file and set up one scene: metric, black void, Cycles on the GPU (CPU without
+    one), at `scale` times the school (module docstring). Call it before any
+    material: the fade group reads the scale."""
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob, do_unlink=True)
     for coll in (bpy.data.meshes, bpy.data.materials, bpy.data.curves, bpy.data.lights,
@@ -74,6 +86,10 @@ def reset_scene(name):
             coll.remove(block)
     sc = bpy.context.scene
     sc.name = name
+    if "wid_scale" in sc:   # a rebuilt file keeps its scene props; scale 1 leaves none behind
+        del sc["wid_scale"]
+    if scale != 1.0:
+        sc["wid_scale"] = float(scale)
     sc.unit_settings.system = "METRIC"
     sc.render.engine = "CYCLES"
     prefs = bpy.context.preferences.addons["cycles"].preferences
@@ -153,13 +169,26 @@ def _bloom(sc):
         sc["wid_bloom"] = repr(exc)
 
 
+def place_scale():
+    """The scene's scale against the school (reset_scene), 1.0 when it never set one."""
+    return bpy.context.scene.get("wid_scale", 1.0)
+
+
+def doors(length, pitch):
+    """Door (or drawer) fronts along a run of `length` m, `pitch` school-scale metres apart:
+    (count, width), at least one."""
+    n = max(1, round(length / (pitch * place_scale())))
+    return n, length / n
+
+
 def set_fog_color(rgb):
     bpy.context.scene.world.node_tree.nodes["Fog"].inputs["Color"].default_value = (*rgb, 1)
 
 
 def set_haze(scale):
     """Scale this place's haze. ABSORB and SCATTER are per metre, tuned in the school's 4 m
-    corridor; a place built at ten times scale thins them, or the far end drowns in fog."""
+    corridor; apply_loop already divides them by the place's scale, and this multiplies on top
+    (the 10x kitchen, built at scale 1, thins them by hand)."""
     bpy.context.scene["wid_haze"] = float(scale)
 
 
@@ -189,6 +218,7 @@ def _fade_group():
     io.new_socket("Alpha", in_out="OUTPUT", socket_type="NodeSocketFloat")
     io.new_socket("Emission", in_out="OUTPUT", socket_type="NodeSocketFloat")
     N, L = ng.nodes, ng.links
+    S = place_scale()   # the void bite, its noise and its scorch are in the room's metres
     gi = N.new("NodeGroupInput")
     go = N.new("NodeGroupOutput")
 
@@ -235,15 +265,15 @@ def _fade_group():
     hi = math("SUBTRACT", attr("wid_core_max"), e)
     past = math("MAXIMUM", math("MAXIMUM", math("SUBTRACT", lo, y), math("SUBTRACT", y, hi)), 0.0)
     noise = N.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = 0.45
+    noise.inputs["Scale"].default_value = 0.45 / S
     noise.inputs["Detail"].default_value = 6.0
     noise.inputs["Roughness"].default_value = 0.65
     L.new(geo.outputs["Position"], noise.inputs["Vector"])
-    v = math("SUBTRACT", past, math("MULTIPLY", noise.outputs["Fac"], 4.0))
-    edge_alpha = math("SUBTRACT", 1.0, math("MULTIPLY", v, 3.0, clamp=True))
+    v = math("SUBTRACT", past, math("MULTIPLY", noise.outputs["Fac"], 4.0 * S))
+    edge_alpha = math("SUBTRACT", 1.0, math("MULTIPLY", v, 3.0 / S, clamp=True))
     # holes: a second, finer noise under a per-loop threshold; memory objects keep whole
     hn = N.new("ShaderNodeTexNoise")
-    hn.inputs["Scale"].default_value = 0.55
+    hn.inputs["Scale"].default_value = 0.55 / S
     hn.inputs["Detail"].default_value = 8.0
     hn.inputs["Roughness"].default_value = 0.6
     L.new(geo.outputs["Position"], hn.inputs["Vector"])
@@ -252,7 +282,7 @@ def _fade_group():
     rim = math("ADD", 0.25, math("MULTIPLY", math("MULTIPLY", above, 6.0, clamp=True), 0.75))
     rim = math("MAXIMUM", math("MAXIMUM", rim, gi.outputs["Memory"]), solid)  # no scorch on what you ride
     alpha = math("MAXIMUM", math("MULTIPLY", edge_alpha, hole_alpha), solid)
-    darken = math("SUBTRACT", 1.0, math("MULTIPLY", math("DIVIDE", past, 4.0, clamp=True), 0.85))
+    darken = math("SUBTRACT", 1.0, math("MULTIPLY", math("DIVIDE", past, 4.0 * S, clamp=True), 0.85))
     darken = math("MULTIPLY", darken, rim)
     col = N.new("ShaderNodeMix")
     col.data_type = "RGBA"
@@ -284,7 +314,9 @@ def _node_value(node, socket):
 
 def _textured(tex, N, L):
     """Run a texture callback: its output socket and its pattern record, None when it has no
-    wid_pattern tag. Noise and mortar smooth are read off the nodes it made, defaults included."""
+    wid_pattern tag. Noise and mortar smooth are read off the nodes it made, defaults included.
+    What samples through world_tex_coord() is drawn S times larger at place scale S (#26), so there
+    the noise scale goes / S and the metre literals (*_m) x S: the record says what the nodes draw."""
     first = len(N)
     out = tex(N, L)
     if not hasattr(tex, "wid_pattern"):
@@ -296,6 +328,13 @@ def _textured(tex, N, L):
                             for s in ("Scale", "Detail", "Roughness", "Lacunarity", "Distortion")}
         elif n.type == "TEX_BRICK":
             rec["mortar_smooth"] = _node_value(n, "Mortar Smooth")
+    S = place_scale()
+    if S != 1.0:
+        for n in [ln.to_node for n in N[first:] if n.label == PLACE_COORDS for ln in n.outputs[0].links]:
+            if n.type == "TEX_NOISE":
+                rec["noise"]["scale"] /= S
+            else:
+                rec.update({k: v * S for k, v in rec.items() if k.endswith("_m")})
     return out, rec
 
 
@@ -355,11 +394,18 @@ def material(name, color, rough=0.5, metal=0.0, emission=0.0, emit_color=None,
     return m
 
 
+PLACE_COORDS = "place scale"   # label of a mapping node that carries the place's scale
+
+
 def world_tex_coord(N, L, scale=1.0):
-    """World-space position, scaled — procedural patterns line up across separate objects."""
+    """World-space position, scaled — procedural patterns line up across separate objects. `scale`
+    is per school-scale metre, so a pattern grows with the place."""
     geo = N.new("ShaderNodeNewGeometry")
     mp = N.new("ShaderNodeMapping")
-    mp.inputs["Scale"].default_value = (scale, scale, scale)
+    s = scale / place_scale()
+    mp.inputs["Scale"].default_value = (s, s, s)
+    if s != scale:
+        mp.label = PLACE_COORDS   # _textured() scales the pattern record with it
     L.new(geo.outputs["Position"], mp.inputs["Vector"])
     return mp.outputs[0]
 
@@ -379,14 +425,17 @@ def _corners(center, size, origin):
              center[2] - origin[2] + sz * (size[2] / 2)) for sx, sy, sz in _CORNERS]
 
 
-def boxes_object(name, boxes, mats, collection, bevel=0.0, role=None, erode=None, origin=(0, 0, 0)):
+def boxes_object(name, boxes, mats, collection, bevel=0.0, role=None, erode=None, origin=(0, 0, 0),
+                 ride=True):
     """One mesh object from many axis-aligned boxes in world coords, boxes =
     [(center, size, mat_index[, opts])], with the object's origin at `origin`.
 
     role tags every box for the exporter (a course_decl.gd role), or "none" marks the whole
     object visual-only. Untagged boxes in PLAY fail the export. erode = (axis, min, anchor) in
     the Blender frame: axis 0 = x or 1 = y, min the plateau size, anchor -1 / 0 / +1 pins the
-    low edge / centre / high edge. opts overrides "role" and "erode" per box. Its "flush" names
+    low edge / centre / high edge. ride=False marks a chasm or barrier lip, whose side faces never
+    carry a wall ride (#26). bevel is in school-scale metres (x the place's scale). opts overrides
+    "role", "erode" and "ride" per box. Its "flush" names
     the faces (e.g. ("+x",)) that abut a neighbour box: their edges stay unbevelled, so a
     floor split into two boxes still reads as one surface."""
     bm = bmesh.new()
@@ -406,6 +455,8 @@ def boxes_object(name, boxes, mats, collection, bevel=0.0, role=None, erode=None
         e = opts.get("erode", erode)
         if e is not None:
             rec["erode"] = list(e)
+        if not opts.get("ride", ride):   # rideable is the default and records nothing
+            rec["ride"] = False
         records.append(rec)
     for e in bm.edges:
         e[bw] = 0.0 if e in flush_edges else 1.0
@@ -425,7 +476,7 @@ def boxes_object(name, boxes, mats, collection, bevel=0.0, role=None, erode=None
         ob["wid_origin"] = list(origin)
     if bevel:
         mod = ob.modifiers.new("Bevel", "BEVEL")
-        mod.width = bevel
+        mod.width = bevel * place_scale()
         mod.segments = 2
         # every edge weighs 1 but the flush ones, so a weight limit bevels boxes as an angle one does
         mod.limit_method = "WEIGHT" if flush_edges else "ANGLE"
@@ -443,9 +494,10 @@ def explicit_colliders(ob, boxes, role):
     return ob
 
 
-def box(name, center, size, mat, collection, bevel=0.0, role=None, erode=None):
+def box(name, center, size, mat, collection, bevel=0.0, role=None, erode=None, ride=True):
     """One box with its origin at its centre, so rotations turn it in place."""
-    return boxes_object(name, [(center, size, 0)], [mat], collection, bevel, role, erode, origin=center)
+    return boxes_object(name, [(center, size, 0)], [mat], collection, bevel, role, erode, origin=center,
+                        ride=ride)
 
 
 def text(name, body, loc, rot, size, mat, collection, align="CENTER", extrude=0.0):
@@ -464,7 +516,9 @@ def text(name, body, loc, rot, size, mat, collection, align="CENTER", extrude=0.
 
 
 def area_lamp(name, loc, size, energy, color=(1, 1, 1), panel=None, rng=None, keep=False):
-    """A ceiling lamp: area light plus an optional emissive panel that dies with it."""
+    """A ceiling lamp: area light plus an optional emissive panel that dies with it. energy is at
+    school scale (x the place's scale squared); size is the lamp's own, in the room's metres."""
+    energy = energy * place_scale() ** 2
     li = bpy.data.lights.new(name, "AREA")
     li.shape = "RECTANGLE"
     li.size, li.size_y = size
@@ -484,10 +538,12 @@ def area_lamp(name, loc, size, energy, color=(1, 1, 1), panel=None, rng=None, ke
 
 
 def point_lamp(name, loc, energy, color, radius=0.1, keep=True, rng=None):
+    """A bulb: energy and radius at school scale (x the place's scale squared, and x it)."""
+    energy = energy * place_scale() ** 2
     li = bpy.data.lights.new(name, "POINT")
     li.energy = energy
     li.color = color
-    li.shadow_soft_size = radius
+    li.shadow_soft_size = radius * place_scale()
     ob = bpy.data.objects.new(name, li)
     ob.location = loc
     coll("LIGHT").objects.link(ob)
@@ -503,7 +559,7 @@ def camera(name, loc, yaw_deg, pitch_deg=0.0):
     cam.sensor_height = 24.0
     cam.lens = 12.0  # (24/2) / tan(45 deg): 90 degrees vertical
     cam.clip_start = 0.05
-    cam.clip_end = 500
+    cam.clip_end = 500 * place_scale()   # the rider's near clip stays; the far one spans the room
     ob = bpy.data.objects.new(name, cam)
     ob.location = loc
     # yaw 0 looks down -y (the course direction); positive yaw turns toward +x
@@ -552,11 +608,12 @@ def apply_loop(n):
     sc["wid_loop"] = n
     sc["wid_desat"] = DESAT[n]
     sc["wid_mem_desat"] = MEM_DESAT[n]
-    sc["wid_edge"] = EDGE[n]
+    S = place_scale()
+    sc["wid_edge"] = EDGE[n] * S   # metres the void bites in from the core's ends
     sc["wid_holes"] = HOLES[n]
     haze = sc.get("wid_haze", 1.0)  # places that never call set_haze keep the tables as tuned
-    sc.world.node_tree.nodes["Fog"].inputs["Density"].default_value = SCATTER[n] * haze
-    sc.world.node_tree.nodes["Absorb"].inputs["Density"].default_value = ABSORB[n] * haze
+    sc.world.node_tree.nodes["Fog"].inputs["Density"].default_value = SCATTER[n] * haze / S
+    sc.world.node_tree.nodes["Absorb"].inputs["Density"].default_value = ABSORB[n] * haze / S
     sc.view_settings.exposure = sc.get("wid_exposure0", -0.6) + EXPOSURE_LIFT[n]
     for ob in bpy.data.objects:
         if "gone_at" in ob:

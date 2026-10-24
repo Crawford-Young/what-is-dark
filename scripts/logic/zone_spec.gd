@@ -3,9 +3,10 @@ extends RefCounted
 ## Sidecar v1/v2 -> box specs and course-spec values for a Blender-exported zone (issue #23).
 ##
 ## The sidecar (`data/course/0N-<place>.json`) is written by `art/course/build/export.py`, already
-## in the Godot frame: every PLAY box with its role and erosion, the racing line, spawn, markers,
-## door and fall plane. The declarations file (`0N-<place>.declarations.json`) is hand-authored:
-## span verbs, floors, landing bands and non-role surface keys, keyed by box name.
+## in the Godot frame: every PLAY box with its role, erosion and ride flag, the racing line, spawn,
+## markers, door, fall plane and fall depth. The declarations file
+## (`0N-<place>.declarations.json`) is hand-authored: span verbs, floors, landing bands and
+## non-role surface keys, keyed by box name.
 ##
 ## Every defect is returned in `errors` and nothing is defaulted: a box that fails validation is
 ## dropped AND reported, because a silently dropped box is a hole in the course no later gate sees.
@@ -20,7 +21,9 @@ const FRAME := "godot"
 const ERODE_ANCHORS: Array[float] = [-1.0, 0.0, 1.0]
 const BOX_KEYS: Array[String] = ["name", "object", "role", "center", "size", "solid"]
 ## Top-level keys every sidecar states. `door_progress` is not here: a place with no line has none.
-const SIDECAR_KEYS: Array[String] = ["place", "boxes", "path", "spawn", "markers", "fall_y"]
+const SIDECAR_KEYS: Array[String] = [
+	"place", "boxes", "path", "spawn", "markers", "fall_y", "fall_depth"
+]
 const DECLARATION_KEYS: Array[String] = ["spans", "surfaces", "floors", "landing_bands"]
 ## Top-level keys v2 adds; every v2 sidecar states them and no v1 sidecar may.
 const V2_KEYS: Array[String] = ["pattern_frame", "materials"]
@@ -28,14 +31,19 @@ const V2_KEYS: Array[String] = ["pattern_frame", "materials"]
 const MATERIAL_KEY := "material"
 
 var place := ""
-## `{name, object, role, center: Vector3, size: Vector3, solid: bool, erode}` — `erode` is `{}`
-## for a box that never erodes, else `{axis: int, min: float, anchor: float}`.
+## `{name, object, role, center: Vector3, size: Vector3, solid: bool, erode, ride: bool}` — `erode`
+## is `{}` for a box that never erodes, else `{axis: int, min: float, anchor: float}`; `ride` is
+## false for a chasm or barrier lip (`"ride": false` in the sidecar, #26), whose side face a wall
+## ride may never use, and true when the sidecar says nothing.
 var boxes: Array[Dictionary] = []
 var path: Array[Vector3] = []
 var spawn := Vector3.ZERO
 var markers: Array[float] = []
 var door_progress := 0.0
 var fall_y := 0.0
+## More than this far under the line is a fall (`CourseSpec.fall_depth`, #26). The exporter writes
+## it beside the `fall_y` it derives from the same margin, so the two can never drift apart.
+var fall_depth := 0.0
 ## False when the sidecar states "no line" (`path: []`, `markers: []`, no door) — a place that
 ## cannot be ridden as a course yet, like the school today.
 var has_line := false
@@ -106,6 +114,7 @@ func course_spec() -> CourseSpec:
 	spec.markers = markers.duplicate()
 	spec.door_progress = door_progress
 	spec.fall_y = fall_y
+	spec.fall_depth = fall_depth
 	spec.load_errors = errors.duplicate()
 	return spec
 
@@ -141,6 +150,11 @@ func _parse_sidecar(sidecar: Dictionary) -> void:
 			errors.append("fall_y must be a number, got %s" % str(sidecar["fall_y"]))
 		else:
 			fall_y = float(sidecar["fall_y"])
+	if sidecar.has("fall_depth"):
+		if not _is_number(sidecar["fall_depth"]) or float(sidecar["fall_depth"]) <= 0.0:
+			errors.append("fall_depth must be a number > 0, got %s" % str(sidecar["fall_depth"]))
+		else:
+			fall_depth = float(sidecar["fall_depth"])
 	if sidecar.has("path") and sidecar.has("markers"):
 		_parse_line(sidecar)
 
@@ -261,6 +275,14 @@ func _parse_box(entry: Variant, box_errors: Array[String], v2: bool) -> Dictiona
 		erode = _parse_erode(raw["erode"], role, size, box_errors)
 	if v2:
 		_check_material(raw[MATERIAL_KEY], erode, box_errors)
+	var ride := true
+	if raw.has("ride"):
+		if raw["ride"] is not bool:
+			box_errors.append("ride must be true or false, got %s" % str(raw["ride"]))
+		else:
+			ride = raw["ride"]
+			if not ride and role == "ride_wall":
+				box_errors.append("a ride_wall tagged ride: false — a ride wall exists to be ridden")
 	if not box_errors.is_empty():
 		return {}
 	var box := {
@@ -271,6 +293,7 @@ func _parse_box(entry: Variant, box_errors: Array[String], v2: bool) -> Dictiona
 		"size": size,
 		"solid": raw["solid"],
 		"erode": erode,
+		"ride": ride,
 	}
 	if v2:
 		box[MATERIAL_KEY] = raw[MATERIAL_KEY]

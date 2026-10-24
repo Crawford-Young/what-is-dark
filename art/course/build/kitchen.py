@@ -57,6 +57,11 @@ FR_Y, FR_W = -64.0, 6.0     # fridge front and width; it stands 18.6 m, to the t
 OPEN_MARGIN = 0.7 + 0.35
 HOB_OPENINGS = [(a[1] + OPEN_MARGIN, b[0] - OPEN_MARGIN) for a, b in zip(HOB_RUNS, HOB_RUNS[1:])]
 SINK_OPENINGS = [(SINK_RUNS[1][1] + OPEN_MARGIN, SINK_RUNS[2][0] - OPEN_MARGIN)]   # the broken sink run
+# Which gaps between a side's runs are barriers (declared "barrier" in 02-kitchen.declarations.json):
+# the hall doorway on the sink side is crossed, every other gap is not. A run's slab ends on a
+# barrier gap are its lips, like every front strip on the chasm: ride=False (#26 no_ride).
+SINK_BARRIERS = (False, True)
+HOB_BARRIERS = (True, True)
 DOOR_OPEN = 45.0           # degrees the fridge door stands ajar, hinged on its -x edge: the slit
                            # and its light face the hob run, the line and the rack; the card on
                            # the door face looks back up the galley
@@ -529,14 +534,15 @@ boxes_object("SplashbackEnd", te, [M["tile_end"]], "DRESS")
 # ---------------------------------------------------------------- worktops and base units
 
 
-def worktop(name, sx, ya, yb, cut=None, marker=False):
+def worktop(name, sx, ya, yb, cut=None, marker=False, lips=(False, False)):
     """One worktop run, ridden, from y = ya down to yb on the side sx (+1 hob, -1 sink).
 
     A back slab (|x| XS..XB) that never erodes, so it can hold a marker's respawn, and a
     front strip along the chasm (|x| XF..XS) that erodes on x toward the slab: its front edge
     runs from XF at loop 0 to XP at plateau. Past the fridge's front the strip only reaches the
     fridge's side, and does not erode. cut = the sink's (y, x) ranges: the slab opens round it,
-    the strip runs on."""
+    the strip runs on. lips = (start, end): whether the run's y ends stand on a barrier gap, so the
+    slab pieces there are lips; the front strip is always the chasm's lip. Lips carry ride=False."""
     z = WT - WT_TH / 2
     to_wall, to_chasm = ("+x", "-x") if sx > 0 else ("-x", "+x")
     slab = {"role": "marker_floor" if marker else "floor", "flush": (to_chasm,)}
@@ -545,16 +551,19 @@ def worktop(name, sx, ya, yb, cut=None, marker=False):
         return ((sx * (ax0 + ax1) / 2, (y0 + y1) / 2, z), (ax1 - ax0, y0 - y1, WT_TH), 0, opts)
 
     def strip(*flush):   # pinned at the seam (anchor sx = its wall-side edge), front at XP at plateau
-        return {"role": "floor", "erode": (0, XS - XP, sx), "flush": (to_wall, *flush)}
+        return {"role": "floor", "erode": (0, XS - XP, sx), "flush": (to_wall, *flush), "ride": False}
 
     # beside the fridge the strip never erodes: it fills fridge side to slab, so no slot opens there
     fill = {"role": "floor", "flush": (to_wall, "+y")}
 
+    def lip(opts, *ends):   # a slab piece reaching a barrier end is that barrier's lip
+        return dict(opts, ride=False) if any(lips[k] for k in ends) else opts
+
     if cut is None:
-        bx = [piece(XS, XB, ya, yb, slab)]
+        bx = [piece(XS, XB, ya, yb, lip(slab, 0, 1))]
     else:
         (cy0, cy1), (cx0, cx1) = cut
-        bx = [piece(XS, XB, ya, cy0, slab), piece(XS, XB, cy1, yb, slab),
+        bx = [piece(XS, XB, ya, cy0, lip(slab, 0)), piece(XS, XB, cy1, yb, lip(slab, 1)),
               piece(-cx0, XB, cy0, cy1, dict(slab, flush=())),   # behind the sink
               piece(XS, -cx1, cy0, cy1, slab)]                   # in front of it
     if yb < FR_Y:
@@ -575,8 +584,7 @@ def base_units(name, sx, ya, yb, skip=()):
     for y in (ya, yb):  # end panels where the run stops over the void
         bx.append(((sx * (XD + XB) / 2, y - 0.1 if y == ya else y + 0.1, (WT - WT_TH) / 2),
                    (XB - XD, 0.2, WT - WT_TH), 0))
-    n = max(1, round(L_ / 5.0))
-    w = L_ / n
+    n, w = doors(L_, 5.0)
     for k in range(n):
         y0 = ya - k * w
         cy = y0 - w / 2
@@ -594,10 +602,12 @@ def base_units(name, sx, ya, yb, skip=()):
 
 
 for i, (ya, yb) in enumerate(SINK_RUNS):   # MARKER_1 stands on L1, MARKER_0 and MARKER_2 on R0 and R1
-    worktop(f"WorktopL{i}", -1, ya, yb, cut=(SINK, SINK_X) if i == 1 else None, marker=i == 1)
+    lips = (i > 0 and SINK_BARRIERS[i - 1], i < len(SINK_BARRIERS) and SINK_BARRIERS[i])
+    worktop(f"WorktopL{i}", -1, ya, yb, cut=(SINK, SINK_X) if i == 1 else None, marker=i == 1, lips=lips)
     base_units(f"BaseL{i}", -1, ya, yb)
 for i, (ya, yb) in enumerate(HOB_RUNS):
-    worktop(f"WorktopR{i}", 1, ya, yb, marker=i < 2)
+    lips = (i > 0 and HOB_BARRIERS[i - 1], i < len(HOB_BARRIERS) and HOB_BARRIERS[i])
+    worktop(f"WorktopR{i}", 1, ya, yb, marker=i < 2, lips=lips)
     base_units(f"BaseR{i}", 1, ya, yb, skip=(HOB,) if i == 0 else ())
 
 # ---------------------------------------------------------------- wall cupboards (ride walls)
@@ -608,8 +618,7 @@ def uppers(name, sx, ya, yb):
     lower near corner, all on the same side."""
     L_ = ya - yb
     bx = [((sx * (XU + XB) / 2, (ya + yb) / 2, (UP_Z0 + UP_Z1) / 2), (XB - XU, L_, UP_Z1 - UP_Z0), 1)]
-    n = max(1, round(L_ / 5.0))
-    w = L_ / n
+    n, w = doors(L_, 5.0)
     knobs = []
     for k in range(n):
         y0 = ya - k * w
