@@ -38,3 +38,16 @@ func test_every_registered_spec_validates_and_points_at_real_files() -> void:
 		assert_eq(spec.validate(), [] as Array[String], course_name)
 		assert_true(ResourceLoader.exists(spec.scene_path), spec.scene_path)
 		assert_true(FileAccess.file_exists(spec.declarations_path), spec.declarations_path)
+
+
+## The slice regression (`tools/probe/slice-audit-0e877db.txt`) pins one-leg output byte for
+## byte, so a one-leg pass line carries no leg field; a multi-leg course names the leg each pass
+## read, so a sample count drifting in one leg is visible on its own line.
+func test_a_one_leg_pass_line_carries_no_leg_field() -> void:
+	var survey := {"method": "box", "loop": 0, "leg": 0, "sample_count": 467}
+	assert_eq(AuditCli.pass_line(survey, 1), "pass method=box loop=0 samples=467")
+
+
+func test_a_multi_leg_pass_line_names_its_leg() -> void:
+	var survey := {"method": "ray", "loop": 3, "leg": 2, "sample_count": 815}
+	assert_eq(AuditCli.pass_line(survey, 5), "pass method=ray loop=3 leg=2 samples=815")

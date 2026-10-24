@@ -13,6 +13,14 @@ const AIRTIME := 2.0 * SourceMove.JUMP_SPEED / SourceMove.GRAVITY
 const FLAT_REACH := SourceMove.RUN_SPEED * AIRTIME
 const JUMP_APEX := SourceMove.JUMP_SPEED * SourceMove.JUMP_SPEED / (2.0 * SourceMove.GRAVITY)
 
+## The measured top speed, m/s — a capture figure, not a derivation: phase-4 design spec
+## (`docs/games/what-is-dark/specs/2026-07-28-phase4-ten-minute-lap-design.md`, §2.2 "Barriers
+## are sized against carried speed") and the W1 verb-labs spec §6.1 (`PACE_CAP` sits below it).
+const TOP_SPEED := 35.45
+## The flat-jump reach at top speed, ≈26.77 m (#26). A structural bound on any carried speed,
+## not one capture's 20.7 m/s — the domain rule: no invariant held by arithmetic luck.
+const BARRIER_REACH := TOP_SPEED * AIRTIME
+
 const CHASM_GROWTH_MAX := 1.5  ## m per loop
 const CHASM_PLATEAU_MAX := 7.5  ## m at plateau — hard fairness ceiling under FLAT_REACH
 const CHASM_RUNOUT_MIN := 3.0  ## m of FULL-WIDTH solid floor past the far lip (issue #23)
@@ -25,10 +33,11 @@ static func span_ok_bare_run(span: float) -> bool:
 	return span <= FLAT_REACH + EPS
 
 
-## A barrier is a gap built NOT to be crossed on foot (#23 kitchen ruling), so it holds only
-## while it stays wider than the flat reach; at or inside it, it is a route.
+## A barrier is a gap built NOT to be crossed (#23 kitchen ruling), so it holds only while it
+## stays wider than the top-speed reach (#26 — the 10× kitchen's 8.5 m barriers cleared
+## FLAT_REACH and were hopped at carried speed); at or inside it, it is a route.
 static func barrier_holds(span: float) -> bool:
-	return span > FLAT_REACH + EPS
+	return span > BARRIER_REACH + EPS
 
 
 static func required_entry_speed(span: float) -> float:
