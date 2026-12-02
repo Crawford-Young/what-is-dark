@@ -1,4 +1,5 @@
-godot := env_var_or_default("GODOT", "C:/Users/young/AppData/Local/Microsoft/WinGet/Packages/GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe/Godot_v4.7.1-stable_win64_console.exe")
+# GODOT overrides; else the winget 4.7.1 console exe on Windows and `godot` on PATH elsewhere (cloud sessions, CI)
+godot := env_var_or_default("GODOT", if os() == "windows" { "C:/Users/young/AppData/Local/Microsoft/WinGet/Packages/GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe/Godot_v4.7.1-stable_win64_console.exe" } else { "godot" })
 
 # run the game
 run:
