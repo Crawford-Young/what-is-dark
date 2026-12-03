@@ -303,6 +303,13 @@ func test_an_obstacle_roled_box_never_enters_the_floor_graph() -> void:
 		)
 	assert_gt(checked, 0, "spans were surveyed")
 
+	var fired := false
+	for f in CourseSweep.sweep(survey, {}):
+		var finding: Dictionary = f
+		if str(finding["subject"]) == "Sh8FloorTileM2" and str(finding["detail"]).contains("erodable"):
+			fired = true
+	assert_true(fired, "an obstacle stays validated: an erodable tag on one must fire")
+
 
 func test_props_carry_their_own_z_extent_so_a_hole_cannot_open_under_one() -> void:
 	var props := _by_id(_audit().survey_boxes(0), "props", "name")
