@@ -284,6 +284,26 @@ func test_a_ceiling_roled_box_is_validated_but_leaves_the_floor_graph() -> void:
 	assert_true(fired, "an erodable tag on a ceiling must fire — cold-review finding 5")
 
 
+## #46: an `obstacle` (4.1a role: pillars, hurdle bars, arch lintels) is something to clear or
+## dodge, never a floor — a squat one (height < footprint) would otherwise pass `_traversable`
+## and grow false spans. A flat shipped tile stands in as the victim, as for the ceiling.
+func test_an_obstacle_roled_box_never_enters_the_floor_graph() -> void:
+	var manifest := _fixture()
+	(manifest["surfaces"] as Dictionary)["Sh8FloorTileM2"] = {"role": "obstacle"}
+	var survey := CourseAudit.new(_slice, manifest).survey_boxes(0)
+
+	assert_true(_by_id(survey, "surfaces", "name").has("Sh8FloorTileM2"), "still a surface")
+	var checked := 0
+	for row in _rows(survey, "spans"):
+		var id := str((row as Dictionary)["id"])
+		checked += 1
+		assert_false(
+			id.begins_with("Sh8FloorTileM2>") or id.ends_with(">Sh8FloorTileM2"),
+			"an obstacle is never a floor-graph node: %s" % id
+		)
+	assert_gt(checked, 0, "spans were surveyed")
+
+
 func test_props_carry_their_own_z_extent_so_a_hole_cannot_open_under_one() -> void:
 	var props := _by_id(_audit().survey_boxes(0), "props", "name")
 	assert_true(props.has("CBed1"), str(props.keys()))
