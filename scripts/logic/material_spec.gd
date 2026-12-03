@@ -280,7 +280,7 @@ func _typed(raw: Variant, type: String, label: String, record_errors: Array[Stri
 			var unit := type == "unit_range"
 			expected = "[min, max] with min < max" + (", both in [0, 1]" if unit else "")
 			if unit:
-				expected += " (the shader smoothsteps across it, so an empty range is undefined)"
+				expected += " (the shader clamps into it, and GLSL clamp is undefined when min > max)"
 			value = _range(raw, unit)
 		"axis":
 			expected = "one of X, Y, Z"
