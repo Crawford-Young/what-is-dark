@@ -131,3 +131,78 @@ func test_the_kitchen_scene_builds_from_its_sidecar() -> void:
 		assert_null(kitchen.get_node("Art").find_child(worktop, true, false), worktop)
 	assert_not_null(kitchen.get_node("Art").find_child("Fridge", true, false))
 	assert_eq(CourseAudit.new(kitchen).assert_setup(), [] as Array[String])
+
+
+# --- shared pinned seams stay bit-identical under erosion (issue #29) -----------------------------
+
+
+## Pinned edge of an erodable body on its erode axis, read from the live float32 fields.
+func _pinned_edge(body: StaticBody3D) -> float:
+	var axis := int(body.get_meta("erode_axis"))
+	var shape := (body.get_node("Col") as CollisionShape3D).shape as BoxShape3D
+	return body.position[axis] + float(body.get_meta("erode_anchor")) * shape.size[axis] * 0.5
+
+
+## Pairs (a, b) of pinned (anchor +-1) erodable bodies of `course` on one erode axis whose pinned
+## edges coincide at loop 0: a shared seam that must survive
+## erosion (opposite anchors share a seam from either side; equal anchors are neighbouring
+## lanes pinned to one line - the shipped courses only have the latter). The course must be at
+## loop 0. Returns [[a, b], ...].
+func _seam_pairs(course: Course) -> Array:
+	var bodies: Array[StaticBody3D] = []
+	for node in get_tree().get_nodes_in_group("erodable"):
+		var body := node as StaticBody3D
+		if body != null and course.is_ancestor_of(body):
+			bodies.append(body)
+	var pairs := []
+	for a in bodies:
+		for b in bodies:
+			var axis := int(a.get_meta("erode_axis"))
+			if a == b or axis != int(b.get_meta("erode_axis")):
+				continue
+			if a.get_instance_id() >= b.get_instance_id():
+				continue
+			if float(a.get_meta("erode_anchor")) == 0.0 or float(b.get_meta("erode_anchor")) == 0.0:
+				continue
+			if absf(_pinned_edge(a) - _pinned_edge(b)) > 0.0001:
+				continue
+			pairs.append([a, b])
+	return pairs
+
+
+func _assert_pinned_edges_hold(course: Course, label: String) -> void:
+	course.loop_logic.loop_count = 0
+	course.apply_erosion()
+	var pairs := _seam_pairs(course)
+	var loop0 := []
+	for pair in pairs:
+		loop0.append([_pinned_edge(pair[0]), _pinned_edge(pair[1])])
+	var mismatches := 0
+	var checked := 0
+	for loop in range(PLATEAU + 1):
+		course.loop_logic.loop_count = loop
+		course.apply_erosion()
+		for i in pairs.size():
+			checked += 1
+			if _pinned_edge(pairs[i][0]) != loop0[i][0] or _pinned_edge(pairs[i][1]) != loop0[i][1]:
+				mismatches += 1
+		gut.p("%s: %s seam pairs at loop %s" % [label, pairs.size(), loop])
+	assert_eq(
+		mismatches, 0,
+		"%s: pinned edge moved off loop 0 in %s of %s pair-loop checks (%s pairs)"
+		% [label, mismatches, checked, pairs.size()]
+	)
+
+
+func test_the_slice_keeps_every_shared_pinned_seam_bit_identical_at_every_loop() -> void:
+	var slice := load("res://scenes/slice.tscn").instantiate() as Slice
+	add_child_autofree(slice)
+	await wait_physics_frames(2)
+	_assert_pinned_edges_hold(slice, "slice")
+
+
+func test_the_kitchen_keeps_every_shared_pinned_seam_bit_identical_at_every_loop() -> void:
+	var kitchen := load(Kitchen.SCENE_PATH).instantiate() as Kitchen
+	add_child_autofree(kitchen)
+	await wait_physics_frames(2)
+	_assert_pinned_edges_hold(kitchen, "kitchen")
