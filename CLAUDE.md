@@ -28,7 +28,7 @@
 
 `just test` — run FOREGROUND, unpiped. Read the GUT summary block yourself (`Totals:` line — scripts/tests/asserts counts); never trust exit code alone.
 
-**CI enforces the same read** (`.github/workflows/ci.yml`, pinned to Godot 4.7.1): it greps for `could not find script` and `Ignoring script` (GUT's two drop messages), asserts the `Scripts` count against an `EXPECTED_SCRIPTS` floor, and asserts `Passing Tests == Tests` — because an exit-code-only gate passes a suite that silently shrank. **Adding a test script means bumping `EXPECTED_SCRIPTS` in the workflow env block** (currently 27); CI fails loudly if you forget, which is the intended direction. The launch step fails on any `ERROR:`/`WARNING:`/`SCRIPT ERROR` in 600 headless frames.
+**CI enforces the same read** (`.github/workflows/ci.yml`, pinned to Godot 4.7.1): it greps (case-insensitively) for `could not find script` (GUT 9.7.1: a missing file, capital C) and `Ignoring script` (a parse failure or missing `class_name`: "does not extend GutTest"), asserts the `Scripts` count against an `EXPECTED_SCRIPTS` floor, and asserts `Passing Tests == Tests` — because an exit-code-only gate passes a suite that silently shrank. **Adding a test script means bumping `EXPECTED_SCRIPTS` in the workflow env block** (currently 27); CI fails loudly if you forget, which is the intended direction. The launch step fails on any `ERROR:`/`WARNING:`/`SCRIPT ERROR` in 600 headless frames.
 
 ## Course-law harness (phase 4.0)
 

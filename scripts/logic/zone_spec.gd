@@ -194,8 +194,10 @@ func _parse_materials(sidecar: Dictionary, v2: bool) -> void:
 			errors.append("v2 sidecar is missing \"%s\" — no key is defaulted" % key)
 		elif not v2 and sidecar.has(key):
 			errors.append("\"%s\" on a v1 sidecar — materials arrived in v2 (issue #24)" % key)
-	if v2 and sidecar.has("materials") and sidecar.has("pattern_frame"):
-		materials = MaterialSpec.parse(sidecar["materials"], sidecar["pattern_frame"])
+	if v2 and sidecar.has("materials"):
+		# A missing frame reaches MaterialSpec as null, so its error is listed beside the
+		# materials' own defects instead of hiding them.
+		materials = MaterialSpec.parse(sidecar["materials"], sidecar.get("pattern_frame"))
 		errors.append_array(materials.errors)
 
 

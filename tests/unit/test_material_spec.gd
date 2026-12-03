@@ -260,6 +260,25 @@ func test_an_empty_material_name_is_an_error() -> void:
 	assert_string_contains(_joined(_parse_with("", _record("HoodBulb"))), "name")
 
 
+## An empty name does not hide the record's other defects: all are listed.
+func test_an_empty_name_still_lists_the_records_other_defects() -> void:
+	var record := _record("HoodBulb")
+	record["metallic"] = 7
+	var joined := _joined(_parse_with("", record))
+	assert_string_contains(joined, "name")
+	assert_string_contains(joined, "metallic must be")
+
+
+## The wiped `to` range needs min < max (the shader clamps a smoothstep across it); the error
+## names why, so the stricter-than-obvious rule is never a mystery.
+func test_a_non_rising_wiped_to_range_says_why() -> void:
+	var record := _record("Worktop")
+	record["roughness_pattern"]["to"] = [0.2, 0.2]
+	var joined := _joined(_parse_with("Worktop", record))
+	assert_string_contains(joined, "min < max")
+	assert_string_contains(joined, "smoothstep")
+
+
 func test_malformed_nested_values_are_listed() -> void:
 	var cases := [["stretch", [0.35, 0, 1.0]], ["noise", 3], ["from", "0.35"], ["to", [0.1, "x"]]]
 	for case in cases:

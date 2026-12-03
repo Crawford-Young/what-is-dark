@@ -127,8 +127,9 @@ func _parse_record(name: String, raw: Variant, record_errors: Array[String]) -> 
 		record_errors.append("not a JSON object")
 		return {}
 	var record := {}
+	var before := record_errors.size()
 	_check_keys(raw, RECORD_KEYS, record_errors)
-	if not record_errors.is_empty():
+	if record_errors.size() > before:
 		return {}
 	for key in ["roughness", "metallic", "coat", "coat_roughness", "transmission"]:
 		record[key] = _typed(raw[key], "unit", key, record_errors)
@@ -278,6 +279,8 @@ func _typed(raw: Variant, type: String, label: String, record_errors: Array[Stri
 		"range", "unit_range":
 			var unit := type == "unit_range"
 			expected = "[min, max] with min < max" + (", both in [0, 1]" if unit else "")
+			if unit:
+				expected += " (the shader smoothsteps across it, so an empty range is undefined)"
 			value = _range(raw, unit)
 		"axis":
 			expected = "one of X, Y, Z"

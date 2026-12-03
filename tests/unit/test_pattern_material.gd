@@ -171,3 +171,22 @@ func test_build_returns_a_shader_material_carrying_the_mapping() -> void:
 	var u := PatternMaterial.uniforms(spec.materials["WallTile"], spec)
 	for name in u:
 		assert_eq(material.get_shader_parameter(name), u[name], name)
+
+
+## `PATTERN_IDS` / `ROUGH_IDS` are mirrored by hand in the shader's `const int KIND_*` /
+## `ROUGH_*` lines: renumbering or adding on one side only must fail here.
+func test_pattern_and_roughness_ids_match_the_shaders_constants() -> void:
+	var source := FileAccess.get_file_as_string(PatternMaterial.SHADER_PATH)
+	var consts := {}
+	var re := RegEx.create_from_string("(?m)^const int (KIND|ROUGH)_([A-Z_]+) = (\\d+);")
+	for m in re.search_all(source):
+		consts["%s_%s" % [m.get_string(1), m.get_string(2)]] = int(m.get_string(3))
+	for name in PatternMaterial.PATTERN_IDS:
+		assert_eq(consts.get("KIND_" + name.to_upper(), -1), PatternMaterial.PATTERN_IDS[name], name)
+	for name in PatternMaterial.ROUGH_IDS:
+		assert_eq(consts.get("ROUGH_" + name.to_upper(), -1), PatternMaterial.ROUGH_IDS[name], name)
+	var kinds := 0
+	for key in consts:
+		kinds += 1 if key.begins_with("KIND_") else 0
+	assert_eq(kinds, PatternMaterial.PATTERN_IDS.size(), "no shader kind lacks a mapping id")
+	assert_eq(consts.size() - kinds, PatternMaterial.ROUGH_IDS.size(), "nor a roughness kind")
