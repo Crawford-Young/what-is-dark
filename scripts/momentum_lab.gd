@@ -21,7 +21,7 @@ var _station := 0
 var _peak_speed := 0.0
 var _last_takeoff := 0.0
 var _prev_takeoff := 0.0
-var _was_on_floor := true
+var _was_on_floor := false
 
 @onready var _player: MomentumPlayer = $Player
 @onready var _speed_label: Label = $HUD/SpeedLabel
@@ -73,7 +73,7 @@ func _reset_to_station() -> void:
 	_peak_speed = 0.0
 	_last_takeoff = 0.0
 	_prev_takeoff = 0.0
-	# A teleport is not a takeoff: re-arm the edge so only a real landing then leaving counts (#43).
+	# A teleport is not a takeoff: disarm the edge until a real landing arms it again (#43).
 	_was_on_floor = false
 	_station_label.text = s["label"]
 

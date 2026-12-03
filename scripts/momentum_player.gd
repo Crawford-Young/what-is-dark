@@ -49,7 +49,7 @@ func _physics_process(delta: float) -> void:
 		wish_dir = wish_dir.normalized()
 
 	var air_wish_speed := minf(SourceMove.RUN_SPEED, SourceMove.AIR_CAP)
-	var on_floor := is_on_floor() and not _floor_stale
+	var on_floor := is_grounded()
 	if on_floor and Input.is_action_pressed(&"jump"):
 		# Auto-hop: jump fires on the landing frame, friction never bites.
 		velocity = SourceMove.jump(velocity)

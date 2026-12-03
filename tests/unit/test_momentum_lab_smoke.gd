@@ -20,6 +20,9 @@ func test_station_reset_from_the_ground_records_no_takeoff() -> void:
 		if player.is_on_floor():
 			break
 	assert_true(player.is_on_floor(), "player landed before the reset")
+	# The lab reads the player one tick late (parent processes first): let it see the floor.
+	await wait_physics_frames(1)
+	assert_true(lab._was_on_floor, "precondition: the lab saw the floor before the reset")
 	lab._reset_to_station()
 	player.velocity = Vector3(0, 0, -18.0)
 	await wait_physics_frames(3)
