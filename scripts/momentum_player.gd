@@ -76,6 +76,12 @@ func _physics_process(delta: float) -> void:
 		velocity = SourceMove.clip_multi(pre_slide_velocity, steep)
 
 
+## Floor state that honours `_floor_stale`: false on the first tick after a teleport, when
+## is_on_floor() still reports the pre-teleport surface (#20, #43).
+func is_grounded() -> bool:
+	return is_on_floor() and not _floor_stale
+
+
 func teleport(pos: Vector3, face_dir: Vector3) -> void:
 	global_position = pos
 	velocity = Vector3.ZERO

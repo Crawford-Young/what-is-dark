@@ -80,3 +80,15 @@ func test_teleport_airborne_with_jump_held_does_not_jump_on_tick_1() -> void:
 	player.teleport(Vector3(0, 3, 0), Vector3(0, 0, -1))
 	_tick(player)
 	assert_lte(player.velocity.y, 0.0, "no mid-air jump (JUMP_SPEED=%s)" % SourceMove.JUMP_SPEED)
+
+
+## #43: is_grounded() is the floor state outsiders read; it honours the post-teleport stale flag
+## until the next real tick refreshes it.
+func test_is_grounded_is_false_until_the_first_tick_after_a_teleport() -> void:
+	var player := await _landed_player()
+	assert_true(player.is_grounded(), "landed body is grounded")
+	player.teleport(player.global_position, Vector3(0, 0, -1))
+	assert_true(player.is_on_floor(), "raw flag still reports the pre-teleport floor")
+	assert_false(player.is_grounded(), "stale floor state is not grounded")
+	_tick(player)
+	assert_true(player.is_grounded(), "a real tick at floor rest refreshes it")
