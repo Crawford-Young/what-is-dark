@@ -56,8 +56,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(_delta: float) -> void:
 	var speed := Vector2(_player.velocity.x, _player.velocity.z).length()
 	_peak_speed = maxf(_peak_speed, speed)
-	# Bypasses the player's _floor_stale (#40); harmless, teleport zeroes velocity.
-	var on_floor := _player.is_on_floor()
+	var on_floor := _player.is_grounded()
 	if _was_on_floor and not on_floor:
 		_prev_takeoff = _last_takeoff
 		_last_takeoff = speed
@@ -74,6 +73,8 @@ func _reset_to_station() -> void:
 	_peak_speed = 0.0
 	_last_takeoff = 0.0
 	_prev_takeoff = 0.0
+	# A teleport is not a takeoff: re-arm the edge so only a real landing then leaving counts (#43).
+	_was_on_floor = false
 	_station_label.text = s["label"]
 
 
