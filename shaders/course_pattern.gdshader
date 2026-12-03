@@ -317,12 +317,16 @@ vec2 unpack_normal(vec2 uv) {
 vec3 detail_normal(vec3 p, vec3 np) {
 	vec3 w = triplanar_weights(np);
 	vec3 q = p / detail_scale;
-	vec2 tx = unpack_normal(q.zy);
-	vec2 ty = unpack_normal(q.xz);
-	vec2 tz = unpack_normal(q.xy);
-	vec3 nx = vec3(tx + np.zy, abs(np.x));
-	vec3 ny = vec3(ty + np.xz, abs(np.y));
-	vec3 nz = vec3(tz + np.xy, abs(np.z));
+	// Golus whiteout: the dominant component keeps its SIGN (abs() here would flip every -X/-Y/-Z
+	// face to +), and a tangent sample's in-plane x is mirrored on a negative face because the
+	// planar UV runs against the face's tangent frame there.
+	vec3 s = vec3(np.x < 0.0 ? -1.0 : 1.0, np.y < 0.0 ? -1.0 : 1.0, np.z < 0.0 ? -1.0 : 1.0);
+	vec2 tx = unpack_normal(q.zy) * vec2(s.x, 1.0);
+	vec2 ty = unpack_normal(q.xz) * vec2(s.y, 1.0);
+	vec2 tz = unpack_normal(q.xy) * vec2(s.z, 1.0);
+	vec3 nx = vec3(tx + np.zy, np.x);
+	vec3 ny = vec3(ty + np.xz, np.y);
+	vec3 nz = vec3(tz + np.xy, np.z);
 	return normalize(nx.zyx * w.x + ny.xzy * w.y + nz.xyz * w.z);
 }
 

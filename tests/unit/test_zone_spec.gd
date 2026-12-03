@@ -425,6 +425,16 @@ func test_a_v2_sidecar_missing_its_materials_or_frame_is_an_error() -> void:
 		assert_string_contains(_joined(ZoneSpec.parse(sidecar, {})), "missing \"%s\"" % key, key)
 
 
+## A missing frame and a defect inside the materials are both listed, not one hiding the other.
+func test_a_missing_frame_does_not_hide_the_materials_own_defects() -> void:
+	var sidecar := _v2()
+	sidecar.erase("pattern_frame")
+	sidecar["materials"]["HoodBulb"]["metallic"] = 7
+	var joined := _joined(ZoneSpec.parse(sidecar, {}))
+	assert_string_contains(joined, "pattern_frame")
+	assert_string_contains(joined, "metallic")
+
+
 func test_a_v2_box_missing_its_material_key_is_an_error_not_a_default() -> void:
 	var sidecar := _v2()
 	_v2_box(sidecar, "Wall_0").erase("material")
