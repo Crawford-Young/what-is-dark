@@ -11,7 +11,8 @@ const FOG_DENSITY_MAX := 0.025  ## plateau exponential-fog density: ~71% fogged 
 ## ~31% at 15 m — the far course dissolves into the dark, the next landing stays legible
 
 ## `pinned_axis` search grid: it starts at 2^-40 m, finer than any float32 ulp above ~2e-5 m,
-## and stops past 2^-21 of the magnitudes involved — twice the largest float32 ulp they carry.
+## and stops past 2^-21 of the magnitudes involved — at least 4x the largest float32 ulp they carry
+## (ulp(M) <= M * 2^-23).
 const PINNED_UNIT_MIN := 1.0 / 1099511627776.0
 const PINNED_UNIT_LIMIT := 1.0 / 2097152.0
 const F32_EPSILON := 1.0 / 8388608.0  ## 2^-23: float32 ulp of 1.0
@@ -43,7 +44,10 @@ static func eroded_size(base_size: float, min_size: float, scale: float) -> floa
 ## If E carries bits finer than BOTH final terms can hold (a tiny-magnitude base origin), no
 ## exact pair exists; the fallback rounds the size UP past the exact remainder, so the edge
 ## overlaps the seam by under one ulp — never a gap. anchor 0 never moves the centre, so only
-## the size is rounded.
+## the size is rounded. The size is never negative: when the target size is below about one
+## float32 ulp of the origin, the pair that would hold the edge needs a negative size, so that
+## pair is skipped and the fallback returns size 0 at the float32-rounded edge — in that degenerate
+## case the edge may drift by under one origin ulp (a sliver-thin tile has no width to protect).
 static func pinned_axis(
 	base_origin: float, base_size: float, size: float, anchor: float
 ) -> Vector2:
@@ -59,13 +63,17 @@ static func pinned_axis(
 		if _f32(h) == h and _f32(edge - anchor * h) == edge - anchor * h:
 			return Vector2(edge - anchor * h, h * 2.0)
 		var o := snappedf(edge - anchor * half, unit)
-		if _f32(o) == o and _f32(anchor * (edge - o)) == anchor * (edge - o):
+		if _f32(o) == o and _f32(anchor * (edge - o)) == anchor * (edge - o) \
+				and anchor * (edge - o) >= 0.0:
 			return Vector2(o, anchor * (edge - o) * 2.0)
 		unit *= 2.0
 	# (1 + 2^-23) lifts the exact remainder by at least one float32 ulp, so rounding to nearest
 	# can no longer land below it.
 	var origin := _f32(edge - anchor * half)
-	return Vector2(origin, _f32(anchor * (edge - origin) * 2.0 * (1.0 + F32_EPSILON)))
+	var remainder := anchor * (edge - origin)
+	if remainder < 0.0:
+		return Vector2(_f32(edge), 0.0)
+	return Vector2(origin, _f32(remainder * 2.0 * (1.0 + F32_EPSILON)))
 
 
 static func fog_density(scale: float) -> float:

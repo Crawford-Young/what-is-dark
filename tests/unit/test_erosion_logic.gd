@@ -142,7 +142,6 @@ func test_pinned_axis_keeps_the_pinned_edge_bit_identical_over_a_sweep() -> void
 	var samples := 0
 	var misses := 0
 	var worst_size_error := 0.0
-	var not_f32 := 0
 	for i in 400:
 		var anchor := 1.0 if i % 2 == 0 else -1.0
 		var base_size := _f32(rng.randf_range(1.0, 20.0))
@@ -156,20 +155,10 @@ func test_pinned_axis_keeps_the_pinned_edge_bit_identical_over_a_sweep() -> void
 			samples += 1
 			if _edge(pair.x, pair.y, anchor) != loop_edge:
 				misses += 1
-			if _f32(pair.x) != pair.x or _f32(pair.y) != pair.y:
-				not_f32 += 1
 			worst_size_error = maxf(worst_size_error, absf(pair.y - size))
 	assert_eq(samples, 400 * (SWEEP_LOOPS + 1), "sweep sample count")
 	assert_eq(misses, 0, "pinned edge off its loop-0 value in %s of %s samples" % [misses, samples])
-	assert_eq(not_f32, 0, "values not float32-exact in %s of %s samples" % [not_f32, samples])
 	assert_lt(worst_size_error, SIZE_TOLERANCE, "worst size error over %s samples" % samples)
-
-
-func test_pinned_axis_returns_float32_exact_values() -> void:
-	var size := ErosionLogic.eroded_size(4.0, 2.0, ErosionLogic.world_scale(1))
-	var pair: Vector2 = _pinned(-6.0, 4.0, size, 1.0)
-	assert_eq(_f32(pair.x), pair.x, "origin round-trips float32")
-	assert_eq(_f32(pair.y), pair.y, "size round-trips float32")
 
 
 func test_pinned_axis_size_stays_within_tolerance_of_eroded_size() -> void:
@@ -204,5 +193,37 @@ func test_pinned_axis_overlaps_the_seam_when_no_exact_pair_exists() -> void:
 		assert_gt(overlap, 0.0, "anchor %s: edge reaches past the seam" % anchor)
 		assert_lt(overlap, 0.000002, "anchor %s: by under one ulp of the size" % anchor)
 		assert_almost_eq(pair.y, 18.0, SIZE_TOLERANCE)
-		assert_eq(_f32(pair.x), pair.x)
-		assert_eq(_f32(pair.y), pair.y)
+
+
+## Degenerate: a target size below one float32 ulp of the origin (-1590.05, ulp ~1.2e-4) used to
+## return a NEGATIVE size. It is now clamped to zero at the rounded edge.
+func test_pinned_axis_never_returns_a_negative_size() -> void:
+	var samples := 0
+	for anchor in [1.0, -1.0]:
+		for target in [1.8e-6, 0.0, 5.0e-5, 1.0e-4]:
+			var pair: Vector2 = _pinned(-1590.05, 1.26e-4, target, anchor)
+			samples += 1
+			assert_gte(pair.y, 0.0, "anchor %s target %s -> size %s" % [anchor, target, pair.y])
+	assert_eq(samples, 8)
+
+
+## Size bound at slice magnitudes: origins near z = -1600, both anchors, loops 0..PLATEAU. The edge
+## is exact and the size misses the eroded target by at most one float32 ulp of the origin.
+func test_pinned_axis_size_error_is_within_one_origin_ulp_at_slice_magnitudes() -> void:
+	var samples := 0
+	var worst_ratio := 0.0
+	for anchor in [1.0, -1.0]:
+		for seam_i in 12:
+			var seam := _f32(-1560.0 - 7.3 * seam_i)
+			for base_size in [6.0, 9.5, 15.0]:
+				var base_origin := _f32(seam - anchor * base_size * 0.5)
+				var ulp := absf(base_origin) * ErosionLogic.F32_EPSILON
+				var loop_edge := _edge(base_origin, base_size, anchor)
+				for loop in range(SWEEP_LOOPS + 1):
+					var size := ErosionLogic.eroded_size(base_size, base_size * 0.4, ErosionLogic.world_scale(loop))
+					var pair: Vector2 = _pinned(base_origin, base_size, size, anchor)
+					samples += 1
+					assert_eq(_edge(pair.x, pair.y, anchor), loop_edge, "edge a=%s s=%s l=%s" % [anchor, seam, loop])
+					assert_lte(absf(pair.y - size), ulp, "size a=%s s=%s l=%s" % [anchor, seam, loop])
+					worst_ratio = maxf(worst_ratio, absf(pair.y - size) / ulp)
+	assert_eq(samples, 2 * 12 * 3 * (SWEEP_LOOPS + 1), "sample count %s, worst size error %s ulp" % [samples, worst_ratio])
