@@ -40,3 +40,15 @@ launch:
 # run the momentum lab (Source-movement evaluation)
 momentum-lab:
     "{{godot}}" --path . scenes/momentum_lab.tscn
+
+# run the surf lab (T3 hop-chain array)
+surf-lab:
+    "{{godot}}" --path . scenes/surf_lab.tscn
+
+# run the gate lab (T7 sightline lanes)
+gate-lab:
+    "{{godot}}" --path . scenes/gate_lab.tscn
+
+# run the obstacle lab (T11 speed-cost + hard-stop rows)
+obstacle-lab:
+    "{{godot}}" --path . scenes/obstacle_lab.tscn
