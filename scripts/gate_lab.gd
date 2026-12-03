@@ -18,7 +18,7 @@ const TIMED_DISTANCE := 50.0  ## the timed gate's fixed approach distance
 const TIMED_WINDOW := 1.0  ## timed re-close window, s (feel-picked, user pick 2026-10-14)
 const RUN_UP_LENGTH := 60.0  ## spawn -> approach line
 const SPAWN_SPEED := 35.0  ## m/s along the lane at every spawn (ride-1 line speed 34-39)
-const SPAWN_HEIGHT := 1.5  ## spawn origin y: ~0.6 m above standing rest (capsule 1.8 m), so
+const SPAWN_HEIGHT := 1.5  ## spawn origin y (the feet): 1.5 m above standing rest, ~0.28 s of fall, so
 ## the rider starts airborne. Landing without jump held still bleeds it to ~11 m/s; ride 2
 ## crossed the line at 15-19 m/s, kept as natural speed (user ruling 2026-10-14).
 const SPAWN_BACK := 4.0  ## floor extends this far behind the spawn (+z)
