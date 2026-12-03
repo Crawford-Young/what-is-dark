@@ -91,3 +91,117 @@ func test_fog_density_ramps_linearly() -> void:
 func test_fog_density_clamps_scale_outside_unit_range() -> void:
 	assert_almost_eq(ErosionLogic.fog_density(-1.0), 0.0, 0.000001)
 	assert_almost_eq(ErosionLogic.fog_density(4.0), ErosionLogic.FOG_DENSITY_MAX, 0.000001)
+
+
+# --- pinned_axis: float32 seam fidelity (issue #29) -----------------------------------------------
+# Course._erode stores the eroded size and origin into float32 fields. Rounding the two
+# independently opens a sub-micron sliver at a seam that must stay bit-identical to loop 0.
+
+const SWEEP_LOOPS := ErosionLogic.PLATEAU_LOOP
+const SIZE_TOLERANCE := 0.00001
+
+
+func _f32(v: float) -> float:
+	return PackedFloat32Array([v])[0]
+
+
+## Dynamic call: a missing `pinned_axis` fails these tests at runtime instead of as a parse error,
+## which GUT 9.7.1 swallows (the script is dropped and the run exits 0).
+func _pinned(base_origin: float, base_size: float, size: float, anchor: float) -> Vector2:
+	var script: GDScript = ErosionLogic
+	return script.call("pinned_axis", base_origin, base_size, size, anchor)
+
+
+## The pinned edge, evaluated exactly (float64) on the stored float32 values.
+func _edge(origin: float, size: float, anchor: float) -> float:
+	return origin + anchor * size * 0.5
+
+
+## Concrete reproduction: a 4 m tile, anchor +1, pinned at the seam x = -4 (base origin -6),
+## min size 2 m. At loop 1 independent float32 rounding leaves the high edge at -4.000000238.
+func test_independent_float32_rounding_moves_the_pinned_edge_reproduction() -> void:
+	var size := ErosionLogic.eroded_size(4.0, 2.0, ErosionLogic.world_scale(1))
+	var origin := _f32(ErosionLogic.anchored_origin(-6.0, 4.0, size, 1.0))
+	var edge := _edge(origin, _f32(size), 1.0)
+	assert_ne(edge, -4.0, "current approach drifts off the seam: edge=%.12f" % edge)
+	assert_almost_eq(edge, -4.000000238419, 0.000000000001)
+
+
+func test_independent_float32_rounding_moves_the_pinned_edge_at_loop_3() -> void:
+	var size := ErosionLogic.eroded_size(4.0, 2.5, ErosionLogic.world_scale(3))
+	var origin := _f32(ErosionLogic.anchored_origin(-6.0, 4.0, size, 1.0))
+	var edge := _edge(origin, _f32(size), 1.0)
+	assert_ne(edge, -4.0, "current approach drifts off the seam: edge=%.12f" % edge)
+
+
+func test_pinned_axis_keeps_the_reproduction_seam_exact() -> void:
+	for case in [[2.0, 1], [2.5, 3], [3.0, 1], [3.5, 3]]:
+		var size := ErosionLogic.eroded_size(4.0, case[0], ErosionLogic.world_scale(case[1]))
+		var pair: Vector2 = _pinned(-6.0, 4.0, size, 1.0)
+		assert_eq(_edge(pair.x, pair.y, 1.0), -4.0, "min %s loop %s" % [case[0], case[1]])
+
+
+func test_pinned_axis_keeps_a_low_pinned_seam_exact() -> void:
+	# mirror: anchor -1, base origin -2 (low edge at -4)
+	var samples := 0
+	for loop in range(SWEEP_LOOPS + 1):
+		var size := ErosionLogic.eroded_size(4.0, 2.0, ErosionLogic.world_scale(loop))
+		var pair: Vector2 = _pinned(-2.0, 4.0, size, -1.0)
+		samples += 1
+		assert_eq(_edge(pair.x, pair.y, -1.0), -4.0, "loop %s" % loop)
+	assert_eq(samples, SWEEP_LOOPS + 1)
+
+
+## The sweep: many seams, tile sizes, min sizes, both pinned anchors, loops 0..PLATEAU_LOOP.
+func test_pinned_axis_keeps_the_pinned_edge_bit_identical_over_a_sweep() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 29
+	var samples := 0
+	var misses := 0
+	var worst_size_error := 0.0
+	var not_f32 := 0
+	for i in 400:
+		var anchor := 1.0 if i % 2 == 0 else -1.0
+		var base_size := _f32(rng.randf_range(1.0, 20.0))
+		var min_size := _f32(base_size * rng.randf_range(0.2, 0.9))
+		var seam := _f32(rng.randf_range(-60.0, 60.0))
+		var base_origin := _f32(seam - anchor * base_size * 0.5)
+		var loop_edge := _edge(base_origin, base_size, anchor)
+		for loop in range(SWEEP_LOOPS + 1):
+			var size := ErosionLogic.eroded_size(base_size, min_size, ErosionLogic.world_scale(loop))
+			var pair: Vector2 = _pinned(base_origin, base_size, size, anchor)
+			samples += 1
+			if _edge(pair.x, pair.y, anchor) != loop_edge:
+				misses += 1
+			if _f32(pair.x) != pair.x or _f32(pair.y) != pair.y:
+				not_f32 += 1
+			worst_size_error = maxf(worst_size_error, absf(pair.y - size))
+	assert_eq(samples, 400 * (SWEEP_LOOPS + 1), "sweep sample count")
+	assert_eq(misses, 0, "pinned edge off its loop-0 value in %s of %s samples" % [misses, samples])
+	assert_eq(not_f32, 0, "values not float32-exact in %s of %s samples" % [not_f32, samples])
+	assert_lt(worst_size_error, SIZE_TOLERANCE, "worst size error over %s samples" % samples)
+
+
+func test_pinned_axis_returns_float32_exact_values() -> void:
+	var size := ErosionLogic.eroded_size(4.0, 2.0, ErosionLogic.world_scale(1))
+	var pair: Vector2 = _pinned(-6.0, 4.0, size, 1.0)
+	assert_eq(_f32(pair.x), pair.x, "origin round-trips float32")
+	assert_eq(_f32(pair.y), pair.y, "size round-trips float32")
+
+
+func test_pinned_axis_size_stays_within_tolerance_of_eroded_size() -> void:
+	var size := ErosionLogic.eroded_size(4.0, 2.0, ErosionLogic.world_scale(1))
+	var pair: Vector2 = _pinned(-6.0, 4.0, size, 1.0)
+	assert_almost_eq(pair.y, size, SIZE_TOLERANCE)
+
+
+func test_pinned_axis_anchor_zero_is_the_centred_result() -> void:
+	var size := ErosionLogic.eroded_size(10.0, 4.0, ErosionLogic.world_scale(2))
+	var pair: Vector2 = _pinned(-12.5, 10.0, size, 0.0)
+	assert_eq(pair.x, -12.5, "centre never moves")
+	assert_eq(pair.y, _f32(size), "size is just the float32 of the eroded size")
+
+
+func test_pinned_axis_at_loop_zero_returns_the_base_geometry() -> void:
+	var pair: Vector2 = _pinned(-6.0, 4.0, 4.0, 1.0)
+	assert_eq(pair, Vector2(-6.0, 4.0))
