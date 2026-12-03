@@ -130,4 +130,7 @@ func teleport(pos: Vector3, face_dir: Vector3) -> void:
 
 func shift_to(pos: Vector3) -> void:
 	global_position = pos
+	# Carried velocity arrives intact (#40, same rule as teleport, #20): is_on_floor()
+	# is stale after the move, so no friction or jump on the first tick.
+	_floor_stale = true
 	_rays_stale = true
