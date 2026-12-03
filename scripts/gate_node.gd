@@ -33,7 +33,7 @@ const POP_FROM := 0.25  ## a revealed block's mesh scales in from this fraction 
 @export var block_count := 5  ## blocks: stepping blocks over the void
 @export var block_gap := 3.0  ## blocks: edge-to-edge gap, m (lip -> block -> ... -> lip)
 @export var block_rise := 0.0  ## blocks: step-up per block, m (<= BlockSeq.MAX_RISE)
-@export var block_size := Vector3(3.0, 1.0, 2.5)  ## blocks: one block's size, m
+@export var block_size := BlockSeq.DEFAULT_SIZE  ## blocks: one block's size, m
 
 var logic: GateLogic
 var _target: StaticBody3D

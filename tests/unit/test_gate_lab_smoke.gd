@@ -13,6 +13,12 @@ const EXPECTED_STATIONS := {
 	"BLOCKS-3": ["blocks", GateLogic.NO_RECLOSE],
 	"BLOCKS-5": ["blocks", GateLogic.NO_RECLOSE],
 }
+## [gap m, block count, block depth m, void m] per blocks lane. The void is stated by hand
+## (N * depth + (N + 1) * gap), never read back off BlockSeq.
+const BLOCK_LANES := {"BLOCKS-3": [3.0, 4, 5.0, 35.0], "BLOCKS-5": [5.0, 3, 4.5, 33.5]}
+const BLOCK_WIDTH := 3.0
+const BLOCK_THICKNESS := 1.0
+const NATURAL_SPEED := 17.0  ## owner's natural line speed, m/s (ride 2: 15-19; ruling 2026-10-14)
 
 
 func _hidden_gate() -> GateNode:
@@ -193,15 +199,30 @@ func _blocks_gate(count: int = 5, gap: float = 3.0, rise: float = 0.0) -> GateNo
 	return gate
 
 
-func test_blocks_lanes_use_their_labelled_gap_and_a_legal_sequence() -> void:
+func test_blocks_lanes_have_their_stated_layout_and_void() -> void:
 	var lab: Node3D = load("res://scenes/gate_lab.tscn").instantiate()
 	add_child_autofree(lab)
-	for label in ["BLOCKS-3", "BLOCKS-5"]:
+	for label in BLOCK_LANES:
+		var spec: Array = BLOCK_LANES[label]
 		var gate: GateNode = _blocks_station(lab, label)["gate"]
-		assert_eq(gate.block_gap, float(label.get_slice("-", 1)), label)
+		assert_eq(gate.block_gap, float(label.get_slice("-", 1)), "%s: labelled gap" % label)
+		assert_eq(gate.block_gap, spec[0], "%s gap" % label)
+		assert_eq(gate.block_count, spec[1], "%s count" % label)
+		assert_eq(gate.block_size, Vector3(BLOCK_WIDTH, BLOCK_THICKNESS, spec[2]), "%s block size" % label)
+		assert_almost_eq(gate.void_length(), spec[3], 0.001, "%s void" % label)
 		var seq := BlockSeq.new(gate.block_count, gate.block_gap, gate.block_rise, gate.block_size)
 		assert_true(seq.is_valid(), "%s: %s" % [label, seq.defects()])
-		assert_almost_eq(gate.void_length(), seq.void_length(), 0.001, label)
+
+
+func test_blocks_lanes_land_a_flat_jump_at_run_speed_and_at_natural_speed() -> void:
+	var lab: Node3D = load("res://scenes/gate_lab.tscn").instantiate()
+	add_child_autofree(lab)
+	var natural_reach := NATURAL_SPEED * CourseLaw.AIRTIME  # ~12.8 m, no air-brake
+	for label in BLOCK_LANES:
+		var gate: GateNode = _blocks_station(lab, label)["gate"]
+		var w := BlockSeq.new(gate.block_count, gate.block_gap, gate.block_rise, gate.block_size).reach_window()
+		for reach in [CourseLaw.FLAT_REACH, natural_reach]:
+			assert_true(reach >= w.x and reach <= w.y, "%s: reach %.2f in window %s" % [label, reach, w])
 
 
 func test_blocks_gate_builds_one_body_per_block_at_the_sequence_centres() -> void:
@@ -279,11 +300,19 @@ func test_reset_hides_the_blocks_and_drops_their_collision() -> void:
 	for i in gate.block_count:
 		assert_false(_block_col(gate, i).disabled, "Block%d solid when open" % i)
 	gate.reset()
-	await wait_physics_frames(2)
+	# Synchronous: the gate's own tick re-applies openness 0 one frame later, so only
+	# a read before any frame proves reset() itself put the blocks away.
 	assert_false(gate.is_revealed())
 	for i in gate.block_count:
-		assert_true(_block_col(gate, i).disabled, "Block%d collider off after reset" % i)
+		assert_false(_block_mesh(gate, i).visible, "Block%d mesh hidden by reset() itself" % i)
+	# Collision flips deferred (it may happen inside the physics step); freezing the
+	# gate's tick leaves reset()'s own queued disable as the only possible cause.
+	gate.set_physics_process(false)
+	await wait_physics_frames(2)
+	for i in gate.block_count:
+		assert_true(_block_col(gate, i).disabled, "Block%d collider off by reset() itself" % i)
 		assert_false(_block_mesh(gate, i).is_visible_in_tree(), "Block%d hidden after reset" % i)
+	gate.set_physics_process(true)
 
 
 func test_player_click_on_the_target_activates_a_blocks_gate() -> void:
