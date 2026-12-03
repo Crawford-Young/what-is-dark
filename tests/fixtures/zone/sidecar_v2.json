@@ -1,0 +1,95 @@
+{
+  "version": 2,
+  "place": "09-fixture",
+  "frame": "godot",
+  "boxes": [
+    {"name": "Slab_0", "object": "Slab", "role": "marker_floor",
+     "center": [0, -0.2, -4], "size": [4, 0.4, 12], "solid": true, "material": "FloorVinyl"},
+    {"name": "Slab_1", "object": "Slab", "role": "floor",
+     "center": [0, -0.2, -16], "size": [4, 0.4, 8], "solid": true,
+     "erode": {"axis": 2, "min": 4, "anchor": -1}, "material": "Worktop"},
+    {"name": "Wall_0", "object": "Wall", "role": "ride_wall",
+     "center": [3, 2, -10], "size": [0.4, 6, 24], "solid": false, "material": "WallTile"},
+    {"name": "Leaf_0", "object": "Leaf", "role": "prop",
+     "center": [-1.5, 1, -2], "size": [0.5, 2, 0.5], "solid": true, "material": null}
+  ],
+  "path": [[0, 0, 0], [0, 0, -20]],
+  "spawn": [0, 1, 0],
+  "markers": [0, 5],
+  "door_progress": 18,
+  "fall_y": -6,
+  "pattern_frame": {"origin": [0.0, -9.0, 0.0], "axes": ["-x", "z", "y"]},
+  "materials": {
+    "HoodBulb": {
+      "pattern": {"kind": "plain", "color": [1.0, 0.8, 0.5]},
+      "roughness": 0.5, "roughness_pattern": null, "bump": null,
+      "metallic": 0.0, "coat": 0.0, "coat_roughness": 0.03, "transmission": 0.0,
+      "emission": 40.0, "emission_color": [1.0, 0.5, 0.15],
+      "memory": false, "practical": true, "detail": null
+    },
+    "WallTile": {
+      "pattern": {"kind": "tiles", "plane": ["Y", "Z"], "size_m": 1.0, "mortar_m": 0.04,
+                  "mortar_smooth": 0.1, "color_a": [0.8, 0.8, 0.77], "color_b": [0.78, 0.79, 0.76],
+                  "grout": [0.42, 0.41, 0.38]},
+      "roughness": 0.12, "roughness_pattern": null, "bump": {"strength": 0.25, "distance_m": 1.0},
+      "metallic": 0.0, "coat": 0.0, "coat_roughness": 0.03, "transmission": 0.0,
+      "emission": 0.0, "emission_color": [0.8, 0.8, 0.77],
+      "memory": false, "practical": false, "detail": null
+    },
+    "Worktop": {
+      "pattern": {"kind": "speckle", "threshold": 0.36,
+                  "noise": {"scale": 9.0, "detail": 4.0, "roughness": 0.5, "lacunarity": 2.0,
+                            "distortion": 0.0},
+                  "base": [0.6, 0.58, 0.54], "fleck": [0.36, 0.35, 0.33]},
+      "roughness": 0.5,
+      "roughness_pattern": {"kind": "wiped", "stretch": [0.35, 0.12, 1.0],
+                            "noise": {"scale": 2.0, "detail": 3.0, "roughness": 0.5,
+                                      "lacunarity": 2.0, "distortion": 2.5},
+                            "from": [0.35, 0.7], "to": [0.03, 0.22]},
+      "bump": null,
+      "metallic": 0.0, "coat": 0.5, "coat_roughness": 0.03, "transmission": 0.0,
+      "emission": 0.0, "emission_color": [0.6, 0.58, 0.54],
+      "memory": false, "practical": false,
+      "detail": {"set": "polyhaven/terrazzo_tiles", "scale_m": 20.0, "normal_strength": 0.4,
+                 "roughness_strength": 0.3}
+    },
+    "WallPaint": {
+      "pattern": {"kind": "mottled",
+                  "noise": {"scale": 0.25, "detail": 8.0, "roughness": 0.65, "lacunarity": 2.0,
+                            "distortion": 0.0},
+                  "base": [0.5, 0.43, 0.31], "dark": [0.3, 0.25, 0.18]},
+      "roughness": 0.8, "roughness_pattern": null, "bump": null,
+      "metallic": 0.0, "coat": 0.0, "coat_roughness": 0.03, "transmission": 0.0,
+      "emission": 0.0, "emission_color": [0.44, 0.38, 0.28],
+      "memory": false, "practical": false, "detail": null
+    },
+    "FloorVinyl": {
+      "pattern": {"kind": "checker", "size_m": 3.0, "color_a": [0.2, 0.19, 0.17],
+                  "color_b": [0.11, 0.105, 0.1]},
+      "roughness": 0.35, "roughness_pattern": null, "bump": null,
+      "metallic": 0.0, "coat": 0.0, "coat_roughness": 0.03, "transmission": 0.0,
+      "emission": 0.0, "emission_color": [0.2, 0.19, 0.17],
+      "memory": false, "practical": false, "detail": null
+    },
+    "TeaTowel": {
+      "pattern": {"kind": "stripes", "axis": "Z", "period_m": 1.2, "width_m": 0.18,
+                  "base": [0.85, 0.84, 0.8], "stripe": [0.1, 0.2, 0.45]},
+      "roughness": 0.9, "roughness_pattern": null, "bump": null,
+      "metallic": 0.0, "coat": 0.0, "coat_roughness": 0.03, "transmission": 0.0,
+      "emission": 0.0, "emission_color": [0.85, 0.84, 0.8],
+      "memory": false, "practical": false, "detail": null
+    },
+    "PanBase": {
+      "pattern": {"kind": "pan_base", "rings_scale": 4.0, "rings_distortion": 0.4,
+                  "heat_from": 0.35, "heat_to": 0.95,
+                  "noise": {"scale": 3.0, "detail": 2.0, "roughness": 0.5, "lacunarity": 2.0,
+                            "distortion": 0.0},
+                  "steel_a": [0.66, 0.66, 0.64], "steel_b": [0.52, 0.52, 0.5],
+                  "scorch": [0.4, 0.25, 0.12]},
+      "roughness": 0.3, "roughness_pattern": null, "bump": null,
+      "metallic": 1.0, "coat": 0.0, "coat_roughness": 0.03, "transmission": 0.0,
+      "emission": 0.0, "emission_color": [0.62, 0.62, 0.6],
+      "memory": true, "practical": false, "detail": null
+    }
+  }
+}

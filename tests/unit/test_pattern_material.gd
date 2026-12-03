@@ -1,0 +1,173 @@
+extends GutTest
+## Parsed v2 material record -> `course_pattern.gdshader` uniforms (issue #24). The shader is
+## checked to compile and to declare every uniform the mapping writes; pixels are not tested.
+
+const FIXTURE := "res://tests/fixtures/zone/sidecar_v2.json"
+
+
+func _spec() -> MaterialSpec:
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FIXTURE))
+	var spec := MaterialSpec.parse(raw["materials"], raw["pattern_frame"])
+	assert_eq(spec.errors, [] as Array[String], "the fixture parses clean")
+	return spec
+
+
+func _uniforms(name: String) -> Dictionary:
+	var spec := _spec()
+	return PatternMaterial.uniforms(spec.materials[name], spec)
+
+
+func _shader_uniforms() -> Dictionary:
+	var shader := load(PatternMaterial.SHADER_PATH) as Shader
+	var names := {}
+	for u in shader.get_shader_uniform_list():
+		names[u["name"]] = u
+	return names
+
+
+## The dummy headless renderer still compiles shaders: a compile error empties the uniform list
+## and raises an engine error, which GUT fails the test on.
+func test_the_shader_compiles_and_declares_the_detail_slot() -> void:
+	var declared := _shader_uniforms()
+	assert_gt(declared.size(), 0, "a shader that fails to compile declares nothing")
+	for name in ["detail_normal_map", "detail_roughness_map"]:
+		assert_true(declared.has(name), name)
+
+
+func test_every_mapped_uniform_is_declared_by_the_shader_and_vice_versa() -> void:
+	var declared := _shader_uniforms()
+	var spec := _spec()
+	for material_name in spec.materials:
+		var mapped := PatternMaterial.uniforms(spec.materials[material_name], spec)
+		for name in mapped:
+			assert_true(declared.has(name), "%s: %s is a shader uniform" % [material_name, name])
+		for name in declared:
+			if name not in PatternMaterial.TEXTURE_UNIFORMS:
+				assert_true(mapped.has(name), "%s: %s is mapped" % [material_name, name])
+
+
+## Strength uniforms default to 0, so a material with no detail set needs no texture bound. The
+## headless dummy renderer reports no uniform defaults, so the declaration itself is read.
+func test_the_detail_strengths_default_to_zero_in_the_shader() -> void:
+	var code := (load(PatternMaterial.SHADER_PATH) as Shader).code
+	for name in ["detail_normal_strength", "detail_roughness_strength"]:
+		var declared := RegEx.create_from_string(
+			"(?m)^uniform float %s = (\\S+);" % name
+		).search(code)
+		assert_not_null(declared, "%s is declared" % name)
+		if declared:
+			assert_eq(declared.get_string(1), "0.0", name)
+
+
+func test_the_pattern_frame_becomes_three_signed_rows_and_an_origin() -> void:
+	var u := _uniforms("HoodBulb")
+	assert_eq(u["frame_origin"], Vector3(0, -9, 0))
+	assert_eq(u["frame_x"], Vector3(-1, 0, 0), "pattern X = Godot -x")
+	assert_eq(u["frame_y"], Vector3(0, 0, 1), "pattern Y = Godot z")
+	assert_eq(u["frame_z"], Vector3(0, 1, 0), "pattern Z = Godot y")
+
+
+func test_plain_maps_its_colour_and_the_principled_scalars() -> void:
+	var u := _uniforms("HoodBulb")
+	assert_eq(u["pattern_kind"], PatternMaterial.PATTERN_IDS["plain"])
+	assert_eq(u["color_a"], Color(1.0, 0.8, 0.5))
+	assert_eq(u["roughness"], 0.5)
+	assert_eq(u["rough_kind"], PatternMaterial.ROUGH_NONE)
+	assert_eq(u["metallic"], 0.0)
+	assert_eq(u["coat"], 0.0)
+	assert_eq(u["coat_roughness"], 0.03)
+	assert_eq(u["emission"], 40.0)
+	assert_eq(u["emission_color"], Color(1.0, 0.5, 0.15))
+	assert_eq(u["bump_strength"], 0.0, "no bump = zero strength")
+	assert_eq(u["detail_normal_strength"], 0.0, "no detail = zero strengths")
+	assert_eq(u["detail_roughness_strength"], 0.0)
+
+
+func test_tiles_map_plane_pitch_mortar_colours_and_bump() -> void:
+	var u := _uniforms("WallTile")
+	assert_eq(u["pattern_kind"], PatternMaterial.PATTERN_IDS["tiles"])
+	assert_eq(u["tile_plane"], Vector2i(1, 2), "plane Y,Z = pattern axes 1, 2")
+	assert_eq(u["tile_size"], 1.0)
+	assert_eq(u["tile_mortar"], 0.04)
+	assert_eq(u["tile_mortar_smooth"], 0.1)
+	assert_eq(u["color_a"], Color(0.8, 0.8, 0.77))
+	assert_eq(u["color_b"], Color(0.78, 0.79, 0.76))
+	assert_eq(u["color_c"], Color(0.42, 0.41, 0.38), "grout")
+	assert_eq(u["bump_strength"], 0.25)
+	assert_eq(u["bump_distance"], 1.0)
+
+
+func test_speckle_maps_its_noise_threshold_and_colours() -> void:
+	var u := _uniforms("Worktop")
+	assert_eq(u["pattern_kind"], PatternMaterial.PATTERN_IDS["speckle"])
+	assert_eq(u["noise_scale"], 9.0)
+	assert_eq(u["noise_detail"], 4.0)
+	assert_eq(u["noise_roughness"], 0.5)
+	assert_eq(u["noise_lacunarity"], 2.0)
+	assert_eq(u["noise_distortion"], 0.0)
+	assert_eq(u["speckle_threshold"], 0.36)
+	assert_eq(u["color_a"], Color(0.6, 0.58, 0.54), "base")
+	assert_eq(u["color_b"], Color(0.36, 0.35, 0.33), "fleck")
+
+
+func test_wiped_maps_its_stretched_noise_and_ranges() -> void:
+	var u := _uniforms("Worktop")
+	assert_eq(u["rough_kind"], PatternMaterial.ROUGH_IDS["wiped"])
+	assert_eq(u["rough_stretch"], Vector3(0.35, 0.12, 1.0))
+	assert_eq(u["rough_noise_scale"], 2.0)
+	assert_eq(u["rough_noise_detail"], 3.0)
+	assert_eq(u["rough_noise_roughness"], 0.5)
+	assert_eq(u["rough_noise_lacunarity"], 2.0)
+	assert_eq(u["rough_noise_distortion"], 2.5)
+	assert_eq(u["rough_from"], Vector2(0.35, 0.7))
+	assert_eq(u["rough_to"], Vector2(0.03, 0.22))
+
+
+func test_detail_maps_scale_and_strengths_but_never_an_albedo() -> void:
+	var u := _uniforms("Worktop")
+	assert_eq(u["detail_scale"], 20.0)
+	assert_eq(u["detail_normal_strength"], 0.4)
+	assert_eq(u["detail_roughness_strength"], 0.3)
+	for name in u:
+		assert_false(str(name).contains("albedo"), "no albedo uniform: %s" % name)
+
+
+func test_mottled_checker_and_stripes_map_their_params() -> void:
+	var paint := _uniforms("WallPaint")
+	assert_eq(paint["pattern_kind"], PatternMaterial.PATTERN_IDS["mottled"])
+	assert_eq(paint["noise_scale"], 0.25)
+	assert_eq(paint["noise_roughness"], 0.65)
+	assert_eq(paint["color_b"], Color(0.3, 0.25, 0.18), "dark")
+	var vinyl := _uniforms("FloorVinyl")
+	assert_eq(vinyl["pattern_kind"], PatternMaterial.PATTERN_IDS["checker"])
+	assert_eq(vinyl["checker_size"], 3.0)
+	assert_eq(vinyl["color_a"], Color(0.2, 0.19, 0.17))
+	assert_eq(vinyl["color_b"], Color(0.11, 0.105, 0.1))
+	var towel := _uniforms("TeaTowel")
+	assert_eq(towel["pattern_kind"], PatternMaterial.PATTERN_IDS["stripes"])
+	assert_eq(towel["stripe_axis"], 2, "pattern Z")
+	assert_eq(towel["stripe_period"], 1.2)
+	assert_eq(towel["stripe_width"], 0.18)
+	assert_eq(towel["color_b"], Color(0.1, 0.2, 0.45), "stripe")
+
+
+func test_pan_base_maps_rings_heat_and_scorch() -> void:
+	var u := _uniforms("PanBase")
+	assert_eq(u["pattern_kind"], PatternMaterial.PATTERN_IDS["pan_base"])
+	assert_eq(u["rings_scale"], 4.0)
+	assert_eq(u["rings_distortion"], 0.4)
+	assert_eq(u["heat_range"], Vector2(0.35, 0.95))
+	assert_eq(u["noise_scale"], 3.0)
+	assert_eq(u["color_a"], Color(0.66, 0.66, 0.64))
+	assert_eq(u["color_b"], Color(0.52, 0.52, 0.5))
+	assert_eq(u["color_c"], Color(0.4, 0.25, 0.12), "scorch")
+	assert_eq(u["metallic"], 1.0)
+
+
+func test_build_returns_a_shader_material_carrying_the_mapping() -> void:
+	var spec := _spec()
+	var material := PatternMaterial.build(spec.materials["WallTile"], spec)
+	assert_eq(material.shader.resource_path, PatternMaterial.SHADER_PATH)
+	var u := PatternMaterial.uniforms(spec.materials["WallTile"], spec)
+	for name in u:
+		assert_eq(material.get_shader_parameter(name), u[name], name)

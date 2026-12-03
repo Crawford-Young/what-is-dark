@@ -151,7 +151,7 @@ func test_an_invalid_box_is_dropped_and_reported() -> void:
 
 func test_the_header_is_checked() -> void:
 	var sidecar := _sidecar()
-	sidecar["version"] = 2
+	sidecar["version"] = 3  # 1 and 2 are the known versions (v2: materials, issue #24)
 	sidecar["frame"] = "blender"
 	var spec := ZoneSpec.parse(sidecar, _declarations())
 	assert_string_contains(_joined(spec), "version")
@@ -325,7 +325,7 @@ func test_the_course_spec_carries_the_line_and_the_parse_errors() -> void:
 	assert_eq(course.load_errors, [] as Array[String])
 
 	var sidecar := _sidecar()
-	sidecar["version"] = 2
+	sidecar["version"] = 3  # an unknown version: 1 and 2 are known (v2: materials, issue #24)
 	var broken := ZoneSpec.parse(sidecar, _declarations()).course_spec()
 	assert_eq(broken.load_errors.size(), 1)
 	assert_string_contains(broken.validate()[0], "version")
@@ -357,3 +357,110 @@ func test_the_shipped_kitchen_and_school_sidecars_parse_clean() -> void:
 	)
 	assert_eq(school.errors, [] as Array[String])
 	assert_false(school.has_line)
+
+
+# --- sidecar v2: materials (issue #24) -------------------------------------------------------
+
+const V2_FIXTURE := "res://tests/fixtures/zone/sidecar_v2.json"
+const DECL_FIXTURE := "res://tests/fixtures/zone/declarations.json"
+
+
+func _v2() -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string(V2_FIXTURE))
+
+
+func _v2_box(sidecar: Dictionary, box_name: String) -> Dictionary:
+	for box in sidecar["boxes"]:
+		if box["name"] == box_name:
+			return box
+	return {}
+
+
+func test_the_v2_fixture_loads_clean_with_its_materials() -> void:
+	var spec := ZoneSpec.load_files(V2_FIXTURE, DECL_FIXTURE)
+	assert_eq(spec.errors, [] as Array[String])
+	assert_not_null(spec.materials)
+	assert_true(spec.materials.has("Worktop"))
+	assert_eq(spec.materials.origin, Vector3(0, -9, 0))
+	assert_eq(spec.boxes.size(), 4)
+
+
+func test_a_v2_box_carries_its_material_name_or_null() -> void:
+	var spec := ZoneSpec.parse(_v2(), {})
+	assert_eq(spec.errors, [] as Array[String])
+	var by_name := {}
+	for box in spec.boxes:
+		by_name[box["name"]] = box
+	assert_eq(by_name["Slab_1"]["material"], "Worktop")
+	assert_eq(by_name["Wall_0"]["material"], "WallTile")
+	assert_eq(by_name["Leaf_0"]["material"], null, "an explicit collider is never drawn")
+
+
+## A v1 sidecar loads exactly as before v2 existed: no materials, no box material key.
+func test_a_v1_sidecar_loads_exactly_as_before() -> void:
+	var spec := ZoneSpec.parse(_sidecar(), _declarations())
+	assert_eq(spec.errors, [] as Array[String])
+	assert_null(spec.materials, "v1 has no materials block")
+	var keys := (spec.boxes[0] as Dictionary).keys()
+	keys.sort()
+	assert_eq(keys, ["center", "erode", "name", "object", "role", "size", "solid"])
+
+
+func test_v2_keys_on_a_v1_sidecar_are_errors() -> void:
+	for key in ["materials", "pattern_frame"]:
+		var sidecar := _sidecar()
+		sidecar[key] = _v2()[key]
+		var joined := _joined(ZoneSpec.parse(sidecar, _declarations()))
+		assert_string_contains(joined, key, key)
+		assert_string_contains(joined, "v1", key)
+	var boxed := _sidecar()
+	(boxed["boxes"][0] as Dictionary)["material"] = "Worktop"
+	assert_string_contains(_joined(ZoneSpec.parse(boxed, _declarations())), "material")
+
+
+func test_a_v2_sidecar_missing_its_materials_or_frame_is_an_error() -> void:
+	for key in ["materials", "pattern_frame"]:
+		var sidecar := _v2()
+		sidecar.erase(key)
+		assert_string_contains(_joined(ZoneSpec.parse(sidecar, {})), "missing \"%s\"" % key, key)
+
+
+func test_a_v2_box_missing_its_material_key_is_an_error_not_a_default() -> void:
+	var sidecar := _v2()
+	_v2_box(sidecar, "Wall_0").erase("material")
+	var spec := ZoneSpec.parse(sidecar, {})
+	assert_string_contains(_joined(spec), "Wall_0")
+	assert_string_contains(_joined(spec), "missing \"material\"")
+
+
+## Issue #24 Done-when: "an unknown material fails loudly".
+func test_a_box_naming_an_unknown_material_fails_loudly() -> void:
+	var sidecar := _v2()
+	_v2_box(sidecar, "Wall_0")["material"] = "Marble"
+	var spec := ZoneSpec.parse(sidecar, {})
+	assert_string_contains(_joined(spec), "Wall_0")
+	assert_string_contains(_joined(spec), "unknown material \"Marble\"")
+	assert_eq(spec.boxes.size(), 3, "the box is dropped AND reported")
+
+
+func test_a_non_string_material_is_an_error() -> void:
+	var sidecar := _v2()
+	_v2_box(sidecar, "Wall_0")["material"] = 7
+	assert_string_contains(_joined(ZoneSpec.parse(sidecar, {})), "material")
+
+
+## Godot redraws an eroding box from its record, so it must name the material to draw with.
+func test_an_eroding_box_with_no_material_is_an_error() -> void:
+	var sidecar := _v2()
+	_v2_box(sidecar, "Slab_1")["material"] = null
+	var spec := ZoneSpec.parse(sidecar, {})
+	assert_string_contains(_joined(spec), "Slab_1")
+	assert_string_contains(_joined(spec), "erod")
+
+
+func test_material_block_defects_surface_in_the_zone_errors() -> void:
+	var sidecar := _v2()
+	sidecar["materials"]["Worktop"]["pattern"]["kind"] = "voronoi"
+	var spec := ZoneSpec.parse(sidecar, {})
+	assert_string_contains(_joined(spec), "voronoi")
+	assert_string_contains(_joined(spec), "unknown material \"Worktop\"", "its box loses it too")
