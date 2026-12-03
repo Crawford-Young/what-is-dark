@@ -56,6 +56,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(_delta: float) -> void:
 	var speed := Vector2(_player.velocity.x, _player.velocity.z).length()
 	_peak_speed = maxf(_peak_speed, speed)
+	# Bypasses the player's _floor_stale (#40); harmless, teleport zeroes velocity.
 	var on_floor := _player.is_on_floor()
 	if _was_on_floor and not on_floor:
 		_prev_takeoff = _last_takeoff

@@ -18,10 +18,16 @@ func test_teleport_zeroes_velocity_and_faces_dir() -> void:
 	assert_almost_eq(player.rotation.y, 0.0, 0.0001)
 
 
-# Issue #20: is_on_floor() describes the last move_and_slide, so right after a
-# teleport it still says "grounded" and the first tick used to apply ground
-# friction to the spawn velocity (18 -> 17.4 m/s at 120 Hz).
+# Issue #20/#40: is_on_floor() describes the last move_and_slide, so right after
+# a teleport it still says "grounded" and the first tick used to apply ground
+# friction to the spawn velocity (18 -> 17.4 m/s at 120 Hz). Ticks are stepped
+# one at a time (physics process off, _physics_process called by hand) so
+# "tick 1" is exactly one player tick, not the 2 wait_physics_frames(1) spans.
 const SPAWN_SPEED := 18.0
+
+
+func after_each() -> void:
+	Input.action_release(&"jump")
 
 
 func _floor() -> StaticBody3D:
@@ -35,22 +41,42 @@ func _floor() -> StaticBody3D:
 	return body
 
 
-func _land(player: CharacterBody3D) -> void:
-	for i in 240:
-		await wait_physics_frames(1)
-		if player.is_on_floor():
-			return
-
-
-func test_first_tick_after_a_grounded_teleport_keeps_the_spawn_speed() -> void:
+func _landed_player() -> MomentumPlayer:
 	add_child_autofree(_floor())
 	var player: MomentumPlayer = load("res://scenes/momentum_player.tscn").instantiate()
 	add_child_autofree(player)
 	player.global_position = Vector3(0, 1, 0)
-	await _land(player)
+	for i in 240:
+		await wait_physics_frames(1)
+		if player.is_on_floor():
+			break
 	assert_true(player.is_on_floor(), "precondition: the player landed")
-	player.teleport(Vector3(0, 0.95, 0), Vector3(0, 0, -1))
+	player.set_physics_process(false)
+	return player
+
+
+func _tick(player: MomentumPlayer) -> void:
+	player._physics_process(1.0 / Engine.physics_ticks_per_second)
+
+
+func _speed(player: MomentumPlayer) -> float:
+	return Vector2(player.velocity.x, player.velocity.z).length()
+
+
+func test_teleport_to_floor_rest_keeps_spawn_speed_on_tick_1_then_friction_on_tick_2() -> void:
+	var player := await _landed_player()
+	var rest := player.global_position
+	player.teleport(rest, Vector3(0, 0, -1))
 	player.velocity = Vector3(0, 0, -SPAWN_SPEED)
-	await wait_physics_frames(1)
-	var horizontal := Vector2(player.velocity.x, player.velocity.z).length()
-	assert_almost_eq(horizontal, SPAWN_SPEED, 0.0001, "no ground friction on the first tick")
+	_tick(player)
+	assert_almost_eq(_speed(player), SPAWN_SPEED, 0.0001, "no ground friction on tick 1")
+	_tick(player)
+	assert_lt(_speed(player), SPAWN_SPEED - 0.1, "friction resumes on tick 2")
+
+
+func test_teleport_airborne_with_jump_held_does_not_jump_on_tick_1() -> void:
+	var player := await _landed_player()
+	Input.action_press(&"jump")
+	player.teleport(Vector3(0, 3, 0), Vector3(0, 0, -1))
+	_tick(player)
+	assert_lte(player.velocity.y, 0.0, "no mid-air jump (JUMP_SPEED=%s)" % SourceMove.JUMP_SPEED)
