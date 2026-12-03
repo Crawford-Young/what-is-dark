@@ -9,7 +9,8 @@ extends Node3D
 ## Retract lanes are walled unbroken; deploy lanes are walled up to the gate
 ## plane and again along the landing floor, but NOT over the void: a wall there
 ## would be wall-rideable and let a rider skip the bridge. Blocks lanes (#17)
-## are walled the same way, over their own void.
+## follow the same rule: walls stop at the near lip and resume at the landing
+## floor, so the blocks' void is unwalled.
 ## Every gate starts hidden and is revealed the tick the rider crosses its
 ## lane's approach line (user ruling, T7) -- so D is the true sightline budget.
 ## Station cycling follows the surf_lab pattern.
@@ -29,10 +30,15 @@ const LANDING_LENGTH := 40.0  ## landing floor past a deploy gate's void gap
 const LANE_WIDTH := 16.0  ## floor width = gate corridor width: no way around a barrier
 const DEPLOY_GAP := 35.0  ## void length of a deploy lane (GateNode.gap_length)
 const BLOCKS_DISTANCE := 30.0  ## blocks lanes' approach distance (unruled; the deploy mid-band)
-## [edge-to-edge gap m, block count] per blocks lane (#17 first ride: 3 m and 5 m gaps).
-## Counts keep each derived void near DEPLOY_GAP: 6 x 2.5 + 7 x 3 = 36 m, 4 x 2.5 + 5 x 5 = 35 m.
-const BLOCK_LANES := [[3.0, 6], [5.0, 4]]
-const BLOCK_SIZE := Vector3(3.0, 1.0, 2.5)  ## one stepping block (x wide, y thick, z deep), m
+## [edge-to-edge gap m, block count, block depth m] per blocks lane (#17: 3 m and 5 m gaps).
+## A flat jump lands on the next block iff its reach is in BlockSeq.reach_window() =
+## gap .. gap + 2 x depth: BLOCKS-3 3-13 m, BLOCKS-5 5-14 m, i.e. both FLAT_REACH (8.31 m at
+## RUN_SPEED) and ~12.8 m at the owner's natural ~17 m/s, no air-brake (speed = reach / AIRTIME).
+## Per jump only: a chain drifts r - (gap + depth) per jump, and ground time bleeds speed.
+## Counts keep each derived void near DEPLOY_GAP: 4 x 5 + 5 x 3 = 35 m, 3 x 4.5 + 4 x 5 = 33.5 m.
+const BLOCK_LANES := [[3.0, 4, 5.0], [5.0, 3, 4.5]]
+const BLOCK_WIDTH := 3.0  ## stepping block x extent, m (lane centre; every blocks lane)
+const BLOCK_THICKNESS := 1.0  ## stepping block y extent, m (every blocks lane)
 const WALL_HEIGHT := 12.0  ## side walls: well over the 6 m barrier, out of wall-kick reach
 const WALL_THICKNESS := 1.0
 const LANE_SPACING := 40.0  ## lane centre-to-centre on x
@@ -104,11 +110,11 @@ func _build_lanes() -> void:
 	for spec in BLOCK_LANES:
 		lane += 1
 		_build_lane(lane * LANE_SPACING, "BLOCKS-%d" % int(spec[0]), "blocks", BLOCKS_DISTANCE,
-			GateLogic.NO_RECLOSE, spec[0], spec[1])
+			GateLogic.NO_RECLOSE, spec[0], spec[1], Vector3(BLOCK_WIDTH, BLOCK_THICKNESS, spec[2]))
 
 
 func _build_lane(x: float, label: String, kind: String, distance: float, window: float,
-		block_gap := 0.0, block_count := 0) -> void:
+		block_gap := 0.0, block_count := 0, block_size := BlockSeq.DEFAULT_SIZE) -> void:
 	var line_z := -RUN_UP_LENGTH
 	var gate_z := line_z - distance
 
@@ -122,7 +128,7 @@ func _build_lane(x: float, label: String, kind: String, distance: float, window:
 	elif kind == "blocks":
 		gate.block_gap = block_gap
 		gate.block_count = block_count
-		gate.block_size = BLOCK_SIZE
+		gate.block_size = block_size
 	gate.position = Vector3(x, 0.0, gate_z)
 	$Geometry.add_child(gate)
 

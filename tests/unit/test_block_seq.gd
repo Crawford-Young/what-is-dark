@@ -3,7 +3,8 @@ extends GutTest
 ## Frame: approach along -Z, near lip at z = 0, floor top at y = 0.
 
 const TOL := 0.0001
-const SIZE := Vector3(3.0, 1.0, 2.5)
+const SIZE := BlockSeq.DEFAULT_SIZE
+const SHORT := Vector3(3.0, 1.0, 2.5)  ## the first-ride block: 3 m gap + 2.5 m depth overshoots
 
 
 func _seq(count: int = 5, gap: float = 3.0, rise: float = 0.0, size: Vector3 = SIZE) -> BlockSeq:
@@ -29,6 +30,7 @@ func test_zero_or_negative_gap_is_a_defect() -> void:
 
 
 func test_rise_cap_is_forty_percent_of_jump_apex() -> void:
+	assert_almost_eq(BlockSeq.RISE_APEX_FRACTION, 0.4, TOL)
 	assert_almost_eq(BlockSeq.MAX_RISE, 0.4 * CourseLaw.JUMP_APEX, TOL)
 	assert_true(_seq(5, 3.0, 1.0).is_valid(), "1.0 m step-up is legal")
 	var seq := _seq(5, 3.0, 1.01)
@@ -45,18 +47,56 @@ func test_count_below_one_is_a_defect() -> void:
 
 
 func test_non_positive_block_size_is_a_defect() -> void:
-	assert_false(_seq(5, 3.0, 0.0, Vector3(3.0, 0.0, 2.5)).is_valid())
-	assert_false(_seq(5, 3.0, 0.0, Vector3(-1.0, 1.0, 2.5)).is_valid())
+	assert_false(_seq(5, 3.0, 0.0, Vector3(3.0, 0.0, 5.0)).is_valid())
+	assert_false(_seq(5, 3.0, 0.0, Vector3(-1.0, 1.0, 5.0)).is_valid())
 
 
 func test_every_defect_is_listed_not_just_the_first() -> void:
 	assert_eq(_seq(0, 9.0, 2.0).defects().size(), 3)
 
 
+# --- stride law: a jump must be able to LAND on the next block ---------------
+# Take off with lead t in [0, depth] before a block's far edge and a jump of reach r
+# lands r - t past it; that is on the next block iff gap <= r - t <= gap + depth, so
+# some take-off lands iff gap <= r <= gap + 2 * depth.
+
+
+func test_reach_window_spans_gap_to_gap_plus_two_depths() -> void:
+	assert_eq(_seq(4, 3.0, 0.0, Vector3(3.0, 1.0, 5.0)).reach_window(), Vector2(3.0, 13.0))
+	assert_eq(_seq(3, 5.0, 0.0, Vector3(3.0, 1.0, 4.5)).reach_window(), Vector2(5.0, 14.0))
+
+
+func test_pitch_a_flat_jump_overshoots_from_any_take_off_is_a_stride_defect() -> void:
+	# 3 m gap + 2 * 2.5 m depth = 8 m < 8.31 m flat reach at RUN_SPEED.
+	var seq := _seq(5, 3.0, 0.0, SHORT)
+	assert_false(seq.is_valid())
+	assert_eq(seq.defects().size(), 1, str(seq.defects()))
+	assert_string_contains(seq.defects()[0], "stride")
+
+
+func test_stride_window_reaching_exactly_flat_reach_is_legal() -> void:
+	var depth := (CourseLaw.FLAT_REACH - 3.0) / 2.0
+	assert_true(_seq(5, 3.0, 0.0, Vector3(3.0, 1.0, depth)).is_valid())
+	assert_false(_seq(5, 3.0, 0.0, Vector3(3.0, 1.0, depth - 0.01)).is_valid())
+
+
+func test_one_block_has_no_block_to_block_jump_to_overshoot() -> void:
+	# lip -> block 0 takes off from the approach floor (any lead), block 0 -> far lip
+	# lands on the landing floor (any depth): no jump can only overshoot.
+	assert_true(_seq(1, 3.0, 0.0, SHORT).is_valid())
+
+
+func test_default_size_and_gap_satisfy_every_law() -> void:
+	assert_true(BlockSeq.new(5, 3.0).is_valid(), str(BlockSeq.new(5, 3.0).defects()))
+
+
+# --- layout -------------------------------------------------------------------
+
+
 func test_void_length_is_blocks_plus_one_more_gap_than_blocks() -> void:
 	# N blocks need N + 1 jumps: lip -> block 0 -> ... -> block N-1 -> far lip.
-	assert_almost_eq(_seq(4, 5.0).void_length(), 4 * 2.5 + 5 * 5.0, TOL)
-	assert_almost_eq(_seq(6, 3.0).void_length(), 6 * 2.5 + 7 * 3.0, TOL)
+	assert_almost_eq(_seq(4, 3.0, 0.0, Vector3(3.0, 1.0, 5.0)).void_length(), 4 * 5.0 + 5 * 3.0, TOL)
+	assert_almost_eq(_seq(3, 5.0, 0.0, Vector3(3.0, 1.0, 4.5)).void_length(), 3 * 4.5 + 4 * 5.0, TOL)
 
 
 func test_first_block_sits_one_gap_past_the_near_lip() -> void:
@@ -96,13 +136,15 @@ func test_each_block_top_rises_by_rise_over_the_one_before() -> void:
 		assert_almost_eq(c[i].y + SIZE.y / 2.0, 0.75 * (i + 1), TOL, "block %d top" % i)
 
 
+# --- staggered reveal -----------------------------------------------------------
+
+
 func test_thresholds_are_i_over_n_and_monotonic() -> void:
-	var t := _seq(5).thresholds()
-	assert_eq(t.size(), 5)
-	for i in t.size():
-		assert_almost_eq(t[i], float(i) / 5.0, TOL)
+	var seq := _seq(5)
+	for i in 5:
+		assert_almost_eq(seq.threshold(i), float(i) / 5.0, TOL)
 		if i > 0:
-			assert_true(t[i] > t[i - 1], "threshold %d after %d" % [i, i - 1])
+			assert_true(seq.threshold(i) > seq.threshold(i - 1), "threshold %d after %d" % [i, i - 1])
 
 
 func test_nothing_is_shown_while_shut() -> void:
