@@ -1,6 +1,6 @@
 class_name ZoneSpec
 extends RefCounted
-## Sidecar v1 -> box specs and course-spec values for a Blender-exported zone (issue #23).
+## Sidecar v1/v2 -> box specs and course-spec values for a Blender-exported zone (issue #23).
 ##
 ## The sidecar (`data/course/0N-<place>.json`) is written by `art/course/build/export.py`, already
 ## in the Godot frame: every PLAY box with its role and erosion, the racing line, spawn, markers,
@@ -9,8 +9,12 @@ extends RefCounted
 ##
 ## Every defect is returned in `errors` and nothing is defaulted: a box that fails validation is
 ## dropped AND reported, because a silently dropped box is a hole in the course no later gate sees.
+##
+## v2 (issue #24) adds `pattern_frame` + `materials` (parsed by `MaterialSpec`) and a `material`
+## on every box: the Blender material on its faces, or `null` for a box never drawn from its record
+## (an explicit collider). A v1 sidecar loads exactly as before and may carry none of them.
 
-const VERSION := 1
+const VERSIONS: Array[int] = [1, 2]
 const FRAME := "godot"
 ## −1 pins the low edge, 0 the centre, +1 the high edge.
 const ERODE_ANCHORS: Array[float] = [-1.0, 0.0, 1.0]
@@ -18,6 +22,10 @@ const BOX_KEYS: Array[String] = ["name", "object", "role", "center", "size", "so
 ## Top-level keys every sidecar states. `door_progress` is not here: a place with no line has none.
 const SIDECAR_KEYS: Array[String] = ["place", "boxes", "path", "spawn", "markers", "fall_y"]
 const DECLARATION_KEYS: Array[String] = ["spans", "surfaces", "floors", "landing_bands"]
+## Top-level keys v2 adds; every v2 sidecar states them and no v1 sidecar may.
+const V2_KEYS: Array[String] = ["pattern_frame", "materials"]
+## v2 box key: a material name, or null for a box never drawn from its record.
+const MATERIAL_KEY := "material"
 
 var place := ""
 ## `{name, object, role, center: Vector3, size: Vector3, solid: bool, erode}` — `erode` is `{}`
@@ -31,6 +39,8 @@ var fall_y := 0.0
 ## False when the sidecar states "no line" (`path: []`, `markers: []`, no door) — a place that
 ## cannot be ridden as a course yet, like the school today.
 var has_line := false
+## v2 only; null for a v1 sidecar, which has no materials block.
+var materials: MaterialSpec = null
 var errors: Array[String] = []
 
 var _declarations := {"spans": {}, "surfaces": {}, "floors": {}, "landing_bands": []}
@@ -104,17 +114,22 @@ func course_spec() -> CourseSpec:
 
 
 func _parse_sidecar(sidecar: Dictionary) -> void:
-	if not _is_number(sidecar.get("version")) or float(sidecar["version"]) != VERSION:
-		errors.append("sidecar version must be %d, got %s" % [VERSION, str(sidecar.get("version"))])
+	var version: Variant = sidecar.get("version")
+	if not _is_number(version) or float(version) != int(version) or int(version) not in VERSIONS:
+		errors.append(
+			"sidecar version must be one of %s, got %s" % [str(VERSIONS), str(version)]
+		)
+	var v2 := _is_number(version) and float(version) == 2.0
 	if str(sidecar.get("frame", "")) != FRAME:
 		errors.append("sidecar frame must be \"%s\", got %s" % [FRAME, str(sidecar.get("frame"))])
 	for key in SIDECAR_KEYS:
 		if not sidecar.has(key):
 			errors.append("sidecar is missing \"%s\" — no key is defaulted" % key)
 	place = str(sidecar.get("place", ""))
+	_parse_materials(sidecar, v2)
 
 	if sidecar.has("boxes"):
-		_parse_boxes(sidecar["boxes"])
+		_parse_boxes(sidecar["boxes"], v2)
 	if sidecar.has("spawn"):
 		var at: Variant = _vector(sidecar["spawn"])
 		if at == null:
@@ -171,7 +186,20 @@ func _parse_line(sidecar: Dictionary) -> void:
 		door_progress = float(sidecar["door_progress"])
 
 
-func _parse_boxes(raw: Variant) -> void:
+## v2 parses the materials block (each defect names its material and joins `errors`); v1 must
+## not carry it.
+func _parse_materials(sidecar: Dictionary, v2: bool) -> void:
+	for key in V2_KEYS:
+		if v2 and not sidecar.has(key):
+			errors.append("v2 sidecar is missing \"%s\" — no key is defaulted" % key)
+		elif not v2 and sidecar.has(key):
+			errors.append("\"%s\" on a v1 sidecar — materials arrived in v2 (issue #24)" % key)
+	if v2 and sidecar.has("materials") and sidecar.has("pattern_frame"):
+		materials = MaterialSpec.parse(sidecar["materials"], sidecar["pattern_frame"])
+		errors.append_array(materials.errors)
+
+
+func _parse_boxes(raw: Variant, v2: bool) -> void:
 	if raw is not Array:
 		errors.append("boxes must be an array")
 		return
@@ -182,7 +210,7 @@ func _parse_boxes(raw: Variant) -> void:
 		if entry is Dictionary and entry.get("name") is String:
 			label = entry["name"]
 		var box_errors: Array[String] = []
-		var box := _parse_box(entry, box_errors)
+		var box := _parse_box(entry, box_errors, v2)
 		if box_errors.is_empty() and seen.has(box["name"]):
 			box_errors.append("duplicate box name")
 		for e in box_errors:
@@ -192,7 +220,7 @@ func _parse_boxes(raw: Variant) -> void:
 			boxes.append(box)
 
 
-func _parse_box(entry: Variant, box_errors: Array[String]) -> Dictionary:
+func _parse_box(entry: Variant, box_errors: Array[String], v2: bool) -> Dictionary:
 	if entry is not Dictionary:
 		box_errors.append("not a JSON object")
 		return {}
@@ -200,6 +228,10 @@ func _parse_box(entry: Variant, box_errors: Array[String]) -> Dictionary:
 	for key in BOX_KEYS:
 		if not raw.has(key):
 			box_errors.append("missing \"%s\"" % key)
+	if v2 and not raw.has(MATERIAL_KEY):
+		box_errors.append("missing \"%s\" (a v2 box names its material, or null)" % MATERIAL_KEY)
+	elif not v2 and raw.has(MATERIAL_KEY):
+		box_errors.append("\"%s\" on a v1 box — materials arrived in v2 (issue #24)" % MATERIAL_KEY)
 	if not box_errors.is_empty():
 		return {}
 
@@ -225,9 +257,11 @@ func _parse_box(entry: Variant, box_errors: Array[String]) -> Dictionary:
 	var erode := {}
 	if raw.has("erode"):
 		erode = _parse_erode(raw["erode"], role, size, box_errors)
+	if v2:
+		_check_material(raw[MATERIAL_KEY], erode, box_errors)
 	if not box_errors.is_empty():
 		return {}
-	return {
+	var box := {
 		"name": box_name,
 		"object": str(raw["object"]),
 		"role": role,
@@ -236,6 +270,21 @@ func _parse_box(entry: Variant, box_errors: Array[String]) -> Dictionary:
 		"solid": raw["solid"],
 		"erode": erode,
 	}
+	if v2:
+		box[MATERIAL_KEY] = raw[MATERIAL_KEY]
+	return box
+
+
+## Issue #24: an unknown material fails loudly. A null material is legal only on a box Godot
+## never draws from its record — an eroding box is always redrawn, so it must name one.
+func _check_material(material: Variant, erode: Dictionary, box_errors: Array[String]) -> void:
+	if material == null:
+		if not erode.is_empty():
+			box_errors.append("an eroding box is redrawn by Godot, so its material cannot be null")
+	elif material is not String:
+		box_errors.append("material must be a name or null, got %s" % str(material))
+	elif materials == null or not materials.has(material):
+		box_errors.append("unknown material \"%s\" (not in the sidecar's materials)" % material)
 
 
 func _parse_erode(
