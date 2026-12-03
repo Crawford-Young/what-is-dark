@@ -318,12 +318,12 @@ vec3 detail_normal(vec3 p, vec3 np) {
 	vec3 w = triplanar_weights(np);
 	vec3 q = p / detail_scale;
 	// Golus whiteout: the dominant component keeps its SIGN (abs() here would flip every -X/-Y/-Z
-	// face to +), and a tangent sample's in-plane x is mirrored on a negative face because the
-	// planar UV runs against the face's tangent frame there.
-	vec3 s = vec3(np.x < 0.0 ? -1.0 : 1.0, np.y < 0.0 ? -1.0 : 1.0, np.z < 0.0 ? -1.0 : 1.0);
-	vec2 tx = unpack_normal(q.zy) * vec2(s.x, 1.0);
-	vec2 ty = unpack_normal(q.xz) * vec2(s.y, 1.0);
-	vec2 tz = unpack_normal(q.xy) * vec2(s.z, 1.0);
+	// face to +). The planar UVs (q.zy / q.xz / q.xy) are NOT mirrored on negative faces, so the
+	// tangent sample is NOT mirrored either: u still runs along +Z/+X there, and N + tu*U + tv*V
+	// is already the geometric normal (sloped-sample probe: 0.00 deg on all six faces, PR #47).
+	vec2 tx = unpack_normal(q.zy);
+	vec2 ty = unpack_normal(q.xz);
+	vec2 tz = unpack_normal(q.xy);
 	vec3 nx = vec3(tx + np.zy, np.x);
 	vec3 ny = vec3(ty + np.xz, np.y);
 	vec3 nz = vec3(tz + np.xy, np.z);

@@ -269,14 +269,14 @@ func test_an_empty_name_still_lists_the_records_other_defects() -> void:
 	assert_string_contains(joined, "metallic must be")
 
 
-## The wiped `to` range needs min < max (the shader clamps a smoothstep across it); the error
+## The wiped `to` range needs min < max (the shader clamps into it; GLSL clamp is undefined when min > max); the error
 ## names why, so the stricter-than-obvious rule is never a mystery.
 func test_a_non_rising_wiped_to_range_says_why() -> void:
 	var record := _record("Worktop")
 	record["roughness_pattern"]["to"] = [0.2, 0.2]
 	var joined := _joined(_parse_with("Worktop", record))
 	assert_string_contains(joined, "min < max")
-	assert_string_contains(joined, "smoothstep")
+	assert_string_contains(joined, "clamp is undefined")
 
 
 func test_malformed_nested_values_are_listed() -> void:
