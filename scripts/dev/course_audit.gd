@@ -638,8 +638,9 @@ func _lane_at(floors: Array[Dictionary], x_min: float, x_max: float) -> String:
 
 
 ## Floor tops in course order (−z): every traversable surface the graph may route across.
-## `ride_wall` and `ceiling` are excluded by ROLE — a ride's budget must never compete with a
-## bare-run reach on the same geometry — and everything else by the traversable test below.
+## `ride_wall`, `ceiling` and `obstacle` (#46) are excluded by ROLE — a ride's budget must never
+## compete with a bare-run reach on the same geometry, and an obstacle is cleared or dodged, never
+## stood on — and everything else by the traversable test below.
 func _floor_boxes(boxes: Array[Dictionary], surfaces: Array[Dictionary]) -> Array[Dictionary]:
 	var by_name := {}
 	for row in surfaces:
