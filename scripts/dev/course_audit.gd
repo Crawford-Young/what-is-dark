@@ -25,6 +25,7 @@ const ROLE_WALL := "ride_wall"
 const ROLE_RAMP := "surf_ramp"
 const ROLE_PROP := "prop"
 const ROLE_CEILING := "ceiling"
+const ROLE_OBSTACLE := "obstacle"  ## something to clear or dodge, never a floor (#46)
 
 ## Subtrees that are not course geometry: the player carries the capsule the laws measure against,
 ## and the void wall is a moving hazard, not a surface anyone stands on.
@@ -649,7 +650,7 @@ func _floor_boxes(boxes: Array[Dictionary], surfaces: Array[Dictionary]) -> Arra
 		if not by_name.has(str(row["name"])):
 			continue
 		var role := str(row["role"])
-		if role == ROLE_WALL or role == ROLE_CEILING:
+		if role == ROLE_WALL or role == ROLE_CEILING or role == ROLE_OBSTACLE:
 			continue
 		if not _traversable(row):
 			continue
