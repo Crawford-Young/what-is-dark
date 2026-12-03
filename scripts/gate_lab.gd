@@ -3,11 +3,13 @@ extends Node3D
 ## for T8's sightline campaign. Lane (travel along -Z, floor top y = 0):
 ##   spawn (already moving at SPAWN_SPEED) -> RUN_UP_LENGTH of run-up ->
 ##   approach-start line (a visible floor strip) -> D m -> gate near edge ->
-##   runout (retract) or a DEPLOY_GAP void then a landing floor (deploy).
+##   runout (retract) or a void then a landing floor (deploy: DEPLOY_GAP; blocks:
+##   the BlockSeq void, N blocks + N + 1 gaps).
 ## Tall side walls (WALL_HEIGHT) flank every floor so a lane cannot be skirted.
 ## Retract lanes are walled unbroken; deploy lanes are walled up to the gate
 ## plane and again along the landing floor, but NOT over the void: a wall there
-## would be wall-rideable and let a rider skip the bridge.
+## would be wall-rideable and let a rider skip the bridge. Blocks lanes (#17)
+## are walled the same way, over their own void.
 ## Every gate starts hidden and is revealed the tick the rider crosses its
 ## lane's approach line (user ruling, T7) -- so D is the true sightline budget.
 ## Station cycling follows the surf_lab pattern.
@@ -26,6 +28,11 @@ const RUNOUT_LENGTH := 60.0  ## floor past a retract gate
 const LANDING_LENGTH := 40.0  ## landing floor past a deploy gate's void gap
 const LANE_WIDTH := 16.0  ## floor width = gate corridor width: no way around a barrier
 const DEPLOY_GAP := 35.0  ## void length of a deploy lane (GateNode.gap_length)
+const BLOCKS_DISTANCE := 30.0  ## blocks lanes' approach distance (unruled; the deploy mid-band)
+## [edge-to-edge gap m, block count] per blocks lane (#17 first ride: 3 m and 5 m gaps).
+## Counts keep each derived void near DEPLOY_GAP: 6 x 2.5 + 7 x 3 = 36 m, 4 x 2.5 + 5 x 5 = 35 m.
+const BLOCK_LANES := [[3.0, 6], [5.0, 4]]
+const BLOCK_SIZE := Vector3(3.0, 1.0, 2.5)  ## one stepping block (x wide, y thick, z deep), m
 const WALL_HEIGHT := 12.0  ## side walls: well over the 6 m barrier, out of wall-kick reach
 const WALL_THICKNESS := 1.0
 const LANE_SPACING := 40.0  ## lane centre-to-centre on x
@@ -94,9 +101,14 @@ func _build_lanes() -> void:
 			_build_lane(lane * LANE_SPACING, "%s-%d" % [kind.to_upper(), int(d)], kind, d, GateLogic.NO_RECLOSE)
 			lane += 1
 	_build_lane(lane * LANE_SPACING, "TIMED-%d" % int(TIMED_DISTANCE), "retract", TIMED_DISTANCE, TIMED_WINDOW)
+	for spec in BLOCK_LANES:
+		lane += 1
+		_build_lane(lane * LANE_SPACING, "BLOCKS-%d" % int(spec[0]), "blocks", BLOCKS_DISTANCE,
+			GateLogic.NO_RECLOSE, spec[0], spec[1])
 
 
-func _build_lane(x: float, label: String, kind: String, distance: float, window: float) -> void:
+func _build_lane(x: float, label: String, kind: String, distance: float, window: float,
+		block_gap := 0.0, block_count := 0) -> void:
 	var line_z := -RUN_UP_LENGTH
 	var gate_z := line_z - distance
 
@@ -107,13 +119,17 @@ func _build_lane(x: float, label: String, kind: String, distance: float, window:
 	gate.start_hidden = true
 	if kind == "deploy":
 		gate.gap_length = DEPLOY_GAP
+	elif kind == "blocks":
+		gate.block_gap = block_gap
+		gate.block_count = block_count
+		gate.block_size = BLOCK_SIZE
 	gate.position = Vector3(x, 0.0, gate_z)
 	$Geometry.add_child(gate)
 
 	var far_z := gate_z - RUNOUT_LENGTH
-	if kind == "deploy":
-		far_z = gate_z  # the approach floor ends at the near lip; the bridge spans the void
-		var landing_near := gate_z - gate.gap_length
+	if kind != "retract":
+		far_z = gate_z  # the approach floor ends at the near lip; bridge/blocks span the void
+		var landing_near := gate_z - gate.void_length()
 		_add_floor(x, landing_near, landing_near - LANDING_LENGTH)
 		_add_walls(x, landing_near, landing_near - LANDING_LENGTH)
 	_add_floor(x, SPAWN_BACK, far_z)

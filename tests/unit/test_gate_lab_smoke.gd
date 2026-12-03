@@ -10,6 +10,8 @@ const EXPECTED_STATIONS := {
 	"DEPLOY-30": ["deploy", GateLogic.NO_RECLOSE],
 	"DEPLOY-40": ["deploy", GateLogic.NO_RECLOSE],
 	"TIMED-50": ["retract", 1.0],
+	"BLOCKS-3": ["blocks", GateLogic.NO_RECLOSE],
+	"BLOCKS-5": ["blocks", GateLogic.NO_RECLOSE],
 }
 
 
@@ -20,12 +22,12 @@ func _hidden_gate() -> GateNode:
 	return gate
 
 
-func test_lab_scene_instantiates_with_player_and_nine_stations() -> void:
+func test_lab_scene_instantiates_with_player_and_eleven_stations() -> void:
 	var lab: Node3D = load("res://scenes/gate_lab.tscn").instantiate()
 	add_child_autofree(lab)
 	assert_eq(lab.name, "GateLab")
 	assert_not_null(lab.get_node_or_null("Player"))
-	assert_eq(lab.STATIONS.size(), 9)
+	assert_eq(lab.STATIONS.size(), 11)
 
 
 func test_each_station_has_a_gate_of_the_right_kind_and_window() -> void:
@@ -82,20 +84,23 @@ func test_retract_lane_has_unbroken_walls_on_both_sides() -> void:
 			"covers spawn to past the gate")
 
 
-func test_deploy_lane_walls_leave_the_void_open() -> void:
+func test_void_lane_walls_leave_the_void_open() -> void:
 	var lab: Node3D = load("res://scenes/gate_lab.tscn").instantiate()
 	add_child_autofree(lab)
-	var gate: GateNode
+	var checked := 0
 	for s in lab.STATIONS:
-		if (s["gate"] as GateNode).kind == "deploy":
-			gate = s["gate"]
-			break
-	var spans := _wall_spans(lab, gate.position.x)
-	assert_eq(spans.size(), 4, "approach + landing wall per side")
-	var void_near := gate.position.z
-	var void_far: float = gate.position.z - lab.DEPLOY_GAP
-	for span in spans:
-		assert_true(span[1] >= void_near - 0.01 or span[0] <= void_far + 0.01, "wall overlaps the void")
+		var gate: GateNode = s["gate"]
+		if gate.kind == "retract":
+			continue
+		checked += 1
+		var spans := _wall_spans(lab, gate.position.x)
+		assert_eq(spans.size(), 4, "%s: approach + landing wall per side" % s["label"])
+		var void_near := gate.position.z
+		var void_far: float = gate.position.z - gate.void_length()
+		for span in spans:
+			assert_true(span[1] >= void_near - 0.01 or span[0] <= void_far + 0.01,
+				"%s: wall overlaps the void" % s["label"])
+	assert_eq(checked, 6, "4 deploy + 2 blocks lanes walled")
 
 
 func test_reset_spawns_the_rider_at_speed() -> void:
@@ -158,3 +163,167 @@ func test_reset_returns_to_shut_and_hidden() -> void:
 	assert_eq(gate.logic.openness(), 0.0)
 	assert_false(gate.is_revealed())
 	assert_false(gate.try_activate_from(gate.get_node("Target")))
+
+
+# --- blocks kind (#17): staggered stepping blocks over a void ---------------
+
+
+func _blocks_station(lab: Node3D, label: String) -> Dictionary:
+	for s in lab.STATIONS:
+		if s["label"] == label:
+			return s
+	return {}
+
+
+func _block_col(gate: GateNode, i: int) -> CollisionShape3D:
+	return gate.get_node("Block%d" % i).get_child(0) as CollisionShape3D
+
+
+func _block_mesh(gate: GateNode, i: int) -> MeshInstance3D:
+	return gate.get_node("Block%d" % i).get_child(1) as MeshInstance3D
+
+
+func _blocks_gate(count: int = 5, gap: float = 3.0, rise: float = 0.0) -> GateNode:
+	var gate := GateNode.new()
+	gate.kind = "blocks"
+	gate.block_count = count
+	gate.block_gap = gap
+	gate.block_rise = rise
+	add_child_autofree(gate)
+	return gate
+
+
+func test_blocks_lanes_use_their_labelled_gap_and_a_legal_sequence() -> void:
+	var lab: Node3D = load("res://scenes/gate_lab.tscn").instantiate()
+	add_child_autofree(lab)
+	for label in ["BLOCKS-3", "BLOCKS-5"]:
+		var gate: GateNode = _blocks_station(lab, label)["gate"]
+		assert_eq(gate.block_gap, float(label.get_slice("-", 1)), label)
+		var seq := BlockSeq.new(gate.block_count, gate.block_gap, gate.block_rise, gate.block_size)
+		assert_true(seq.is_valid(), "%s: %s" % [label, seq.defects()])
+		assert_almost_eq(gate.void_length(), seq.void_length(), 0.001, label)
+
+
+func test_blocks_gate_builds_one_body_per_block_at_the_sequence_centres() -> void:
+	var gate := _blocks_gate(4, 5.0, 0.5)
+	var seq := BlockSeq.new(4, 5.0, 0.5, gate.block_size)
+	var centres := seq.centres()
+	for i in 4:
+		var body := gate.get_node("Block%d" % i) as StaticBody3D
+		assert_not_null(body, "Block%d built" % i)
+		assert_almost_eq(body.position.distance_to(centres[i]), 0.0, 0.001, "Block%d centre" % i)
+		assert_eq((_block_col(gate, i).shape as BoxShape3D).size, gate.block_size)
+	assert_null(gate.get_node_or_null("Block4"), "no extra block")
+
+
+func test_blocks_void_ends_at_a_landing_floor() -> void:
+	var lab: Node3D = load("res://scenes/gate_lab.tscn").instantiate()
+	add_child_autofree(lab)
+	await wait_physics_frames(2)
+	var space := lab.get_world_3d().direct_space_state
+	var hits := 0
+	for label in ["BLOCKS-3", "BLOCKS-5"]:
+		var gate: GateNode = _blocks_station(lab, label)["gate"]
+		var far_lip: float = gate.position.z - gate.void_length()
+		for probe in [[far_lip - 1.0, true], [far_lip + 0.5, false], [gate.position.z - 0.5, false]]:
+			var from := Vector3(gate.position.x, 5.0, probe[0])
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 20.0))
+			assert_eq(not hit.is_empty(), probe[1], "%s ray at z %.2f" % [label, probe[0]])
+			hits += 1
+	assert_eq(hits, 6, "probe sample count")
+
+
+func test_blocks_are_hidden_and_not_solid_before_activation() -> void:
+	var lab: Node3D = load("res://scenes/gate_lab.tscn").instantiate()
+	add_child_autofree(lab)
+	await wait_physics_frames(2)
+	for label in ["BLOCKS-3", "BLOCKS-5"]:
+		var gate: GateNode = _blocks_station(lab, label)["gate"]
+		gate.reveal()
+		await wait_physics_frames(2)
+		for i in gate.block_count:
+			assert_true(_block_col(gate, i).disabled, "%s Block%d collider off" % [label, i])
+			assert_false(_block_mesh(gate, i).is_visible_in_tree(), "%s Block%d hidden" % [label, i])
+
+
+func test_activated_blocks_turn_solid_one_by_one_in_order() -> void:
+	var lab: Node3D = load("res://scenes/gate_lab.tscn").instantiate()
+	add_child_autofree(lab)
+	var gate: GateNode = _blocks_station(lab, "BLOCKS-3")["gate"]
+	gate.reveal()
+	await wait_physics_frames(2)
+	assert_true(gate.try_activate_from(gate.get_node("Target")))
+	var on_frame := []
+	on_frame.resize(gate.block_count)
+	var budget := int(ceil(GateLogic.ANIM_DURATION * Engine.physics_ticks_per_second)) + 10
+	for frame in budget:
+		await wait_physics_frames(1)
+		for i in gate.block_count:
+			if on_frame[i] == null and not _block_col(gate, i).disabled:
+				on_frame[i] = frame
+				assert_true(_block_mesh(gate, i).is_visible_in_tree(), "Block%d visible once solid" % i)
+	for i in gate.block_count:
+		assert_not_null(on_frame[i], "Block%d turned solid within %d frames" % [i, budget])
+	for i in range(1, gate.block_count):
+		assert_true(on_frame[i] >= on_frame[i - 1], "Block%d after Block%d: %s" % [i, i - 1, on_frame])
+	assert_true(on_frame[gate.block_count - 1] > on_frame[0], "staggered, not all at once: %s" % [on_frame])
+
+
+func test_reset_hides_the_blocks_and_drops_their_collision() -> void:
+	var lab: Node3D = load("res://scenes/gate_lab.tscn").instantiate()
+	add_child_autofree(lab)
+	var gate: GateNode = _blocks_station(lab, "BLOCKS-5")["gate"]
+	gate.reveal()
+	gate.try_activate_from(gate.get_node("Target"))
+	await wait_physics_frames(int(ceil(GateLogic.ANIM_DURATION * Engine.physics_ticks_per_second)) + 4)
+	for i in gate.block_count:
+		assert_false(_block_col(gate, i).disabled, "Block%d solid when open" % i)
+	gate.reset()
+	await wait_physics_frames(2)
+	assert_false(gate.is_revealed())
+	for i in gate.block_count:
+		assert_true(_block_col(gate, i).disabled, "Block%d collider off after reset" % i)
+		assert_false(_block_mesh(gate, i).is_visible_in_tree(), "Block%d hidden after reset" % i)
+
+
+func test_player_click_on_the_target_activates_a_blocks_gate() -> void:
+	var lab: Node3D = load("res://scenes/gate_lab.tscn").instantiate()
+	add_child_autofree(lab)
+	var gate: GateNode = _blocks_station(lab, "BLOCKS-3")["gate"]
+	var player: Player = lab.get_node("Player")
+	# Camera (head 1.6 m up the body) level with the Target centre, 3 m short of it.
+	var eye := gate.global_position + gate.target_offset + Vector3(0.0, 0.0, 3.0)
+	player.teleport(eye - Vector3(0.0, 1.6, 0.0), Vector3.FORWARD)
+	player.frozen = true
+	gate.reveal()
+	await wait_physics_frames(2)
+	player._activate_gate()
+	assert_eq(gate.logic.state, GateLogic.State.OPENING)
+
+
+func test_a_block_never_activates_the_gate() -> void:
+	var gate := _blocks_gate()
+	assert_false(gate.try_activate_from(gate.get_node("Block0")))
+	assert_eq(gate.logic.state, GateLogic.State.SHUT)
+
+
+func test_hidden_blocks_gate_hides_its_target_and_rejects_activation() -> void:
+	var gate := GateNode.new()
+	gate.kind = "blocks"
+	gate.start_hidden = true
+	add_child_autofree(gate)
+	assert_false(gate.get_node("Target").visible)
+	assert_false(gate.try_activate_from(gate.get_node("Target")))
+
+
+func test_illegal_blocks_layout_push_errors_and_builds_no_blocks() -> void:
+	var gate := _blocks_gate(5, CourseLaw.FLAT_REACH + 1.0)
+	assert_push_error("gap")
+	assert_null(gate.get_node_or_null("Block0"))
+
+
+func test_unknown_kind_push_errors() -> void:
+	var gate := GateNode.new()
+	gate.kind = "trampoline"
+	add_child_autofree(gate)
+	assert_push_error("unknown kind")
