@@ -57,23 +57,6 @@ func test_eroded_size_at_loop_zero_is_shipped_geometry() -> void:
 	assert_almost_eq(ErosionLogic.eroded_size(2.5, 1.4, scale), 2.5, 0.0001)
 
 
-func test_anchored_origin_center_anchor_holds_position() -> void:
-	assert_almost_eq(ErosionLogic.anchored_origin(-47.5, 14.0, 12.4, 0.0), -47.5, 0.0001)
-
-
-func test_anchored_origin_positive_anchor_pins_high_edge() -> void:
-	assert_almost_eq(ErosionLogic.anchored_origin(-24.5, 19.0, 18.3, 1.0), -24.15, 0.0001)
-
-
-func test_anchored_origin_negative_anchor_pins_low_edge() -> void:
-	assert_almost_eq(ErosionLogic.anchored_origin(-24.5, 19.0, 18.3, -1.0), -24.85, 0.0001)
-
-
-func test_anchored_origin_unchanged_when_size_unchanged() -> void:
-	assert_almost_eq(ErosionLogic.anchored_origin(-47.5, 14.0, 14.0, 1.0), -47.5, 0.0001)
-	assert_almost_eq(ErosionLogic.anchored_origin(-47.5, 14.0, 14.0, -1.0), -47.5, 0.0001)
-
-
 func test_fog_density_is_zero_at_zero_scale() -> void:
 	assert_almost_eq(ErosionLogic.fog_density(0.0), 0.0, 0.000001)
 
@@ -121,7 +104,7 @@ func _edge(origin: float, size: float, anchor: float) -> float:
 ## min size 2 m. At loop 1 independent float32 rounding leaves the high edge at -4.000000238.
 func test_independent_float32_rounding_moves_the_pinned_edge_reproduction() -> void:
 	var size := ErosionLogic.eroded_size(4.0, 2.0, ErosionLogic.world_scale(1))
-	var origin := _f32(ErosionLogic.anchored_origin(-6.0, 4.0, size, 1.0))
+	var origin := _f32(-6.0 + (4.0 - size) * 0.5)  # the pre-#29 anchored centre
 	var edge := _edge(origin, _f32(size), 1.0)
 	assert_ne(edge, -4.0, "current approach drifts off the seam: edge=%.12f" % edge)
 	assert_almost_eq(edge, -4.000000238419, 0.000000000001)
@@ -129,7 +112,7 @@ func test_independent_float32_rounding_moves_the_pinned_edge_reproduction() -> v
 
 func test_independent_float32_rounding_moves_the_pinned_edge_at_loop_3() -> void:
 	var size := ErosionLogic.eroded_size(4.0, 2.5, ErosionLogic.world_scale(3))
-	var origin := _f32(ErosionLogic.anchored_origin(-6.0, 4.0, size, 1.0))
+	var origin := _f32(-6.0 + (4.0 - size) * 0.5)  # the pre-#29 anchored centre
 	var edge := _edge(origin, _f32(size), 1.0)
 	assert_ne(edge, -4.0, "current approach drifts off the seam: edge=%.12f" % edge)
 
@@ -205,3 +188,21 @@ func test_pinned_axis_anchor_zero_is_the_centred_result() -> void:
 func test_pinned_axis_at_loop_zero_returns_the_base_geometry() -> void:
 	var pair: Vector2 = _pinned(-6.0, 4.0, 4.0, 1.0)
 	assert_eq(pair, Vector2(-6.0, 4.0))
+
+
+## Fallback: a small base origin (0.3, ulp 2^-25) puts bits on the loop-0 edge (10.3) finer than
+## the eroded origin (~1.3, ulp 2^-23) and half-size (9, ulp 2^-20) can carry, so no float32
+## pair reproduces it exactly. The edge must then overlap the seam (never a gap) by under one
+## float32 ulp of the size, for both pinned sides. Rounding the size to nearest here would fall
+## 60 nm short of the seam — the gap this guards against.
+func test_pinned_axis_overlaps_the_seam_when_no_exact_pair_exists() -> void:
+	for anchor in [1.0, -1.0]:
+		var base_origin: float = _f32(0.3) * anchor
+		var loop_edge := _edge(base_origin, 20.0, anchor)
+		var pair: Vector2 = _pinned(base_origin, 20.0, 18.0, anchor)
+		var overlap: float = anchor * (_edge(pair.x, pair.y, anchor) - loop_edge)
+		assert_gt(overlap, 0.0, "anchor %s: edge reaches past the seam" % anchor)
+		assert_lt(overlap, 0.000002, "anchor %s: by under one ulp of the size" % anchor)
+		assert_almost_eq(pair.y, 18.0, SIZE_TOLERANCE)
+		assert_eq(_f32(pair.x), pair.x)
+		assert_eq(_f32(pair.y), pair.y)

@@ -120,14 +120,20 @@ func _erode(entry: Dictionary, scale: float) -> void:
 	var base_size: Vector3 = entry["base_size"]
 	var min_size: float = entry["min_size"]
 	var anchor: float = entry["anchor"]
+	var origin: Vector3 = entry["base_origin"]
+	# Origin and size come as one float32-exact pair, so a pinned edge stays bit-identical to
+	# loop 0 and abutting tiles keep their seam (issue #29).
+	var pinned := ErosionLogic.pinned_axis(
+		origin[axis],
+		base_size[axis],
+		ErosionLogic.eroded_size(base_size[axis], min_size, scale),
+		anchor
+	)
 	var size := base_size
-	size[axis] = ErosionLogic.eroded_size(base_size[axis], min_size, scale)
+	size[axis] = pinned.y
+	origin[axis] = pinned.x
 	(entry["shape"] as BoxShape3D).size = size
 	(entry["mesh"] as BoxMesh).size = size
-	var origin: Vector3 = entry["base_origin"]
-	origin[axis] = ErosionLogic.anchored_origin(
-		origin[axis], base_size[axis], size[axis], anchor
-	)
 	(entry["body"] as StaticBody3D).position = origin
 
 
