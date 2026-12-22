@@ -47,8 +47,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		_yaw_drain.add_delta(-event.relative.x * MOUSE_SENS)
 		_pitch = clampf(_pitch - event.relative.y * MOUSE_SENS, -1.2, 1.2)
+	var mouse_mode := mouse_mode_after(event, Input.mouse_mode)
+	if mouse_mode != Input.mouse_mode:
+		Input.mouse_mode = mouse_mode
+
+
+## The mouse mode `event` leaves: Esc frees the cursor, a left click takes it back.
+static func mouse_mode_after(event: InputEvent, current: Input.MouseMode) -> Input.MouseMode:
 	if event.is_action_pressed(&"ui_cancel"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		return Input.MOUSE_MODE_VISIBLE
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		return Input.MOUSE_MODE_CAPTURED
+	return current
 
 
 func _physics_process(delta: float) -> void:
