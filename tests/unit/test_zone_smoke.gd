@@ -219,7 +219,92 @@ func test_the_audit_sees_the_gap_grow_from_2_to_6_metres() -> void:
 		assert_almost_eq(float(spans.get("Slab_0>Slab_1", -1.0)), float(case[1]), 0.001)
 
 
-# --- the kitchen look lab -------------------------------------------------------------------------------
+# --- the kitchen -------------------------------------------------------------------------------
+
+
+func _kitchen() -> Kitchen:
+	var kitchen := load(Kitchen.SCENE_PATH).instantiate() as Kitchen
+	add_child_autofree(kitchen)
+	await wait_physics_frames(2)
+	return kitchen
+
+
+## Stretch 1 of the 100x kitchen (#26 step 3): a plain-box greybox of 71 boxes on a v2 sidecar. The
+## two floor cracks are its only eroding boxes, so their art is stripped and redrawn; everything else
+## keeps its glb mesh, drawn from its material record.
+func test_the_kitchen_scene_builds_from_its_sidecar() -> void:
+	var kitchen := await _kitchen()
+	assert_eq(kitchen.course_spec().validate(), [] as Array[String])
+	assert_eq(kitchen.get_node("PLAY").get_child_count(), 71)
+	assert_eq(kitchen.erodable_count(), 2)
+	for cracked in ["Rug1", "FloorD"]:
+		assert_null(kitchen.get_node("Art").find_child(cracked, true, false), cracked)
+	var records := ZoneSpec.load_files(Kitchen.SIDECAR_PATH, Kitchen.DECL_PATH).materials
+	for case in [["ChairSeat", "ChairWood"], ["PedalBin", "PedalBin"], ["CerealBox", "CerealBox"]]:
+		var mesh := kitchen.get_node("Art").find_child(case[0], true, false) as MeshInstance3D
+		assert_not_null(mesh, case[0])
+		if mesh:
+			_assert_wears(mesh.get_active_material(0), records, case[1], case[0])
+	assert_eq(CourseAudit.new(kitchen).assert_setup(), [] as Array[String])
+	assert_push_error_count(0)
+
+
+## The stretch-1 route: three legs (floor along the counter, floor to the chair and up its stair,
+## seat up to the table), nine markers about 75 m apart, the door near the end of a ~730 m line.
+func test_the_kitchen_route_is_stretch_one() -> void:
+	var kitchen := await _kitchen()
+	assert_eq(CourseAudit.new(kitchen).legs().size(), 3)
+	assert_eq(kitchen.marker_progresses.size(), 9)
+	for i in range(1, kitchen.marker_progresses.size()):
+		var gap := kitchen.marker_progresses[i] - kitchen.marker_progresses[i - 1]
+		assert_between(gap, 60.0, 115.0, "marker %d follows %d by %.1f m" % [i, i - 1, gap])
+	var length := (kitchen.get_node("CoursePath") as Path3D).curve.get_baked_length()
+	assert_between(length, 650.0, 800.0)
+	assert_between(kitchen.door_progress, length - 15.0, length)
+
+
+## #26 place control on the kitchen: the 6 m path-relative fall from its sidecar, its own fog
+## (0.0025 /m), and a sheet sized to the 100x room. Out of wall rides: the crack and barrier lips,
+## both stairs with what they stand on, and the blocks inside the two turns.
+func test_the_kitchen_carries_its_place_control() -> void:
+	var kitchen := await _kitchen()
+	assert_eq(kitchen.course_spec().fall_depth, 6.0)
+	assert_eq(
+		kitchen.course_spec().fall_y, -10.0,
+		"lowest ridden top (the kitchen floor, 4 m under the rug the spawn stands on) - 6 m"
+	)
+	kitchen.loop_logic.loop_count = PLATEAU
+	kitchen.apply_erosion()
+	var env := (kitchen.get_node("WorldEnvironment") as WorldEnvironment).environment
+	assert_almost_eq(env.fog_density, 0.0025, 0.0000001)
+	var sheet := kitchen.get_node("VoidWall/Sheet") as MeshInstance3D
+	assert_eq((sheet.mesh as BoxMesh).size, Vector3(1000, 480, 500))
+	var expected: Array[String] = [
+		"CerealBox_0", "FloorB_0", "FloorD_0", "FloorE_0", "PedalBin_0", "Rug1_0", "Rug2_0",
+		"RugEnd_0", "RugEnd_1", "StairABase_0", "StairBBase_0",
+	]
+	for step in 22:
+		expected.append("StairA_%d" % step)
+	for step in 15:
+		expected.append("StairB_%d" % step)
+	expected.sort()
+	var tagged: Array[String] = []
+	for body in kitchen.get_node("PLAY").get_children():
+		if body.is_in_group(Player.NO_RIDE_GROUP):
+			tagged.append(String(body.name))
+	tagged.sort()
+	assert_eq(tagged, expected)
+
+
+func test_the_kitchen_keeps_every_pinned_edge_bit_identical_at_every_loop() -> void:
+	_assert_pinned_edges_hold(await _kitchen(), "kitchen")
+
+
+func test_rays_on_every_kitchen_pinned_edge_hit_at_every_loop() -> void:
+	await _assert_rays_on_pinned_edges_hit(await _kitchen(), "kitchen")
+
+
+# --- the kitchen look lab ----------------------------------------------------------------------
 
 
 func test_the_kitchen_look_scene_builds_from_its_sidecar() -> void:
@@ -600,7 +685,7 @@ func test_the_kitchen_look_keeps_every_pinned_edge_bit_identical_at_every_loop()
 	var kitchen := load(KitchenLook.SCENE_PATH).instantiate() as KitchenLook
 	add_child_autofree(kitchen)
 	await wait_physics_frames(2)
-	_assert_pinned_edges_hold(kitchen, "kitchen")
+	_assert_pinned_edges_hold(kitchen, "kitchen look")
 
 
 func test_rays_on_every_slice_pinned_edge_hit_at_every_loop() -> void:
@@ -614,7 +699,7 @@ func test_rays_on_every_kitchen_look_pinned_edge_hit_at_every_loop() -> void:
 	var kitchen := load(KitchenLook.SCENE_PATH).instantiate() as KitchenLook
 	add_child_autofree(kitchen)
 	await wait_physics_frames(2)
-	await _assert_rays_on_pinned_edges_hit(kitchen, "kitchen")
+	await _assert_rays_on_pinned_edges_hit(kitchen, "kitchen look")
 
 
 ## #26 place control on the look lab: the 6 m path-relative fall from its sidecar, its own fog

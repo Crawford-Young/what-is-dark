@@ -521,6 +521,7 @@ for key, want in examples.items():
 # which place writes v2: the scene prop wid_sidecar (absent = 1)
 SETS_V2 = re.compile(r"""^[^#\n]*\[["']wid_sidecar["']\]\s*=\s*2\b""", re.M)   # not a commented-out line
 check(SETS_V2.search(kitchen_src) is not None, 'kitchen_look.py sets the scene prop wid_sidecar = 2')
+check(SETS_V2.search(source("kitchen.py")) is not None, "kitchen.py sets the scene prop wid_sidecar = 2")
 check(SETS_V2.search(source("school.py")) is None, "school.py stays on sidecar v1")
 
 

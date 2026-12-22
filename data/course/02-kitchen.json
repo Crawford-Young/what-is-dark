@@ -1,0 +1,1897 @@
+{
+ "version": 2,
+ "place": "02-kitchen",
+ "frame": "godot",
+ "boxes": [
+  {
+   "name": "Rug0_0",
+   "object": "Rug0",
+   "role": "marker_floor",
+   "center": [
+    0.0,
+    -8.0,
+    -16.5
+   ],
+   "size": [
+    40.0,
+    16.0,
+    57.0
+   ],
+   "solid": true,
+   "material": "Rug"
+  },
+  {
+   "name": "Rug1_0",
+   "object": "Rug1",
+   "role": "floor",
+   "center": [
+    0.0,
+    -8.0,
+    -60.0
+   ],
+   "size": [
+    40.0,
+    16.0,
+    30.0
+   ],
+   "solid": true,
+   "erode": {
+    "axis": 2,
+    "min": 25.5,
+    "anchor": 1
+   },
+   "ride": false,
+   "material": "RugLip"
+  },
+  {
+   "name": "Rug2_0",
+   "object": "Rug2",
+   "role": "marker_floor",
+   "center": [
+    0.0,
+    -8.0,
+    -104.0
+   ],
+   "size": [
+    40.0,
+    16.0,
+    52.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "RugLip"
+  },
+  {
+   "name": "RugEnd_0",
+   "object": "RugEnd",
+   "role": "floor",
+   "center": [
+    16.0,
+    -8.0,
+    -140.0
+   ],
+   "size": [
+    8.0,
+    16.0,
+    20.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "RugLip"
+  },
+  {
+   "name": "RugEnd_1",
+   "object": "RugEnd",
+   "role": "floor",
+   "center": [
+    -4.0,
+    -8.0,
+    -140.0
+   ],
+   "size": [
+    32.0,
+    16.0,
+    20.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "RugLip"
+  },
+  {
+   "name": "FloorB_0",
+   "object": "FloorB",
+   "role": "marker_floor",
+   "center": [
+    0.0,
+    -10.0,
+    -228.0
+   ],
+   "size": [
+    40.0,
+    12.0,
+    84.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "FloorTileLip"
+  },
+  {
+   "name": "PedalBin_0",
+   "object": "PedalBin",
+   "role": "prop",
+   "center": [
+    -19.0,
+    23.0,
+    -231.0
+   ],
+   "size": [
+    24.0,
+    66.0,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "PedalBin"
+  },
+  {
+   "name": "Counter_0",
+   "object": "Counter",
+   "role": "floor",
+   "center": [
+    52.0,
+    21.0,
+    -167.0
+   ],
+   "size": [
+    60.0,
+    130.0,
+    90.0
+   ],
+   "solid": true,
+   "material": "Counter"
+  },
+  {
+   "name": "Doors_0",
+   "object": "Doors",
+   "role": "ride_wall",
+   "center": [
+    21.0,
+    19.0,
+    -131.75
+   ],
+   "size": [
+    2.0,
+    126.0,
+    19.5
+   ],
+   "solid": true,
+   "material": "CupboardDoor"
+  },
+  {
+   "name": "Doors_1",
+   "object": "Doors",
+   "role": "ride_wall",
+   "center": [
+    21.0,
+    19.0,
+    -155.0
+   ],
+   "size": [
+    2.0,
+    126.0,
+    25.0
+   ],
+   "solid": true,
+   "material": "CupboardDoor"
+  },
+  {
+   "name": "Doors_2",
+   "object": "Doors",
+   "role": "ride_wall",
+   "center": [
+    21.0,
+    19.0,
+    -181.0
+   ],
+   "size": [
+    2.0,
+    126.0,
+    25.0
+   ],
+   "solid": true,
+   "material": "CupboardDoor"
+  },
+  {
+   "name": "Doors_3",
+   "object": "Doors",
+   "role": "ride_wall",
+   "center": [
+    21.0,
+    19.0,
+    -203.25
+   ],
+   "size": [
+    2.0,
+    126.0,
+    17.5
+   ],
+   "solid": true,
+   "material": "CupboardDoor"
+  },
+  {
+   "name": "NearWall_0",
+   "object": "NearWall",
+   "role": "ride_wall",
+   "center": [
+    0.0,
+    96.0,
+    12.2
+   ],
+   "size": [
+    40.0,
+    280.0,
+    0.4
+   ],
+   "solid": true,
+   "material": "WallPaint"
+  },
+  {
+   "name": "FloorC_0",
+   "object": "FloorC",
+   "role": "marker_floor",
+   "center": [
+    -40.0,
+    -10.0,
+    -250.0
+   ],
+   "size": [
+    40.0,
+    12.0,
+    40.0
+   ],
+   "solid": true,
+   "material": "FloorTile"
+  },
+  {
+   "name": "FloorD_0",
+   "object": "FloorD",
+   "role": "floor",
+   "center": [
+    -75.0,
+    -10.0,
+    -250.0
+   ],
+   "size": [
+    30.0,
+    12.0,
+    40.0
+   ],
+   "solid": true,
+   "erode": {
+    "axis": 0,
+    "min": 25.5,
+    "anchor": 1
+   },
+   "ride": false,
+   "material": "FloorTileLip"
+  },
+  {
+   "name": "FloorE_0",
+   "object": "FloorE",
+   "role": "marker_floor",
+   "center": [
+    -101.5,
+    -10.0,
+    -250.0
+   ],
+   "size": [
+    17.0,
+    12.0,
+    40.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "FloorTileLip"
+  },
+  {
+   "name": "StairABase_0",
+   "object": "StairABase",
+   "role": "floor",
+   "center": [
+    -179.0,
+    -10.0,
+    -250.0
+   ],
+   "size": [
+    138.0,
+    12.0,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairB"
+  },
+  {
+   "name": "StairA_0",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -179.0,
+    -2.977273,
+    -250.0
+   ],
+   "size": [
+    138.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairB"
+  },
+  {
+   "name": "StairA_1",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -182.0,
+    -0.931818,
+    -250.0
+   ],
+   "size": [
+    132.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairA"
+  },
+  {
+   "name": "StairA_2",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -185.0,
+    1.113636,
+    -250.0
+   ],
+   "size": [
+    126.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairB"
+  },
+  {
+   "name": "StairA_3",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -188.0,
+    3.159091,
+    -250.0
+   ],
+   "size": [
+    120.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairA"
+  },
+  {
+   "name": "StairA_4",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -191.0,
+    5.204545,
+    -250.0
+   ],
+   "size": [
+    114.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairB"
+  },
+  {
+   "name": "StairA_5",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -194.0,
+    7.25,
+    -250.0
+   ],
+   "size": [
+    108.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairA"
+  },
+  {
+   "name": "StairA_6",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -197.0,
+    9.295455,
+    -250.0
+   ],
+   "size": [
+    102.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairB"
+  },
+  {
+   "name": "StairA_7",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -200.0,
+    11.340909,
+    -250.0
+   ],
+   "size": [
+    96.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairA"
+  },
+  {
+   "name": "StairA_8",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -203.0,
+    13.386364,
+    -250.0
+   ],
+   "size": [
+    90.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairB"
+  },
+  {
+   "name": "StairA_9",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -206.0,
+    15.431818,
+    -250.0
+   ],
+   "size": [
+    84.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairA"
+  },
+  {
+   "name": "StairA_10",
+   "object": "StairA",
+   "role": "marker_floor",
+   "center": [
+    -209.0,
+    17.477273,
+    -250.0
+   ],
+   "size": [
+    78.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairLanding"
+  },
+  {
+   "name": "StairA_11",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -215.0,
+    19.522727,
+    -250.0
+   ],
+   "size": [
+    66.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairA"
+  },
+  {
+   "name": "StairA_12",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -218.0,
+    21.568182,
+    -250.0
+   ],
+   "size": [
+    60.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairB"
+  },
+  {
+   "name": "StairA_13",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -221.0,
+    23.613636,
+    -250.0
+   ],
+   "size": [
+    54.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairA"
+  },
+  {
+   "name": "StairA_14",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -224.0,
+    25.659091,
+    -250.0
+   ],
+   "size": [
+    48.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairB"
+  },
+  {
+   "name": "StairA_15",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -227.0,
+    27.704545,
+    -250.0
+   ],
+   "size": [
+    42.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairA"
+  },
+  {
+   "name": "StairA_16",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -230.0,
+    29.75,
+    -250.0
+   ],
+   "size": [
+    36.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairB"
+  },
+  {
+   "name": "StairA_17",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -233.0,
+    31.795455,
+    -250.0
+   ],
+   "size": [
+    30.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairA"
+  },
+  {
+   "name": "StairA_18",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -236.0,
+    33.840909,
+    -250.0
+   ],
+   "size": [
+    24.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairB"
+  },
+  {
+   "name": "StairA_19",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -239.0,
+    35.886364,
+    -250.0
+   ],
+   "size": [
+    18.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairA"
+  },
+  {
+   "name": "StairA_20",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -242.0,
+    37.931818,
+    -250.0
+   ],
+   "size": [
+    12.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairB"
+  },
+  {
+   "name": "StairA_21",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -245.0,
+    39.977273,
+    -250.0
+   ],
+   "size": [
+    6.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairA"
+  },
+  {
+   "name": "ChairSeat_0",
+   "object": "ChairSeat",
+   "role": "marker_floor",
+   "center": [
+    -270.5,
+    39.0,
+    -250.0
+   ],
+   "size": [
+    45.0,
+    4.0,
+    45.0
+   ],
+   "solid": true,
+   "material": "ChairWood"
+  },
+  {
+   "name": "ChairLegs_0",
+   "object": "ChairLegs",
+   "role": "prop",
+   "center": [
+    -250.0,
+    10.5,
+    -270.5
+   ],
+   "size": [
+    4.0,
+    53.0,
+    4.0
+   ],
+   "solid": true,
+   "material": "ChairWood"
+  },
+  {
+   "name": "ChairLegs_1",
+   "object": "ChairLegs",
+   "role": "prop",
+   "center": [
+    -250.0,
+    10.5,
+    -229.5
+   ],
+   "size": [
+    4.0,
+    53.0,
+    4.0
+   ],
+   "solid": true,
+   "material": "ChairWood"
+  },
+  {
+   "name": "ChairLegs_2",
+   "object": "ChairLegs",
+   "role": "prop",
+   "center": [
+    -291.0,
+    10.5,
+    -270.5
+   ],
+   "size": [
+    4.0,
+    53.0,
+    4.0
+   ],
+   "solid": true,
+   "material": "ChairWood"
+  },
+  {
+   "name": "ChairLegs_3",
+   "object": "ChairLegs",
+   "role": "prop",
+   "center": [
+    -291.0,
+    10.5,
+    -229.5
+   ],
+   "size": [
+    4.0,
+    53.0,
+    4.0
+   ],
+   "solid": true,
+   "material": "ChairWood"
+  },
+  {
+   "name": "ChairBack_0",
+   "object": "ChairBack",
+   "role": "prop",
+   "center": [
+    -291.0,
+    73.5,
+    -270.5
+   ],
+   "size": [
+    4.0,
+    65.0,
+    4.0
+   ],
+   "solid": true,
+   "material": "ChairWood"
+  },
+  {
+   "name": "ChairBack_1",
+   "object": "ChairBack",
+   "role": "prop",
+   "center": [
+    -291.0,
+    73.5,
+    -260.25
+   ],
+   "size": [
+    4.0,
+    65.0,
+    4.0
+   ],
+   "solid": true,
+   "material": "ChairWood"
+  },
+  {
+   "name": "ChairBack_2",
+   "object": "ChairBack",
+   "role": "prop",
+   "center": [
+    -291.0,
+    73.5,
+    -250.0
+   ],
+   "size": [
+    4.0,
+    65.0,
+    4.0
+   ],
+   "solid": true,
+   "material": "ChairWood"
+  },
+  {
+   "name": "ChairBack_3",
+   "object": "ChairBack",
+   "role": "prop",
+   "center": [
+    -291.0,
+    73.5,
+    -239.75
+   ],
+   "size": [
+    4.0,
+    65.0,
+    4.0
+   ],
+   "solid": true,
+   "material": "ChairWood"
+  },
+  {
+   "name": "ChairBack_4",
+   "object": "ChairBack",
+   "role": "prop",
+   "center": [
+    -291.0,
+    73.5,
+    -229.5
+   ],
+   "size": [
+    4.0,
+    65.0,
+    4.0
+   ],
+   "solid": true,
+   "material": "ChairWood"
+  },
+  {
+   "name": "CerealBox_0",
+   "object": "CerealBox",
+   "role": "prop",
+   "center": [
+    -255.5,
+    58.5,
+    -265.0
+   ],
+   "size": [
+    16.0,
+    39.0,
+    16.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "CerealBox"
+  },
+  {
+   "name": "StairBBase_0",
+   "object": "StairBBase",
+   "role": "floor",
+   "center": [
+    -270.5,
+    12.5,
+    -323.5
+   ],
+   "size": [
+    24.0,
+    57.0,
+    102.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairB"
+  },
+  {
+   "name": "StairB_0",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    42.0,
+    -326.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    96.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairB"
+  },
+  {
+   "name": "StairB_1",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    44.0,
+    -329.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    90.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairA"
+  },
+  {
+   "name": "StairB_2",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    46.0,
+    -332.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    84.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairB"
+  },
+  {
+   "name": "StairB_3",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    48.0,
+    -335.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    78.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairA"
+  },
+  {
+   "name": "StairB_4",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    50.0,
+    -338.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    72.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairB"
+  },
+  {
+   "name": "StairB_5",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    52.0,
+    -341.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    66.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairA"
+  },
+  {
+   "name": "StairB_6",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    54.0,
+    -344.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    60.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairB"
+  },
+  {
+   "name": "StairB_7",
+   "object": "StairB",
+   "role": "marker_floor",
+   "center": [
+    -270.5,
+    56.0,
+    -347.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    54.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairLanding"
+  },
+  {
+   "name": "StairB_8",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    58.0,
+    -353.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    42.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairB"
+  },
+  {
+   "name": "StairB_9",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    60.0,
+    -356.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    36.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairA"
+  },
+  {
+   "name": "StairB_10",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    62.0,
+    -359.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    30.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairB"
+  },
+  {
+   "name": "StairB_11",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    64.0,
+    -362.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    24.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairA"
+  },
+  {
+   "name": "StairB_12",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    66.0,
+    -365.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    18.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairB"
+  },
+  {
+   "name": "StairB_13",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    68.0,
+    -368.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    12.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairA"
+  },
+  {
+   "name": "StairB_14",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    70.0,
+    -371.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    6.0
+   ],
+   "solid": true,
+   "ride": false,
+   "material": "StairB"
+  },
+  {
+   "name": "Table_0",
+   "object": "Table",
+   "role": "marker_floor",
+   "center": [
+    -270.5,
+    69.5,
+    -454.5
+   ],
+   "size": [
+    90.0,
+    3.0,
+    160.0
+   ],
+   "solid": true,
+   "material": "TableWood"
+  },
+  {
+   "name": "TableLegs_0",
+   "object": "TableLegs",
+   "role": "prop",
+   "center": [
+    -228.5,
+    26.0,
+    -531.5
+   ],
+   "size": [
+    6.0,
+    84.0,
+    6.0
+   ],
+   "solid": true,
+   "material": "TableWood"
+  },
+  {
+   "name": "TableLegs_1",
+   "object": "TableLegs",
+   "role": "prop",
+   "center": [
+    -228.5,
+    26.0,
+    -377.5
+   ],
+   "size": [
+    6.0,
+    84.0,
+    6.0
+   ],
+   "solid": true,
+   "material": "TableWood"
+  },
+  {
+   "name": "TableLegs_2",
+   "object": "TableLegs",
+   "role": "prop",
+   "center": [
+    -312.5,
+    26.0,
+    -531.5
+   ],
+   "size": [
+    6.0,
+    84.0,
+    6.0
+   ],
+   "solid": true,
+   "material": "TableWood"
+  },
+  {
+   "name": "TableLegs_3",
+   "object": "TableLegs",
+   "role": "prop",
+   "center": [
+    -312.5,
+    26.0,
+    -377.5
+   ],
+   "size": [
+    6.0,
+    84.0,
+    6.0
+   ],
+   "solid": true,
+   "material": "TableWood"
+  }
+ ],
+ "path": [
+  [
+   0.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   -150.0
+  ],
+  [
+   0.0,
+   -4.0,
+   -186.0
+  ],
+  [
+   0.0,
+   -4.0,
+   -250.0
+  ],
+  [
+   -110.0,
+   -4.0,
+   -250.0
+  ],
+  [
+   -170.0,
+   18.5,
+   -250.0
+  ],
+  [
+   -182.0,
+   18.5,
+   -250.0
+  ],
+  [
+   -248.0,
+   41.0,
+   -250.0
+  ],
+  [
+   -270.5,
+   41.0,
+   -250.0
+  ],
+  [
+   -270.5,
+   41.0,
+   -278.5
+  ],
+  [
+   -270.5,
+   57.0,
+   -320.5
+  ],
+  [
+   -270.5,
+   57.0,
+   -332.5
+  ],
+  [
+   -270.5,
+   71.0,
+   -374.5
+  ],
+  [
+   -270.5,
+   71.0,
+   -445.0
+  ]
+ ],
+ "spawn": [
+  0.0,
+  1.0,
+  0.0
+ ],
+ "markers": [
+  0.0,
+  95.0,
+  205.221541,
+  285.221541,
+  350.221541,
+  430.301569,
+  516.031404,
+  607.975815,
+  683.747702
+ ],
+ "door_progress": 718.747702,
+ "fall_y": -10.0,
+ "fall_depth": 6.0,
+ "pattern_frame": {
+  "origin": [
+   0.0,
+   -4.0,
+   0.0
+  ],
+  "axes": [
+   "-x",
+   "z",
+   "y"
+  ]
+ },
+ "materials": {
+  "Ceiling": {
+   "pattern": {
+    "kind": "plain",
+    "color": [
+     0.6,
+     0.6,
+     0.58
+    ]
+   },
+   "roughness": 0.9,
+   "roughness_pattern": null,
+   "bump": null,
+   "metallic": 0.0,
+   "coat": 0.0,
+   "coat_roughness": 0.03,
+   "transmission": 0.0,
+   "emission": 0.0,
+   "emission_color": [
+    0.6,
+    0.6,
+    0.58
+   ],
+   "memory": false,
+   "practical": false,
+   "detail": null
+  },
+  "CerealBox": {
+   "pattern": {
+    "kind": "plain",
+    "color": [
+     0.74,
+     0.46,
+     0.16
+    ]
+   },
+   "roughness": 0.7,
+   "roughness_pattern": null,
+   "bump": null,
+   "metallic": 0.0,
+   "coat": 0.0,
+   "coat_roughness": 0.03,
+   "transmission": 0.0,
+   "emission": 0.0,
+   "emission_color": [
+    0.74,
+    0.46,
+    0.16
+   ],
+   "memory": false,
+   "practical": false,
+   "detail": null
+  },
+  "ChairWood": {
+   "pattern": {
+    "kind": "plain",
+    "color": [
+     0.46,
+     0.31,
+     0.17
+    ]
+   },
+   "roughness": 0.55,
+   "roughness_pattern": null,
+   "bump": null,
+   "metallic": 0.0,
+   "coat": 0.0,
+   "coat_roughness": 0.03,
+   "transmission": 0.0,
+   "emission": 0.0,
+   "emission_color": [
+    0.46,
+    0.31,
+    0.17
+   ],
+   "memory": false,
+   "practical": false,
+   "detail": null
+  },
+  "Counter": {
+   "pattern": {
+    "kind": "plain",
+    "color": [
+     0.55,
+     0.51,
+     0.42
+    ]
+   },
+   "roughness": 0.6,
+   "roughness_pattern": null,
+   "bump": null,
+   "metallic": 0.0,
+   "coat": 0.0,
+   "coat_roughness": 0.03,
+   "transmission": 0.0,
+   "emission": 0.0,
+   "emission_color": [
+    0.55,
+    0.51,
+    0.42
+   ],
+   "memory": false,
+   "practical": false,
+   "detail": null
+  },
+  "CupboardDoor": {
+   "pattern": {
+    "kind": "plain",
+    "color": [
+     0.72,
+     0.67,
+     0.55
+    ]
+   },
+   "roughness": 0.35,
+   "roughness_pattern": null,
+   "bump": null,
+   "metallic": 0.0,
+   "coat": 0.0,
+   "coat_roughness": 0.03,
+   "transmission": 0.0,
+   "emission": 0.0,
+   "emission_color": [
+    0.72,
+    0.67,
+    0.55
+   ],
+   "memory": false,
+   "practical": false,
+   "detail": null
+  },
+  "DoorDark": {
+   "pattern": {
+    "kind": "plain",
+    "color": [
+     0.12,
+     0.11,
+     0.1
+    ]
+   },
+   "roughness": 0.6,
+   "roughness_pattern": null,
+   "bump": null,
+   "metallic": 0.0,
+   "coat": 0.0,
+   "coat_roughness": 0.03,
+   "transmission": 0.0,
+   "emission": 0.0,
+   "emission_color": [
+    0.12,
+    0.11,
+    0.1
+   ],
+   "memory": false,
+   "practical": false,
+   "detail": null
+  },
+  "FloorTile": {
+   "pattern": {
+    "kind": "plain",
+    "color": [
+     0.46,
+     0.45,
+     0.42
+    ]
+   },
+   "roughness": 0.4,
+   "roughness_pattern": null,
+   "bump": null,
+   "metallic": 0.0,
+   "coat": 0.0,
+   "coat_roughness": 0.03,
+   "transmission": 0.0,
+   "emission": 0.0,
+   "emission_color": [
+    0.46,
+    0.45,
+    0.42
+   ],
+   "memory": false,
+   "practical": false,
+   "detail": null
+  },
+  "FloorTileLip": {
+   "pattern": {
+    "kind": "plain",
+    "color": [
+     0.58,
+     0.56,
+     0.52
+    ]
+   },
+   "roughness": 0.4,
+   "roughness_pattern": null,
+   "bump": null,
+   "metallic": 0.0,
+   "coat": 0.0,
+   "coat_roughness": 0.03,
+   "transmission": 0.0,
+   "emission": 0.0,
+   "emission_color": [
+    0.58,
+    0.56,
+    0.52
+   ],
+   "memory": false,
+   "practical": false,
+   "detail": null
+  },
+  "FridgeEnamel": {
+   "pattern": {
+    "kind": "plain",
+    "color": [
+     0.8,
+     0.82,
+     0.83
+    ]
+   },
+   "roughness": 0.18,
+   "roughness_pattern": null,
+   "bump": null,
+   "metallic": 0.0,
+   "coat": 0.0,
+   "coat_roughness": 0.03,
+   "transmission": 0.0,
+   "emission": 0.0,
+   "emission_color": [
+    0.8,
+    0.82,
+    0.83
+   ],
+   "memory": false,
+   "practical": false,
+   "detail": null
+  },
+  "PedalBin": {
+   "pattern": {
+    "kind": "plain",
+    "color": [
+     0.62,
+     0.64,
+     0.66
+    ]
+   },
+   "roughness": 0.3,
+   "roughness_pattern": null,
+   "bump": null,
+   "metallic": 0.0,
+   "coat": 0.0,
+   "coat_roughness": 0.03,
+   "transmission": 0.0,
+   "emission": 0.0,
+   "emission_color": [
+    0.62,
+    0.64,
+    0.66
+   ],
+   "memory": false,
+   "practical": false,
+   "detail": null
+  },
+  "PedalBinLid": {
+   "pattern": {
+    "kind": "plain",
+    "color": [
+     0.16,
+     0.16,
+     0.17
+    ]
+   },
+   "roughness": 0.5,
+   "roughness_pattern": null,
+   "bump": null,
+   "metallic": 0.0,
+   "coat": 0.0,
+   "coat_roughness": 0.03,
+   "transmission": 0.0,
+   "emission": 0.0,
+   "emission_color": [
+    0.16,
+    0.16,
+    0.17
+   ],
+   "memory": false,
+   "practical": false,
+   "detail": null
+  },
+  "Rug": {
+   "pattern": {
+    "kind": "plain",
+    "color": [
+     0.42,
+     0.12,
+     0.1
+    ]
+   },
+   "roughness": 0.9,
+   "roughness_pattern": null,
+   "bump": null,
+   "metallic": 0.0,
+   "coat": 0.0,
+   "coat_roughness": 0.03,
+   "transmission": 0.0,
+   "emission": 0.0,
+   "emission_color": [
+    0.42,
+    0.12,
+    0.1
+   ],
+   "memory": false,
+   "practical": false,
+   "detail": null
+  },
+  "RugLip": {
+   "pattern": {
+    "kind": "plain",
+    "color": [
+     0.55,
+     0.2,
+     0.14
+    ]
+   },
+   "roughness": 0.9,
+   "roughness_pattern": null,
+   "bump": null,
+   "metallic": 0.0,
+   "coat": 0.0,
+   "coat_roughness": 0.03,
+   "transmission": 0.0,
+   "emission": 0.0,
+   "emission_color": [
+    0.55,
+    0.2,
+    0.14
+   ],
+   "memory": false,
+   "practical": false,
+   "detail": null
+  },
+  "SchoolDoor": {
+   "pattern": {
+    "kind": "plain",
+    "color": [
+     0.3,
+     0.42,
+     0.36
+    ]
+   },
+   "roughness": 0.5,
+   "roughness_pattern": null,
+   "bump": null,
+   "metallic": 0.0,
+   "coat": 0.0,
+   "coat_roughness": 0.03,
+   "transmission": 0.0,
+   "emission": 0.0,
+   "emission_color": [
+    0.3,
+    0.42,
+    0.36
+   ],
+   "memory": false,
+   "practical": false,
+   "detail": null
+  },
+  "StairA": {
+   "pattern": {
+    "kind": "plain",
+    "color": [
+     0.2,
+     0.32,
+     0.45
+    ]
+   },
+   "roughness": 0.6,
+   "roughness_pattern": null,
+   "bump": null,
+   "metallic": 0.0,
+   "coat": 0.0,
+   "coat_roughness": 0.03,
+   "transmission": 0.0,
+   "emission": 0.0,
+   "emission_color": [
+    0.2,
+    0.32,
+    0.45
+   ],
+   "memory": false,
+   "practical": false,
+   "detail": null
+  },
+  "StairB": {
+   "pattern": {
+    "kind": "plain",
+    "color": [
+     0.62,
+     0.55,
+     0.38
+    ]
+   },
+   "roughness": 0.6,
+   "roughness_pattern": null,
+   "bump": null,
+   "metallic": 0.0,
+   "coat": 0.0,
+   "coat_roughness": 0.03,
+   "transmission": 0.0,
+   "emission": 0.0,
+   "emission_color": [
+    0.62,
+    0.55,
+    0.38
+   ],
+   "memory": false,
+   "practical": false,
+   "detail": null
+  },
+  "StairLanding": {
+   "pattern": {
+    "kind": "plain",
+    "color": [
+     0.8,
+     0.78,
+     0.7
+    ]
+   },
+   "roughness": 0.6,
+   "roughness_pattern": null,
+   "bump": null,
+   "metallic": 0.0,
+   "coat": 0.0,
+   "coat_roughness": 0.03,
+   "transmission": 0.0,
+   "emission": 0.0,
+   "emission_color": [
+    0.8,
+    0.78,
+    0.7
+   ],
+   "memory": false,
+   "practical": false,
+   "detail": null
+  },
+  "TableWood": {
+   "pattern": {
+    "kind": "plain",
+    "color": [
+     0.56,
+     0.4,
+     0.24
+    ]
+   },
+   "roughness": 0.5,
+   "roughness_pattern": null,
+   "bump": null,
+   "metallic": 0.0,
+   "coat": 0.0,
+   "coat_roughness": 0.03,
+   "transmission": 0.0,
+   "emission": 0.0,
+   "emission_color": [
+    0.56,
+    0.4,
+    0.24
+   ],
+   "memory": false,
+   "practical": false,
+   "detail": null
+  },
+  "UpperCupboard": {
+   "pattern": {
+    "kind": "plain",
+    "color": [
+     0.66,
+     0.61,
+     0.5
+    ]
+   },
+   "roughness": 0.4,
+   "roughness_pattern": null,
+   "bump": null,
+   "metallic": 0.0,
+   "coat": 0.0,
+   "coat_roughness": 0.03,
+   "transmission": 0.0,
+   "emission": 0.0,
+   "emission_color": [
+    0.66,
+    0.61,
+    0.5
+   ],
+   "memory": false,
+   "practical": false,
+   "detail": null
+  },
+  "WallPaint": {
+   "pattern": {
+    "kind": "plain",
+    "color": [
+     0.44,
+     0.38,
+     0.28
+    ]
+   },
+   "roughness": 0.8,
+   "roughness_pattern": null,
+   "bump": null,
+   "metallic": 0.0,
+   "coat": 0.0,
+   "coat_roughness": 0.03,
+   "transmission": 0.0,
+   "emission": 0.0,
+   "emission_color": [
+    0.44,
+    0.38,
+    0.28
+   ],
+   "memory": false,
+   "practical": false,
+   "detail": null
+  }
+ }
+}

@@ -14,7 +14,7 @@ func test_no_argument_audits_the_slice() -> void:
 
 
 func test_a_registered_name_is_audited() -> void:
-	assert_eq(_resolve(["slice"]), {"course": "slice", "error": ""})
+	assert_eq(_resolve(["kitchen"]), {"course": "kitchen", "error": ""})
 
 
 func test_an_unknown_name_is_refused_with_the_known_list() -> void:
@@ -22,11 +22,12 @@ func test_an_unknown_name_is_refused_with_the_known_list() -> void:
 	assert_eq(result["course"], "")
 	assert_string_contains(str(result["error"]), "unknown course \"nonsense\"")
 	assert_string_contains(str(result["error"]), "slice")
+	assert_string_contains(str(result["error"]), "kitchen")
 
 
-## The dressed 10x kitchen is a look lab, not a place: it left the registry with its baseline.
+## The dressed 10x kitchen is a look lab, not a place: only the 100x kitchen is registered.
 func test_the_look_lab_is_no_registered_course() -> void:
-	assert_eq(AuditCli.courses().keys(), ["slice"])
+	assert_eq(AuditCli.courses().keys(), ["slice", "kitchen"])
 
 
 func test_more_than_one_argument_is_refused() -> void:
