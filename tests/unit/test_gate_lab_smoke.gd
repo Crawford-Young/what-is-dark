@@ -12,10 +12,13 @@ const EXPECTED_STATIONS := {
 	"TIMED-50": ["retract", 1.0],
 	"BLOCKS-3": ["blocks", GateLogic.NO_RECLOSE],
 	"BLOCKS-5": ["blocks", GateLogic.NO_RECLOSE],
+	"BLOCKS-6": ["blocks", GateLogic.NO_RECLOSE],
 }
 ## [gap m, block count, block depth m, void m] per blocks lane. The void is stated by hand
 ## (N * depth + (N + 1) * gap), never read back off BlockSeq.
-const BLOCK_LANES := {"BLOCKS-3": [3.0, 4, 5.0, 35.0], "BLOCKS-5": [5.0, 3, 4.5, 33.5]}
+## BLOCKS-6 is pitched for natural speed: depth = 17 m/s x airtime - 6 m gap = 6.837 m.
+const BLOCK_LANES := {"BLOCKS-3": [3.0, 4, 5.0, 35.0], "BLOCKS-5": [5.0, 3, 4.5, 33.5],
+	"BLOCKS-6": [6.0, 3, 6.837, 44.511]}
 const BLOCK_WIDTH := 3.0
 const BLOCK_THICKNESS := 1.0
 const NATURAL_SPEED := 17.0  ## owner's natural line speed, m/s (ride 2: 15-19; ruling 2026-10-14)
@@ -28,12 +31,12 @@ func _hidden_gate() -> GateNode:
 	return gate
 
 
-func test_lab_scene_instantiates_with_player_and_eleven_stations() -> void:
+func test_lab_scene_instantiates_with_player_and_twelve_stations() -> void:
 	var lab: Node3D = load("res://scenes/gate_lab.tscn").instantiate()
 	add_child_autofree(lab)
 	assert_eq(lab.name, "GateLab")
 	assert_not_null(lab.get_node_or_null("Player"))
-	assert_eq(lab.STATIONS.size(), 11)
+	assert_eq(lab.STATIONS.size(), 12)
 
 
 func test_each_station_has_a_gate_of_the_right_kind_and_window() -> void:
@@ -106,7 +109,7 @@ func test_void_lane_walls_leave_the_void_open() -> void:
 		for span in spans:
 			assert_true(span[1] >= void_near - 0.01 or span[0] <= void_far + 0.01,
 				"%s: wall overlaps the void" % s["label"])
-	assert_eq(checked, 6, "4 deploy + 2 blocks lanes walled")
+	assert_eq(checked, 7, "4 deploy + 3 blocks lanes walled")
 
 
 func test_reset_spawns_the_rider_at_speed() -> void:
@@ -208,7 +211,8 @@ func test_blocks_lanes_have_their_stated_layout_and_void() -> void:
 		assert_eq(gate.block_gap, float(label.get_slice("-", 1)), "%s: labelled gap" % label)
 		assert_eq(gate.block_gap, spec[0], "%s gap" % label)
 		assert_eq(gate.block_count, spec[1], "%s count" % label)
-		assert_eq(gate.block_size, Vector3(BLOCK_WIDTH, BLOCK_THICKNESS, spec[2]), "%s block size" % label)
+		var size := Vector3(BLOCK_WIDTH, BLOCK_THICKNESS, spec[2])
+		assert_almost_eq(gate.block_size.distance_to(size), 0.0, 0.001, "%s block size" % label)
 		assert_almost_eq(gate.void_length(), spec[3], 0.001, "%s void" % label)
 		var seq := BlockSeq.new(gate.block_count, gate.block_gap, gate.block_rise, gate.block_size)
 		assert_true(seq.is_valid(), "%s: %s" % [label, seq.defects()])
@@ -223,6 +227,48 @@ func test_blocks_lanes_land_a_flat_jump_at_run_speed_and_at_natural_speed() -> v
 		var w := BlockSeq.new(gate.block_count, gate.block_gap, gate.block_rise, gate.block_size).reach_window()
 		for reach in [CourseLaw.FLAT_REACH, natural_reach]:
 			assert_true(reach >= w.x and reach <= w.y, "%s: reach %.2f in window %s" % [label, reach, w])
+
+
+func _seq_of(lab: Node3D, label: String) -> BlockSeq:
+	var gate: GateNode = _blocks_station(lab, label)["gate"]
+	return BlockSeq.new(gate.block_count, gate.block_gap, gate.block_rise, gate.block_size)
+
+
+func test_only_the_natural_pitch_lane_chains_across_the_natural_speed_band() -> void:
+	var lab: Node3D = load("res://scenes/gate_lab.tscn").instantiate()
+	add_child_autofree(lab)
+	var w := _seq_of(lab, "BLOCKS-6").chain_window()
+	for speed in [15.0, NATURAL_SPEED, 19.0]:
+		var reach: float = speed * CourseLaw.AIRTIME
+		assert_true(reach >= w.x and reach <= w.y, "BLOCKS-6 at %.0f m/s: %.2f in %s" % [speed, reach, w])
+	for label in ["BLOCKS-3", "BLOCKS-5"]:
+		assert_true(NATURAL_SPEED * CourseLaw.AIRTIME > _seq_of(lab, label).chain_window().y,
+			"%s drifts off at natural speed" % label)
+
+
+func test_natural_pitch_lane_needs_no_bhop_at_run_speed() -> void:
+	var lab: Node3D = load("res://scenes/gate_lab.tscn").instantiate()
+	add_child_autofree(lab)
+	var seq := _seq_of(lab, "BLOCKS-6")
+	# Walking to the far edge before each jump lands anywhere from reach == gap upward.
+	assert_true(CourseLaw.FLAT_REACH > seq.gap, "run-speed jump clears the gap")
+	assert_true(CourseLaw.FLAT_REACH <= seq.reach_window().y)
+
+
+func _press(lab: Node3D, key: Key) -> String:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = true
+	lab._unhandled_input(event)
+	return (lab.get_node("HUD/StationLabel") as Label).text
+
+
+func test_n_and_p_cycle_onto_the_natural_pitch_lane() -> void:
+	var lab: Node3D = load("res://scenes/gate_lab.tscn").instantiate()
+	add_child_autofree(lab)
+	assert_eq(_press(lab, KEY_P), "BLOCKS-6", "P from the first station wraps to the last")
+	_press(lab, KEY_P)
+	assert_eq(_press(lab, KEY_N), "BLOCKS-6", "N from BLOCKS-5")
 
 
 func test_blocks_gate_builds_one_body_per_block_at_the_sequence_centres() -> void:
@@ -243,7 +289,7 @@ func test_blocks_void_ends_at_a_landing_floor() -> void:
 	await wait_physics_frames(2)
 	var space := lab.get_world_3d().direct_space_state
 	var hits := 0
-	for label in ["BLOCKS-3", "BLOCKS-5"]:
+	for label in BLOCK_LANES:
 		var gate: GateNode = _blocks_station(lab, label)["gate"]
 		var far_lip: float = gate.position.z - gate.void_length()
 		for probe in [[far_lip - 1.0, true], [far_lip + 0.5, false], [gate.position.z - 0.5, false]]:
@@ -251,14 +297,14 @@ func test_blocks_void_ends_at_a_landing_floor() -> void:
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 20.0))
 			assert_eq(not hit.is_empty(), probe[1], "%s ray at z %.2f" % [label, probe[0]])
 			hits += 1
-	assert_eq(hits, 6, "probe sample count")
+	assert_eq(hits, 9, "probe sample count")
 
 
 func test_blocks_are_hidden_and_not_solid_before_activation() -> void:
 	var lab: Node3D = load("res://scenes/gate_lab.tscn").instantiate()
 	add_child_autofree(lab)
 	await wait_physics_frames(2)
-	for label in ["BLOCKS-3", "BLOCKS-5"]:
+	for label in BLOCK_LANES:
 		var gate: GateNode = _blocks_station(lab, label)["gate"]
 		gate.reveal()
 		await wait_physics_frames(2)

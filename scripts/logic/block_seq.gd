@@ -71,6 +71,17 @@ func reach_window() -> Vector2:
 	return Vector2(gap, gap + 2.0 * block_size.z)
 
 
+## Flat-jump reaches (m) at which a constant-speed chain that hops on every landing
+## clears the whole sequence from the best first take-off. With pitch = gap + depth each
+## landing drifts reach - pitch along the block, so the band is
+## (gap + depth * N / (N + 1), pitch + depth / (N - 1)); one block has no upper bound.
+## A rider who instead walks forward before jumping only needs reach >= gap.
+func chain_window() -> Vector2:
+	var depth := block_size.z
+	var upper := gap + depth + depth / (count - 1) if count > 1 else INF
+	return Vector2(gap + depth * count / (count + 1), upper)
+
+
 ## Near lip (z = 0) to far lip, m.
 func void_length() -> float:
 	return count * block_size.z + (count + 1) * gap

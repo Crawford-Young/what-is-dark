@@ -30,13 +30,19 @@ const LANDING_LENGTH := 40.0  ## landing floor past a deploy gate's void gap
 const LANE_WIDTH := 16.0  ## floor width = gate corridor width: no way around a barrier
 const DEPLOY_GAP := 35.0  ## void length of a deploy lane (GateNode.gap_length)
 const BLOCKS_DISTANCE := 30.0  ## blocks lanes' approach distance (unruled; the deploy mid-band)
-## [edge-to-edge gap m, block count, block depth m] per blocks lane (#17: 3 m and 5 m gaps).
+const NATURAL_SPEED := 17.0  ## owner's natural line speed, m/s (ride 2: 15-19; ruling 2026-10-14)
+const NATURAL_PITCH := NATURAL_SPEED * CourseLaw.AIRTIME  ## ~12.84 m: a flat jump at it
+## [edge-to-edge gap m, block count, block depth m] per blocks lane (#17).
 ## A flat jump lands on the next block iff its reach is in BlockSeq.reach_window() =
-## gap .. gap + 2 x depth: BLOCKS-3 3-13 m, BLOCKS-5 5-14 m, i.e. both FLAT_REACH (8.31 m at
-## RUN_SPEED) and ~12.8 m at the owner's natural ~17 m/s, no air-brake (speed = reach / AIRTIME).
-## Per jump only: a chain drifts r - (gap + depth) per jump, and ground time bleeds speed.
-## Counts keep each derived void near DEPLOY_GAP: 4 x 5 + 5 x 3 = 35 m, 3 x 4.5 + 4 x 5 = 33.5 m.
-const BLOCK_LANES := [[3.0, 4, 5.0], [5.0, 3, 4.5]]
+## gap .. gap + 2 x depth: BLOCKS-3 3-13 m, BLOCKS-5 5-14 m, BLOCKS-6 6-19.7 m, so all take
+## FLAT_REACH (8.31 m at RUN_SPEED) and NATURAL_PITCH (speed = reach / AIRTIME).
+## A chain also drifts r - (gap + depth) per jump. BLOCKS-3 and BLOCKS-5 (pitch 8 and 9.5 m)
+## are sized for run speed and drift off at natural speed. BLOCKS-6 is pitched at natural
+## speed: hopping on every landing crosses at 14.7-21.5 m/s (BlockSeq.chain_window()), and
+## walking forward before each jump crosses from 8.0 m/s (reach = gap). Ground time bleeds
+## speed toward RUN_SPEED. Voids: 4 x 5 + 5 x 3 = 35 m, 3 x 4.5 + 4 x 5 = 33.5 m,
+## 3 x 6.84 + 4 x 6 = 44.5 m (longer, because the pitch is longer).
+const BLOCK_LANES := [[3.0, 4, 5.0], [5.0, 3, 4.5], [6.0, 3, NATURAL_PITCH - 6.0]]
 const BLOCK_WIDTH := 3.0  ## stepping block x extent, m (lane centre; every blocks lane)
 const BLOCK_THICKNESS := 1.0  ## stepping block y extent, m (every blocks lane)
 const WALL_HEIGHT := 12.0  ## side walls: well over the 6 m barrier, out of wall-kick reach
