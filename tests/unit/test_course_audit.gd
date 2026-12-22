@@ -723,7 +723,11 @@ func test_erosion_never_touches_a_wall_or_a_ramp() -> void:
 ## `audit_cli.gd` VERBATIM on purpose: this copy is CI's independent pin of the CLI's gate, and
 ## DRYing the two into one helper would retire that independence.
 func test_audit_findings_match_the_pinned_baseline() -> void:
-	var audit := CourseAudit.new(_slice)
+	await _assert_findings_match_the_baseline(_slice)
+
+
+func _assert_findings_match_the_baseline(course: Course) -> void:
+	var audit := CourseAudit.new(course)
 	assert_eq(audit.assert_setup(), [] as Array[String])
 	var declarations := audit.declarations()
 	var keys: Array[String] = []
@@ -750,9 +754,98 @@ func test_audit_findings_match_the_pinned_baseline() -> void:
 		if not keys.has(key):
 			keys.append(key)
 	keys.sort()
-	var baseline: Array[String] = _slice.course_spec().baseline.duplicate()
+	var baseline: Array[String] = course.course_spec().baseline.duplicate()
 	baseline.sort()
 	assert_eq(keys, baseline, "a NEW finding fails the gate; the baselined ones do not")
+
+
+# --- the kitchen: sideways chasm crossings and baseline (#25) --------------------------------
+
+## The two chasm crossings run along x in the world; each is −z only in its own leg's frame.
+const CROSSING_LEGS := {"WorktopR0_1>WorktopL1_4": 1, "WorktopL1_4>WorktopR1_1": 3}
+
+
+## The slice leaves the tree first: both courses sit at the origin, so its bodies would answer
+## the kitchen's rays.
+func _kitchen() -> Kitchen:
+	remove_child(_slice)
+	var kitchen := load(Kitchen.SCENE_PATH).instantiate() as Kitchen
+	add_child_autofree(kitchen)
+	await wait_physics_frames(2)
+	return kitchen
+
+
+## Every leg's survey at this loop, both methods, in leg order.
+func _all_legs(audit: CourseAudit, loop: int) -> Dictionary:
+	var boxes: Array[Dictionary] = []
+	var rays: Array[Dictionary] = []
+	for leg in audit.legs().size():
+		boxes.append(audit.survey_boxes(loop, leg))
+		rays.append(await audit.survey_rays(loop, leg))
+	return {"box": boxes, "ray": rays}
+
+
+func _span_rows(surveys: Array, id: String) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for survey in surveys:
+		for row in _rows(survey as Dictionary, "spans"):
+			if str((row as Dictionary)["id"]) == id:
+				found.append(row)
+	return found
+
+
+func test_the_kitchens_sideways_crossings_are_surveyed_at_every_loop() -> void:
+	var audit := CourseAudit.new(await _kitchen())
+	assert_eq(audit.assert_setup(), [] as Array[String])
+	var declarations := audit.declarations()
+	for id in CROSSING_LEGS:
+		assert_eq(str((declarations.get(id, {}) as Dictionary).get("decl", "")), "bare_run", id)
+
+	for loop in PLATEAU + 1:
+		var passes: Dictionary = await _all_legs(audit, loop)
+		for id in CROSSING_LEGS:
+			for method in ["box", "ray"]:
+				var label := "%s %s loop %d" % [id, method, loop]
+				var rows := _span_rows(passes[method], id)
+				assert_eq(rows.size(), 1, label)
+				if rows.size() != 1:
+					continue
+				assert_almost_eq(
+					float(rows[0]["span"]), 3.0 + 0.9 * loop, CourseLaw.METHOD_TOLERANCE, label
+				)
+				assert_true(bool(rows[0]["void_punished"]), label)
+			var leg: int = CROSSING_LEGS[id]
+			var box: Dictionary = passes["box"][leg]
+			assert_eq(_span_rows([box], id).size(), 1, "%s on leg %d" % [id, leg])
+			var diffs := audit.disagreements(box, passes["ray"][leg])
+			assert_eq(diffs.size(), 0, "loop %d leg %d: %s" % [loop, leg, _keys(diffs)])
+
+
+## Silence alone would also be what an unjudged span looks like, so each crossing is also
+## stretched past the flat reach: the same sweep must then report it.
+func test_the_reach_laws_judge_the_kitchens_sideways_crossings() -> void:
+	var audit := CourseAudit.new(await _kitchen())
+	var declarations := audit.declarations()
+	for loop in PLATEAU + 1:
+		var passes: Dictionary = await _all_legs(audit, loop)
+		for id in CROSSING_LEGS:
+			for method in ["box", "ray"]:
+				var label := "%s %s loop %d" % [id, method, loop]
+				var survey: Dictionary = passes[method][CROSSING_LEGS[id]]
+				var live := _keys(CourseSweep.sweep(survey, declarations))
+				var about := live.filter(func(key: String) -> bool: return key.ends_with(":" + id))
+				assert_eq(about, [], label)
+
+				var stretched := survey.duplicate(true)
+				for row in _span_rows([stretched], id):
+					row["span"] = 9.0
+				assert_has(
+					_keys(CourseSweep.sweep(stretched, declarations)), "bare_run_reach:" + id, label
+				)
+
+
+func test_the_kitchens_findings_match_its_pinned_baseline() -> void:
+	await _assert_findings_match_the_baseline(await _kitchen())
 
 
 ## Pins the derivation `CourseLaw`'s comment claims — 2x the ray-grid step. The purity split
