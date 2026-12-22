@@ -9,6 +9,9 @@ right, looking down the galley) and the hob run at +x, with a chasm between them
 erodes back toward the wall (#23). The fridge stands across the far end, door ajar, a wedge of
 cold light pouring out of it down the galley; the cooker-hood bulb burns amber over the hob, so
 the racing line (LINE, laid out with the run tables below) rides out of the amber into the blue.
+
+It exports sidecar v2 (#24): every pattern helper tags its callback with `wid_pattern`, the record
+of its literals that Godot's shader redraws the pattern from. Change a literal in both places.
 """
 import math
 import os
@@ -65,6 +68,7 @@ reset_scene("02_Kitchen")
 set_core(-95.0, 30.0)  # the galley is short: the void bites nothing you ride, the fridge stays
 set_fog_color((0.86, 0.9, 0.96))
 set_haze(0.3)  # 10x scale: the far end would drown at the corridor density
+bpy.context.scene["wid_sidecar"] = 2  # every exported surface but the Smoke has a material record
 
 # ---------------------------------------------------------------- materials
 
@@ -104,6 +108,10 @@ def tiles(axes, size, c1, c2, grout, mortar=0.04):
         inv.inputs[0].default_value = 1.0
         L.new(brick(N, L).outputs["Fac"], inv.inputs[1])
         return inv.outputs[0]
+    # mortar smooth is the node's default; material() reads the real one off the node
+    color.wid_pattern = height.wid_pattern = {
+        "kind": "tiles", "plane": list(axes), "size_m": size, "mortar_m": round(mortar * size, 6),
+        "mortar_smooth": 0.1, "color_a": c1, "color_b": c2, "grout": grout}
     return color, height
 
 
@@ -122,6 +130,7 @@ def speckle(base, fleck, scale=9.0):
         ramp.color_ramp.elements[1].color = (*base, 1)
         L.new(nz.outputs["Fac"], ramp.inputs[0])
         return ramp.outputs["Color"]
+    tex.wid_pattern = {"kind": "speckle", "threshold": 0.36, "base": base, "fleck": fleck}
     return tex
 
 
@@ -145,6 +154,9 @@ def wiped(N, L):
     return mr.outputs["Result"]
 
 
+wiped.wid_pattern = {"kind": "wiped", "stretch": (0.35, 0.12, 1.0), "from": (0.35, 0.7), "to": (0.03, 0.22)}
+
+
 def mottled(base, dark, scale=0.25):
     """Emulsion that has had a family against it: slow patches of a darker tone."""
     def tex(N, L):
@@ -160,6 +172,7 @@ def mottled(base, dark, scale=0.25):
         ins[0].default_value = (*base, 1)
         ins[1].default_value = (*dark, 1)
         return [s for s in mix.outputs if s.type == "RGBA"][0]
+    tex.wid_pattern = {"kind": "mottled", "base": base, "dark": dark}
     return tex
 
 
@@ -171,6 +184,7 @@ def checker(size, c1, c2):
         ch.inputs["Color2"].default_value = (*c2, 1)
         L.new(world_tex_coord(N, L, 1.0 / size), ch.inputs["Vector"])
         return ch.outputs["Color"]
+    tex.wid_pattern = {"kind": "checker", "size_m": size, "color_a": c1, "color_b": c2}
     return tex
 
 
@@ -195,6 +209,8 @@ def stripes(base, stripe, axis="Z", period=1.2, width=0.18):
         ins[0].default_value = (*base, 1)
         ins[1].default_value = (*stripe, 1)
         return [s for s in mix.outputs if s.type == "RGBA"][0]
+    tex.wid_pattern = {"kind": "stripes", "axis": axis, "period_m": period, "width_m": width,
+                       "base": base, "stripe": stripe}
     return tex
 
 
@@ -240,6 +256,10 @@ def pan_base(N, L):
     t_in[1].default_value = (0.40, 0.25, 0.12, 1)
     return [s for s in tint.outputs if s.type == "RGBA"][0]
 
+
+pan_base.wid_pattern = {"kind": "pan_base", "rings_scale": 4.0, "rings_distortion": 0.4,
+                        "heat_from": 0.35, "heat_to": 0.95, "steel_a": (0.66, 0.66, 0.64),
+                        "steel_b": (0.52, 0.52, 0.50), "scorch": (0.40, 0.25, 0.12)}
 
 wall_tile_c, wall_tile_h = tiles("YZ", 1.0, (0.80, 0.80, 0.77), (0.78, 0.79, 0.76), (0.42, 0.41, 0.38))
 end_tile_c, end_tile_h = tiles("XZ", 1.0, (0.80, 0.80, 0.77), (0.78, 0.79, 0.76), (0.42, 0.41, 0.38))
