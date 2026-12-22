@@ -6,6 +6,7 @@ Builds a throwaway scene in memory; never saves a file.
 """
 import json
 import os
+import re
 
 import bmesh
 import bpy
@@ -128,6 +129,259 @@ check(erode_to_godot([1, 2.0, -1]) == {"axis": 2, "min": 2.0, "anchor": -1}, "y 
 line = [(0, 0, 0), (0, -10, 0), (5, -10, 0)]
 check(abs(polyline_offset(line, (5, -10, 0)) - 15.0) < 1e-9, "progress at the end = arc length")
 check(abs(polyline_offset(line, (1, -4, 0)) - 4.0) < 1e-9, "progress projects onto the nearest segment")
+
+# ---- sidecar v2 materials (#24): pattern tags, material() records, build_sidecar v2
+def same(a, b):
+    """Equal JSON values, numbers to float32 precision (node sockets store floats)."""
+    if isinstance(b, dict):
+        return isinstance(a, dict) and set(a) == set(b) and all(same(a[k], b[k]) for k in b)
+    if isinstance(b, (list, tuple)):
+        return isinstance(a, (list, tuple)) and len(a) == len(b) and all(map(same, a, b))
+    if isinstance(b, bool) or b is None or isinstance(b, str):
+        return type(a) is type(b) and a == b
+    return type(a) in (int, float) and abs(a - b) <= 1e-6
+
+
+def rec_of(m):
+    return json.loads(m["wid_material"]) if "wid_material" in m else None
+
+
+def part(rec, key):
+    return (rec or {}).get(key)
+
+
+def tag_of(cb):
+    """The callback's wid_pattern as JSON, without `noise` (checked on the record, against the node)."""
+    tag = getattr(cb, "wid_pattern", None)
+    if tag is None:
+        return None
+    return {k: v for k, v in json.loads(json.dumps(tag)).items() if k != "noise"}
+
+
+def node_noise(m, scale):
+    for n in m.node_tree.nodes:
+        if n.bl_idname == "ShaderNodeTexNoise" and abs(n.inputs["Scale"].default_value - scale) < 1e-6:
+            return {k: n.inputs[k.title()].default_value
+                    for k in ("scale", "detail", "roughness", "lacunarity", "distortion")}
+    return "no noise node at scale %s" % scale
+
+
+def node_input(m, idname, socket):
+    return next(n for n in m.node_tree.nodes if n.bl_idname == idname).inputs[socket].default_value
+
+
+def source(name):
+    with open(os.path.join(BUILD, name), encoding="utf-8") as f:
+        return f.read()
+
+
+def between(src, start, end):
+    return src[src.index(start):src.index(end)]
+
+
+# the kitchen's own materials section (helpers, M, MAGNET_M), without building the kitchen
+reset_scene("SelfTestMaterials")
+kitchen_src = source("kitchen.py")
+kit = dict(globals())
+exec(next(ln for ln in kitchen_src.splitlines() if ln.startswith("AMBER = ")), kit)
+exec(between(kitchen_src, "# " + "-" * 64 + " materials", "# " + "-" * 64 + " local geometry helpers"), kit)
+
+# every helper tags what it returns with the builder's literals (distinct args: nothing hardcoded)
+C1, C2, C3 = (0.11, 0.12, 0.13), (0.21, 0.22, 0.23), (0.31, 0.32, 0.33)
+t_col, t_height = kit["tiles"]("XZ", 2.0, C1, C2, C3, mortar=0.05)
+tags = {
+    "tiles": (t_col, {"kind": "tiles", "plane": ["X", "Z"], "size_m": 2.0, "mortar_m": 0.1,
+                      "mortar_smooth": 0.1, "color_a": C1, "color_b": C2, "grout": C3}),
+    "speckle": (kit["speckle"](C1, C2, scale=7.0), {"kind": "speckle", "threshold": 0.36, "base": C1, "fleck": C2}),
+    "mottled": (kit["mottled"](C1, C2, scale=0.5), {"kind": "mottled", "base": C1, "dark": C2}),
+    "checker": (kit["checker"](2.5, C1, C2), {"kind": "checker", "size_m": 2.5, "color_a": C1, "color_b": C2}),
+    "stripes": (kit["stripes"](C1, C2, "Y", period=3.0, width=0.4),
+                {"kind": "stripes", "axis": "Y", "period_m": 3.0, "width_m": 0.4, "base": C1, "stripe": C2}),
+    "pan_base": (kit["pan_base"], {"kind": "pan_base", "rings_scale": 4.0, "rings_distortion": 0.4,
+                                   "heat_from": 0.35, "heat_to": 0.95, "steel_a": (0.66, 0.66, 0.64),
+                                   "steel_b": (0.52, 0.52, 0.50), "scorch": (0.40, 0.25, 0.12)}),
+    "wiped": (kit["wiped"], {"kind": "wiped", "stretch": [0.35, 0.12, 1.0], "from": [0.35, 0.7],
+                             "to": [0.03, 0.22]}),
+}
+for kind, (cb, want) in tags.items():
+    check(same(tag_of(cb), want), f"{kind}: wid_pattern tag, got {tag_of(cb)}")
+
+# material() stores the complete record
+RECORD_KEYS = {"pattern", "roughness", "roughness_pattern", "bump", "metallic", "coat", "coat_roughness",
+               "transmission", "emission", "emission_color", "memory", "practical", "detail"}
+flat = material("P_plain", (0.1, 0.2, 0.3), rough=0.25, metal=0.6, coat=0.4, transmission=0.7)
+r = rec_of(flat)
+want = {"pattern": {"kind": "plain", "color": [0.1, 0.2, 0.3]}, "roughness": 0.25, "roughness_pattern": None,
+        "bump": None, "metallic": 0.6, "coat": 0.4,
+        "coat_roughness": flat.node_tree.nodes["Principled BSDF"].inputs["Coat Roughness"].default_value,
+        "transmission": 0.7, "emission": 0.0, "emission_color": [0.1, 0.2, 0.3], "memory": False,
+        "practical": False, "detail": None}
+check(same(r, want), f"material() with no texture records a complete plain record, got {r}")
+r = rec_of(material("P_glow", C1, emission=3.0, emit_color=C2, memory=True, practical=True))
+check([part(r, k) for k in ("emission", "emission_color", "memory", "practical")] == [3.0, list(C2), True, True],
+      f"emission, emit_color, memory and practical are recorded, got {r}")
+r = rec_of(material("P_dark_emitter", C1, emit_color=C2))
+check(same(part(r, "emission_color"), C2), f"emission_color = emit_color even at emission 0, got {r}")
+
+for kind, scale in (("speckle", 7.0), ("mottled", 0.5), ("pan_base", 3.0)):
+    cb, tag = tags[kind]
+    m = material("P_" + kind, C3, base_tex=cb)
+    want = dict(tag, noise=node_noise(m, scale))
+    got = part(rec_of(m), "pattern")
+    check(same(got, json.loads(json.dumps(want))), f"{kind}: recorded pattern with the node's noise, got {got}")
+for kind in ("checker", "stripes"):
+    got = part(rec_of(material("P_" + kind, C3, base_tex=tags[kind][0])), "pattern")
+    check(same(got, json.loads(json.dumps(tags[kind][1]))), f"{kind}: recorded pattern, got {got}")
+m = material("P_wiped", C3, rough_tex=kit["wiped"])
+got = part(rec_of(m), "roughness_pattern")
+check(same(got, dict(tags["wiped"][1], noise=node_noise(m, 2.0))),
+      f"wiped: recorded roughness pattern with the node's noise, got {got}")
+m = material("P_tiles", C3, base_tex=t_col, bump=t_height)
+r = rec_of(m)
+want = dict(tags["tiles"][1], mortar_smooth=node_input(m, "ShaderNodeTexBrick", "Mortar Smooth"))
+check(same(part(r, "pattern"), json.loads(json.dumps(want))), f"tiles: recorded pattern, got {r}")
+want = {"strength": node_input(m, "ShaderNodeBump", "Strength"),
+        "distance_m": node_input(m, "ShaderNodeBump", "Distance")}
+check(same(part(r, "bump"), want), f"tiles: recorded bump from the Bump node, got {part(r, 'bump')}")
+
+
+def bare_tex(N, L):
+    return N.new("ShaderNodeTexNoise").outputs["Fac"]
+
+
+# what the schema cannot say leaves no record (export then fails; the school must still build)
+for what, kwargs in (("untagged base_tex", {"base_tex": bare_tex}), ("untagged rough_tex", {"rough_tex": bare_tex}),
+                     ("untagged bump over tiles", {"base_tex": t_col, "bump": bare_tex}),
+                     ("bump on a plain colour", {"bump": t_height}),
+                     ("bump on speckle", {"base_tex": tags["speckle"][0], "bump": t_height})):
+    m = material("N_" + what, C1, **kwargs)
+    check("wid_material" not in m, f"{what}: must leave no record, got {rec_of(m)}")
+
+# the kitchen's real materials: all recorded, and the schema comment's three examples
+kit_mats = [m for v in kit["M"].values() for m in (v if isinstance(v, list) else [v])] + kit["MAGNET_M"]
+missing = [m.name for m in kit_mats if set(rec_of(m) or {}) != RECORD_KEYS]
+check(missing == [], f"kitchen materials without a complete record: {missing}")
+wt = kit["M"]["worktop"]
+base = {"roughness_pattern": None, "bump": None, "metallic": 0.0, "coat": 0.0, "coat_roughness": 0.03,
+        "transmission": 0.0, "emission": 0.0, "memory": False, "practical": False, "detail": None}
+examples = {
+    "worktop": dict(base, roughness=0.5, coat=0.5, emission_color=[0.6, 0.58, 0.54],
+                    pattern={"kind": "speckle", "threshold": 0.36, "noise": node_noise(wt, 9.0),
+                             "base": [0.60, 0.58, 0.54], "fleck": [0.36, 0.35, 0.33]},
+                    roughness_pattern=dict(tags["wiped"][1], noise=node_noise(wt, 2.0))),
+    "tile": dict(base, roughness=0.12, bump={"strength": 0.25, "distance_m": 1.0},
+                 emission_color=[0.8, 0.8, 0.77],
+                 pattern={"kind": "tiles", "plane": ["Y", "Z"], "size_m": 1.0, "mortar_m": 0.04,
+                          "mortar_smooth": 0.1, "color_a": [0.80, 0.80, 0.77], "color_b": [0.78, 0.79, 0.76],
+                          "grout": [0.42, 0.41, 0.38]}),
+    "bulb": dict(base, roughness=0.5, emission=40.0, emission_color=[1.0, 0.5, 0.15], practical=True,
+                 pattern={"kind": "plain", "color": [1.0, 0.8, 0.5]}),
+}
+for key, want in examples.items():
+    got = rec_of(kit["M"][key])
+    check(same(got, want), f"kitchen {key}: schema example record, got {got}")
+
+# which place writes v2: the scene prop wid_sidecar (absent = 1)
+SETS_V2 = re.compile(r"""\[["']wid_sidecar["']\]\s*=\s*2\b""")
+check(SETS_V2.search(kitchen_src) is not None, 'kitchen.py sets the scene prop wid_sidecar = 2')
+check(SETS_V2.search(source("school.py")) is None, "school.py stays on sidecar v1")
+
+
+def place_scene(version):
+    """Floor (two materials), the same with records listed against mesh order, an explicit collider,
+    DRESS and MEMORY surfaces (mesh and text), the hand-built Smoke, and record-less bystanders."""
+    sc = reset_scene("SelfTestPlace")
+    sc["wid_line"] = False
+    if "wid_sidecar" in sc:
+        del sc["wid_sidecar"]
+    if version is not None:
+        sc["wid_sidecar"] = version
+    m = {n: material(n, C1) for n in ("A", "B", "LeafM", "DressM", "TextM", "MemM", "NoneM")}
+    spawn = bpy.data.objects.new("SPAWN", None)
+    spawn.location = (0.0, 0.0, 10.0)
+    coll("COURSE").objects.link(spawn)
+    boxes_object("Floor", [((0, 0, 8.8), (4, 4, 0.4), 1), ((0, -6, 8.8), (4, 4, 0.4), 0)],
+                 [m["A"], m["B"]], "PLAY", role="floor")
+    swap = boxes_object("Swap", [((8, 0, 8.8), (4, 4, 0.4), 0), ((8, -6, 8.8), (4, 4, 0.4), 1)],
+                        [m["A"], m["B"]], "PLAY", role="floor", erode=(0, 2.0, 0))
+    swap["wid_boxes"] = json.dumps(json.loads(swap["wid_boxes"])[::-1])
+    leaf = boxes_object("Leaf", [((-8, 0, 9), (2, 2, 2), 0)], [m["LeafM"]], "PLAY")
+    explicit_colliders(leaf, [((-8, 0, 9), (1, 1, 1))], "prop")
+    box("Veil", (0, 0, 20), (1, 1, 1), m["NoneM"], "PLAY", role="none")
+    box("Deco", (0, 0, 15), (1, 1, 1), m["DressM"], "DRESS")
+    box("Keep", (0, 0, 16), (1, 1, 1), m["MemM"], "MEMORY")
+    text("Note", "x", (0, 0, 17), (0, 0, 0), 1.0, m["TextM"], "DRESS")
+    smoke = bpy.data.materials.new("Smoke")
+    box("Smoke", (0, 0, 22), (2, 2, 2), smoke, "DRESS")
+    bpy.data.materials.new("Unused")
+    box("Lamp", (0, 0, 30), (1, 1, 1), bpy.data.materials.new("LightM"), "LIGHT")
+    bpy.context.view_layer.update()
+    return m
+
+
+def sidecar_of():
+    """(top, sidecar, None), or (None, None, message) when the export refuses or crashes."""
+    play = {o.name: o for o in bpy.data.collections["PLAY"].all_objects}
+    records = [(f"{o.name}_{i}", r) for o in play.values() if "wid_boxes" in o
+               for i, r in enumerate(json.loads(o["wid_boxes"]))]
+    try:
+        top, side = build_sidecar("selftest", play, records)
+        return top, json.loads(json.dumps(side)), None
+    except ExportError as exc:
+        return None, None, str(exc)
+
+
+# v1 (the school): the shape it has today, and no record is required
+for version in (None, 1):
+    place_scene(version)
+    box("Old", (0, 0, 25), (1, 1, 1), bpy.data.materials.new("NoRecord"), "DRESS")
+    _, side, err = sidecar_of()
+    check(err is None and list(side) == ["version", "place", "frame", "boxes", "path", "spawn", "markers", "fall_y"]
+          and side["version"] == 1 and all("material" not in b for b in side["boxes"]),
+          f"wid_sidecar {version}: v1 shape, got {err or side}")
+
+# v2
+mats = place_scene(2)
+top, side, err = sidecar_of()
+side = side or {}
+check(err is None, f"v2 export of a fully recorded place succeeds (Smoke excluded): {err}")
+check(side.get("version") == 2, f"wid_sidecar 2 writes version 2, got {side.get('version')}")
+frame = side.get("pattern_frame") or {}
+check(top is not None and frame == {"origin": to_godot((0, 0, 0), top), "axes": ["-x", "z", "y"]},
+      f"pattern_frame at top {top}, got {frame}")
+if frame:
+    P = (3.0, -7.0, 11.0)
+    d = [a - b for a, b in zip(to_godot(P, top), frame["origin"])]
+    back = [(-1 if a[0] == "-" else 1) * d["xyz".index(a[-1])] for a in frame["axes"]]
+else:
+    back = None
+check(back is not None and near(back, (3.0, -7.0, 11.0)), f"pattern_frame maps Godot back to Blender, got {back}")
+got = {b["name"]: b.get("material", "<absent>") for b in side.get("boxes", [])}
+check([got.get("Floor_0"), got.get("Floor_1")] == ["B", "A"], f"box material from its material_index, got {got}")
+# Swap's records run against its mesh: Swap_0 is the y=-6 island (slot 1), Swap_1 the y=0 one (slot 0)
+check([got.get("Swap_0"), got.get("Swap_1")] == ["B", "A"], f"box material from its own mesh island, got {got}")
+check(got.get("Leaf_0", "<absent>") is None, f"an explicit collider has material null, got {got}")
+written = side.get("materials") or {}
+for name, m in mats.items():
+    check(name in written and written[name] == rec_of(m), f"materials holds {name}'s record, got {written.get(name)}")
+check("materials" in side and "Smoke" not in written, "materials has no Smoke record")
+
+# an exported surface without a record fails the export, naming material and object
+for where in ("PLAY", "DRESS", "MEMORY", "text", "explicit"):
+    place_scene(2)
+    bad = bpy.data.materials.new("Bad_" + where)
+    name = "Culprit_" + where
+    if where == "text":
+        text(name, "x", (0, 0, 25), (0, 0, 0), 1.0, bad, "DRESS")
+    elif where == "explicit":
+        ob = boxes_object(name, [((0, 0, 25), (2, 2, 2), 0)], [bad], "PLAY")
+        explicit_colliders(ob, [((0, 0, 25), (1, 1, 1))], "prop")
+    else:
+        box(name, (0, 0, 25), (1, 1, 1), bad, where, role="prop" if where == "PLAY" else None)
+    bpy.context.view_layer.update()
+    _, _, err = sidecar_of()
+    check(err is not None and bad.name in err and name in err,
+          f"record-less material on a {where} surface fails naming it and the object, got {err}")
 
 if FAILS:
     raise SystemExit("SELFTEST FAILED (%d):\n  " % len(FAILS) + "\n  ".join(FAILS))
