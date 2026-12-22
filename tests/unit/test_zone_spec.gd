@@ -401,6 +401,15 @@ func test_the_shipped_kitchen_and_school_sidecars_parse_clean() -> void:
 	assert_false(school.has_line)
 
 
+## The kitchen's materials with a pattern; every other record is a plain colour.
+const KITCHEN_MATERIALS := 73
+const KITCHEN_PATTERNS := {
+	"Worktop": "speckle", "WallTile": "tiles", "WallTileEnd": "tiles", "WallPaint": "mottled",
+	"FloorVinyl": "checker", "CalendarPhoto": "stripes", "TeaTowel": "stripes",
+	"TeaTowelFlat": "stripes", "PanBase": "pan_base",
+}
+
+
 func test_the_shipped_kitchen_sidecar_is_v2_and_every_record_builds() -> void:
 	var path := "res://data/course/02-kitchen.json"
 	assert_eq(int(JSON.parse_string(FileAccess.get_file_as_string(path))["version"]), 2)
@@ -409,11 +418,16 @@ func test_the_shipped_kitchen_sidecar_is_v2_and_every_record_builds() -> void:
 	if spec.materials == null:
 		return
 	assert_eq(spec.materials.errors, [] as Array[String])
-	assert_gt(spec.materials.materials.size(), 0)
+	assert_eq(spec.materials.materials.size(), KITCHEN_MATERIALS)
+	for material_name in KITCHEN_PATTERNS:
+		assert_true(spec.materials.has(material_name), material_name)
 	for material_name in spec.materials.materials:
 		var built := PatternMaterial.build(spec.materials.materials[material_name], spec.materials)
 		assert_not_null(built.shader, material_name)
-		assert_not_null(built.get_shader_parameter("pattern_kind"), material_name)
+		var kind: String = KITCHEN_PATTERNS.get(material_name, "plain")
+		assert_eq(
+			built.get_shader_parameter("pattern_kind"), PatternMaterial.PATTERN_IDS[kind], material_name
+		)
 
 
 # --- sidecar v2: materials (issue #24) -------------------------------------------------------
