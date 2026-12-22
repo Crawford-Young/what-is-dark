@@ -284,7 +284,7 @@ func test_a_ceiling_roled_box_is_validated_but_leaves_the_floor_graph() -> void:
 	assert_true(fired, "an erodable tag on a ceiling must fire — cold-review finding 5")
 
 
-## #46: an `obstacle` (4.1a role: pillars, hurdle bars, arch lintels) is something to clear or
+## #46: an `obstacle` (4.1a role: screens of pillars, sills and lintels) is something to clear or
 ## dodge, never a floor — a squat one (height < footprint) would otherwise pass `_traversable`
 ## and grow false spans. A flat shipped tile stands in as the victim, as for the ceiling.
 func test_an_obstacle_roled_box_never_enters_the_floor_graph() -> void:
@@ -401,10 +401,6 @@ func test_the_chasm_grows_at_the_shipped_rate_from_the_first_loop() -> void:
 	assert_almost_eq(float((chasms[0] as Dictionary)["gap"]), 1.5, CourseLaw.EPS)
 
 
-## The binding invariant of the whole perforation design: at `world_scale(0)` the tiles abut
-## exactly and reproduce the shipped solid box. Both numbers are measured live — the lane extent is
-## erosion-invariant by design (outer tiles pin the outer edges) while the solid metres inside it
-## shrink — so this compares two independent reads, not a value against a cached copy of itself.
 ## Ruling #27: a checkpoint is relief. Marker 16 stands ON `G7Exit`'s solid (z −1140, box
 ## −1138.2..−1157.2) between the G7 approach and the #34 triple, so the triple's first span
 ## carries the break even though no marker floats inside its gap — a gap-only marker test
@@ -432,6 +428,10 @@ func test_lane_rows_carry_their_tile_count() -> void:
 	assert_eq(counts, {"L": 2, "M": 3, "R": 3})
 
 
+## The binding invariant of the whole perforation design: at `world_scale(0)` the tiles abut
+## exactly and reproduce the shipped solid box. Both numbers are measured live — the lane extent is
+## erosion-invariant by design (outer tiles pin the outer edges) while the solid metres inside it
+## shrink — so this compares two independent reads, not a value against a cached copy of itself.
 func test_loop_zero_is_seamless_and_plateau_is_not() -> void:
 	var audit := _audit()
 	var shipped: Dictionary = _by_id(audit.survey_boxes(0), "floors", "id")["Sh6Exit"]
@@ -717,15 +717,15 @@ func test_erosion_never_touches_a_wall_or_a_ramp() -> void:
 		assert_false(erodable.has(name_of), "%s must never erode" % name_of)
 
 
+func test_audit_findings_match_the_pinned_baseline() -> void:
+	await _assert_findings_match_the_baseline(_slice)
+
+
 ## The baseline gate — builds the SAME deduped `law:subject` key set the CLI builds, including
 ## disagreements at every loop, against the real manifest (not the fixture). RED until T8 declares
 ## the course and T9 authors the baseline; do not weaken. The key-set construction duplicates
 ## `audit_cli.gd` VERBATIM on purpose: this copy is CI's independent pin of the CLI's gate, and
 ## DRYing the two into one helper would retire that independence.
-func test_audit_findings_match_the_pinned_baseline() -> void:
-	await _assert_findings_match_the_baseline(_slice)
-
-
 func _assert_findings_match_the_baseline(course: Course) -> void:
 	var audit := CourseAudit.new(course)
 	assert_eq(audit.assert_setup(), [] as Array[String])

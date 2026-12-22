@@ -34,9 +34,9 @@ func test_the_sheet_stands_at_the_voids_progress() -> void:
 
 
 ## The lab's own advance() call site, guarded like the courses' (test_course_void.gd). The rider is
-## parked inside loop 0's opening stretch, so only the selected loop reaching advance() can move the void: at loop 2 the
-## stall branch moves it, and a dropped or hard-coded loop argument (loop 0) freezes it, exactly
-## like the negative control.
+## parked inside loop 0's opening stretch, so only the selected loop reaching advance() can move the
+## void: at loop 2 the stall branch moves it, and a dropped or hard-coded loop argument (loop 0)
+## freezes it, exactly like the negative control.
 func _lab_void_motion(loop: int) -> float:
 	var lab: Node3D = load("res://scenes/pursuit_lab.tscn").instantiate()
 	add_child_autofree(lab)

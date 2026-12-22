@@ -662,8 +662,6 @@ func _slab(box_name: String, x: Vector2, z: Vector2, top := 0.0) -> void:
 
 func _line(points: Array) -> void:
 	var curve := Curve3D.new()
-	# Nothing reads the line's up vectors, and Godot errors baking them on some vertical turns.
-	curve.up_vector_enabled = false
 	for point in points:
 		curve.add_point(point)
 	(_zone.get_node("CoursePath") as Path3D).curve = curve
