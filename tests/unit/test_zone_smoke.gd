@@ -219,11 +219,11 @@ func test_the_audit_sees_the_gap_grow_from_2_to_6_metres() -> void:
 		assert_almost_eq(float(spans.get("Slab_0>Slab_1", -1.0)), float(case[1]), 0.001)
 
 
-# --- the kitchen -------------------------------------------------------------------------------
+# --- the kitchen look lab -------------------------------------------------------------------------------
 
 
-func test_the_kitchen_scene_builds_from_its_sidecar() -> void:
-	var kitchen := load(Kitchen.SCENE_PATH).instantiate() as Kitchen
+func test_the_kitchen_look_scene_builds_from_its_sidecar() -> void:
+	var kitchen := load(KitchenLook.SCENE_PATH).instantiate() as KitchenLook
 	add_child_autofree(kitchen)
 	await wait_physics_frames(2)
 	assert_eq(kitchen.course_spec().validate(), [] as Array[String])
@@ -402,14 +402,14 @@ func test_a_v1_zone_keeps_its_imported_materials() -> void:
 	assert_push_error_count(0)
 
 
-## The real kitchen: each art surface is matched by node path and surface index to the material
+## The dressed 10x kitchen: each art surface is matched by node path and surface index to the material
 ## the glb imported there, and each redrawn box to its sidecar `material`.
-func test_the_kitchen_draws_every_surface_with_its_pattern_material() -> void:
-	var packed := load(Kitchen.ART_PATH) as PackedScene
-	var kitchen := load(Kitchen.SCENE_PATH).instantiate() as Kitchen
+func test_the_kitchen_look_draws_every_surface_with_its_pattern_material() -> void:
+	var packed := load(KitchenLook.ART_PATH) as PackedScene
+	var kitchen := load(KitchenLook.SCENE_PATH).instantiate() as KitchenLook
 	add_child_autofree(kitchen)
 	await wait_physics_frames(2)
-	var sidecar := ZoneSpec.load_files(Kitchen.SIDECAR_PATH, Kitchen.DECL_PATH)
+	var sidecar := ZoneSpec.load_files(KitchenLook.SIDECAR_PATH, KitchenLook.DECL_PATH)
 	var stripped := sidecar.eroding_objects()
 	var imported := packed.instantiate()
 	var art := kitchen.get_node("Art")
@@ -441,7 +441,7 @@ func test_the_kitchen_draws_every_surface_with_its_pattern_material() -> void:
 	imported.free()
 
 	var records := {}
-	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Kitchen.SIDECAR_PATH))
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(KitchenLook.SIDECAR_PATH))
 	for entry in raw["boxes"]:
 		records[entry["name"]] = str(entry["material"])
 	var boxes := 0
@@ -596,8 +596,8 @@ func test_the_slice_keeps_every_pinned_edge_bit_identical_at_every_loop() -> voi
 	_assert_pinned_edges_hold(slice, "slice")
 
 
-func test_the_kitchen_keeps_every_pinned_edge_bit_identical_at_every_loop() -> void:
-	var kitchen := load(Kitchen.SCENE_PATH).instantiate() as Kitchen
+func test_the_kitchen_look_keeps_every_pinned_edge_bit_identical_at_every_loop() -> void:
+	var kitchen := load(KitchenLook.SCENE_PATH).instantiate() as KitchenLook
 	add_child_autofree(kitchen)
 	await wait_physics_frames(2)
 	_assert_pinned_edges_hold(kitchen, "kitchen")
@@ -610,17 +610,17 @@ func test_rays_on_every_slice_pinned_edge_hit_at_every_loop() -> void:
 	await _assert_rays_on_pinned_edges_hit(slice, "slice")
 
 
-func test_rays_on_every_kitchen_pinned_edge_hit_at_every_loop() -> void:
-	var kitchen := load(Kitchen.SCENE_PATH).instantiate() as Kitchen
+func test_rays_on_every_kitchen_look_pinned_edge_hit_at_every_loop() -> void:
+	var kitchen := load(KitchenLook.SCENE_PATH).instantiate() as KitchenLook
 	add_child_autofree(kitchen)
 	await wait_physics_frames(2)
 	await _assert_rays_on_pinned_edges_hit(kitchen, "kitchen")
 
 
-## #26 place control on the kitchen: the 6 m path-relative fall from its sidecar, its own fog
+## #26 place control on the look lab: the 6 m path-relative fall from its sidecar, its own fog
 ## (0.0025 /m), a sheet sized to the 100x room, and its chasm and barrier lips out of wall rides.
-func test_the_kitchen_carries_its_place_control() -> void:
-	var kitchen := load(Kitchen.SCENE_PATH).instantiate() as Kitchen
+func test_the_kitchen_look_carries_its_place_control() -> void:
+	var kitchen := load(KitchenLook.SCENE_PATH).instantiate() as KitchenLook
 	add_child_autofree(kitchen)
 	await wait_physics_frames(2)
 	assert_eq(kitchen.course_spec().fall_depth, 6.0)

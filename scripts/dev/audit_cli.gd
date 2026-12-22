@@ -12,7 +12,6 @@ const DEFAULT_COURSE := "slice"
 static func courses() -> Dictionary:
 	return {
 		"slice": func() -> CourseSpec: return Slice.spec(),
-		"kitchen": func() -> CourseSpec: return Kitchen.spec(),
 	}
 
 

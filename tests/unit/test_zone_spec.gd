@@ -388,9 +388,9 @@ func test_load_reads_the_fixture_pair() -> void:
 
 
 ## The shipped sidecars are the contract's real inputs; both must parse clean against it.
-func test_the_shipped_kitchen_and_school_sidecars_parse_clean() -> void:
+func test_the_shipped_kitchen_look_and_school_sidecars_parse_clean() -> void:
 	var kitchen := ZoneSpec.load_files(
-		"res://data/course/02-kitchen.json", "res://data/course/02-kitchen.declarations.json"
+		"res://data/course/02-kitchen-look.json", "res://data/course/02-kitchen-look.declarations.json"
 	)
 	assert_eq(kitchen.errors, [] as Array[String])
 	assert_true(kitchen.has_line)
@@ -401,7 +401,7 @@ func test_the_shipped_kitchen_and_school_sidecars_parse_clean() -> void:
 	assert_false(school.has_line)
 
 
-## The kitchen's 73 materials: 9 with a pattern, 64 plain colours.
+## The look lab's 73 materials: 9 with a pattern, 64 plain colours.
 const KITCHEN_PATTERNS := {
 	"Worktop": "speckle", "WallTile": "tiles", "WallTileEnd": "tiles", "WallPaint": "mottled",
 	"FloorVinyl": "checker", "CalendarPhoto": "stripes", "TeaTowel": "stripes",
@@ -419,10 +419,12 @@ const KITCHEN_PLAIN := (
 )
 
 
-func test_the_shipped_kitchen_sidecar_is_v2_and_every_record_builds() -> void:
-	var path := "res://data/course/02-kitchen.json"
+func test_the_shipped_kitchen_look_sidecar_is_v2_and_every_record_builds() -> void:
+	var path := "res://data/course/02-kitchen-look.json"
 	assert_eq(int(JSON.parse_string(FileAccess.get_file_as_string(path))["version"]), 2)
-	var spec := ZoneSpec.load_files(path, "res://data/course/02-kitchen.declarations.json")
+	var spec := ZoneSpec.load_files(
+		path, "res://data/course/02-kitchen-look.declarations.json"
+	)
 	assert_not_null(spec.materials)
 	if spec.materials == null:
 		return

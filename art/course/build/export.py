@@ -55,7 +55,7 @@ EPS = 1e-4            # metres: a record matches its island to a tenth of a mill
 MARKER_SNAP = 0.5     # metres: a MARKER_n empty sits on the LINE
 FALL_DEPTH = 6.0      # metres: under the line (zone) or the lowest ridden top (fall_y) is a fall
 NOT_RIDDEN = ("ride_wall", "prop", "ceiling")   # roles left out of fall_y: walls, ceilings, props
-# Props are left out although the line may ride their tops: the 10x kitchen has a floor prop at
+# Props are left out although the line may ride their tops: the 10x look kitchen has a floor prop at
 # -8.2 m that is no route surface. A place whose lowest ridden surface is a prop revisits this.
 SPAWN_UP = 1.0        # the SPAWN empty stands this far over its surface, as respawns do
 MARKER_FOOTING = 0.1  # metres: a marker's respawn point sits on its slab, never above it

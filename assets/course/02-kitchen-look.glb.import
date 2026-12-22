@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://rlb3yk50fvmw"
-path="res://.godot/imported/02-kitchen.glb-5e9fb5c969d74476362c696d46a6127f.scn"
+path="res://.godot/imported/02-kitchen-look.glb-2d1eb9670e57096ca1d6e9e41d418f78.scn"
 
 [deps]
 
-source_file="res://assets/course/02-kitchen.glb"
-dest_files=["res://.godot/imported/02-kitchen.glb-5e9fb5c969d74476362c696d46a6127f.scn"]
+source_file="res://assets/course/02-kitchen-look.glb"
+dest_files=["res://.godot/imported/02-kitchen-look.glb-2d1eb9670e57096ca1d6e9e41d418f78.scn"]
 
 [params]
 
