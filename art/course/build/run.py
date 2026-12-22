@@ -1,7 +1,7 @@
 """Background entry: blender -b <place>.blend --python build/run.py -- <builder> [render <outdir> <cam>:<loop> ...]
 or                  blender -b <place>.blend --python-exit-code 1 --python build/run.py -- <builder> export
 
-<builder> is a builder name in this folder (kitchen_look, school) or a path to a .py builder. The
+<builder> is a builder name in this folder (kitchen, kitchen_look, school) or a path to a .py builder. The
 builder wipes the file, rebuilds the place and saves it; export (export.py) then writes the
 place's glb and sidecar, and fails the run on any validation error."""
 import os

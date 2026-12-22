@@ -43,8 +43,8 @@ back in the second person, and its swallow lines come from these events.
 - **Ant scale, 3–5 minutes** (user rulings, 2026-10-23, #23 feel-ride). Every place is
   built at ant scale (≥ 100×; the rider's movement is unchanged, the world grows) and
   takes 3–5 minutes to ride. This replaces the ten-minute-lap spec's ~90 s per place. The
-  school (corridor scale) and the kitchen as built below (10×) predate the ruling; the
-  kitchen is rebuilt in #26.
+  school (corridor scale) predates the ruling; the kitchen is being rebuilt at 100× in #26
+  (its first greybox stretch is below).
 
 ## The fade, every loop
 
@@ -126,6 +126,55 @@ The birthday card is on the fridge above it.
 **Fade.** The fridge magnets and the card's writing go first, then the cooker-hood bulb.
 At plateau only the fridge light is left: cold, blue and open.
 
+**The course as built: greybox stretch 1 at 100× (#26 step 3, `just kitchen`).** Plain boxes,
+no dressing, built at `reset_scene(..., scale=100)`: about **730 m** of line, to be ridden for
+scale feel before the full ~2.8 km route. The floor is fragments in the void, so nothing but
+the route stands under you. Three straight legs, Godot frame (the spawn's rug top is y 0):
+
+1. **−z on the floor.** A 4 m-thick rug runs from the school door (the spawn, marker 0). A
+   **crack** opens across it at 75 m: 3.0 m at loop 0, 7.5 m at plateau (0.9 m a loop; the
+   near rug piece erodes back toward the spawn). Beside the counter (90 m tall, its body a
+   `floor`: its top is the worktop) the rug ends at 150 m on a **36 m gap** in the floor tiles,
+   with the bare floor 4 m lower beyond it. That gap is the **barrier**: wider than the
+   26.77 m top-speed reach on the flat, and wider than that reach off the 4 m drop
+   (34.9 m at 35.45 m/s). The only way over is the **mandatory wall ride** on the cupboard
+   doors: 2 m-proud ride walls of 25 m at most, with 1 m recesses between them (past the
+   0.7 m ride rays, so they break the shell run and the chain carries over them). At 11 m/s
+   the ride over 36 m sinks to 0.8 m above the far floor. The lip is split at an 8 m ride
+   lane by the doors (`RugEnd_0`, declared the `wall_ride`) and the rest (`RugEnd_1`,
+   declared the `barrier`), one verb per span. Turn left at 250 m, round the pedal bin.
+2. **−x on the floor.** A second crack (3.0 → 7.5 m), then the **mandatory climb**: a stair
+   of stacked slabs (books, at dressing) up to the chair seat, 22 risers of 2.05 m (under the
+   2.51 m jump) on 6 m treads, with a 12 m landing halfway. Each slab runs on to the seat
+   under the ones above, so no step reads as a span. The floor narrows to the stair's 24 m at
+   its foot, so a fall off its side is a fall. Turn right on the seat, 45 m up, round the
+   cereal box.
+3. **−z from the seat.** A second stair, 15 risers of 2 m with a landing, on a block standing
+   against the chair, up to the table top (75 m). The door is at 719 m, near the table's far
+   end.
+
+**The blocks inside the turns.** A pedal bin (24 m square) and a cereal box (16 m square) fill
+the inside of each turn from 7 m off the line. Windowed progress looks ±10 m along the line, so
+from further in it can't see the next leg: a rider cutting wide would hold one progress value
+and the void would read a stall. Round the far side of either block is a jump of more than 31 m.
+
+Nine markers stand on wide `marker_floor` slabs that never erode, 65–110 m apart (0, 95, 205,
+285, 350, 430, 516, 608, 684 m), none within 12 m of a turn. Every crack and barrier lip is
+`ride: false`, and so are both stairs with what they stand on and the two blocks. The near wall
+is solid only behind the rug; the room's other walls, the ceiling (240 m), the wall cupboards
+and the fridge are visual context, out of reach. `just audit kitchen` finds nothing (empty
+baseline).
+
+**Place control at 100× (#26 step 2b).** A rider is reset when more than **6 m under the
+line** at their progress (`fall_depth` 6, from the sidecar), not under one plane: a missed
+step on the stair is a reset, not a ride along the floor below. The sidecar's `fall_y` stays the
+backstop and the audit's ray depth, derived by the exporter as the lowest ridden top − 6 m
+(−10.0: the bare floor). Progress is **windowed** (±10 m of the last frame, reseeded at the
+marker on every respawn), so a stacked or neighbouring leg never captures it. Plateau fog is
+**0.0025 /m** (31 % fogged at 150 m, 71 % at 500 m). The void's sheet is 1000 × 480 × 500 m,
+reaching 240 m under the line; the route never doubles back, so the sheet never covers a leg
+ahead.
+
 **The look lab (#23, `just kitchen-look`).** The dressed 10× kitchen, no longer a place in the
 game: #26 rebuilds the place at 100×. The hob run (Godot −x) and the sink run (+x) face each other
 across the chasm, worktop top at 9 m. Each run is a fixed back slab (|x| 4.0–9.6, where the
@@ -140,18 +189,6 @@ back wall is **open** from the floor to the cupboards' underside (each gap ±1.0
 wall ride crosses a barrier: a rider who flies in falls and resets. Markers stand 0 / 40.3 /
 56.3 m along the line, and the door at 89.6 m is the landing by the rack. The calendar hangs on
 the sink-side wall across the first crossing.
-
-**Place control at 100× (#26 step 2b, ready for the rebuild).** A rider is reset when more
-than **6 m under the line** at their progress (`fall_depth` 6, from the sidecar), not under
-one plane: a counter miss 90 m up lands on the ridden floor 2.3 s later. The sidecar's
-`fall_y` stays the backstop and the audit's ray depth, derived by the exporter as the lowest
-ridden top − 6 m (−6.0 today: the worktops). Progress is **windowed** (±10 m of the last
-frame, reseeded at the marker on every respawn), so a stacked or neighbouring leg never
-captures it. Plateau fog is **0.0025 /m** (31 % fogged at 150 m, 71 % at 500 m), the void's
-sheet 1000 × 480 × 500 m reaching 240 m under the line, and every chasm and barrier lip
-(the six front strips and the five slab ends on a barrier) is `ride: false`, so its side face
-never carries a wall ride over the gap. The builder takes `reset_scene(..., scale=S)`; this
-10× kitchen still builds at the default S = 1.
 
 ---
 

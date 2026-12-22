@@ -34,8 +34,8 @@ still builds and renders, but only as a v1 sidecar. A builder whose exported sur
 records opts in to v2 with the scene prop `wid_sidecar` = 2 (absent = 1). At a place scale other than
 1 the record is scaled with what the nodes draw (_textured()), so its literals stay the room's metres.
 
-Scale (#26): reset_scene(name, scale=S) builds a place S times the school's (the 10x look
-kitchen stays at 1).
+Scale (#26): reset_scene(name, scale=S) builds a place S times the school's (the kitchen is
+at 100; the 10x look kitchen stays at 1).
 The rider never scales; the room does. So every look literal measured in the room's metres scales
 with it: bevel widths, texture scales, lamp radii, the void bite and its noise, the camera's far
 clip and the door pitch (doors()) x S; per-metre haze / S; lamp energy x S^2 (the same light over
