@@ -571,3 +571,18 @@ func test_the_v2_fade_is_parsed_and_its_defects_surface_in_the_zone_errors() -> 
 	var joined := _joined(ZoneSpec.parse(sidecar, {}))
 	assert_string_contains(joined, "light_r")
 	assert_string_contains(joined, "lamp_dim")
+
+
+func test_a_missing_fade_block_hides_no_defect_in_the_others() -> void:
+	var defects := {"lights": "color", "nodes": "gone_at", "fade": "lamp_dim"}
+	for absent in defects:
+		var sidecar := _v2()
+		sidecar["lights"][0]["color"] = "red"
+		sidecar["nodes"][0]["gone_at"] = 99
+		sidecar["fade"]["lamp_dim"] = -1
+		sidecar.erase(absent)
+		var joined := _joined(ZoneSpec.parse(sidecar, {}))
+		assert_string_contains(joined, "missing \"%s\"" % absent)
+		for block in defects:
+			if block != absent:
+				assert_string_contains(joined, defects[block], "without %s" % absent)

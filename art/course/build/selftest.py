@@ -567,6 +567,8 @@ def sidecar_of():
         return top, json.loads(json.dumps(side)), None
     except ExportError as exc:
         return None, None, str(exc)
+    except Exception as exc:  # noqa: BLE001 - a crash is a failed refusal, and must not hide the rest
+        return None, None, f"CRASHED: {type(exc).__name__}"
 
 
 # v1 (the school): the shape it has today, and no record is required
@@ -656,11 +658,12 @@ section("patterns at scale 1", lambda: _pattern_scale(1))
 section("patterns at scale 100", lambda: _pattern_scale(100))
 
 # so does a surface with no material at all, and a box wearing two
-for what, slots in (("no slot", []), ("an empty slot", [None])):
+for what, slots, where in (("no slot", [], "DRESS"), ("an empty slot", [None], "DRESS"),
+                           ("no slot", [], "PLAY"), ("an empty slot", [None], "PLAY")):
     place_scene(2)
-    boxes_object("Bare", [((0, 0, 25), (1, 1, 1), 0)], slots, "DRESS")
+    boxes_object("Bare", [((0, 0, 25), (1, 1, 1), 0)], slots, where, role="prop" if where == "PLAY" else None)
     _, _, err = sidecar_of()
-    check(err is not None and "Bare" in err and "no material" in err, f"a surface with {what} fails, got {err}")
+    check(err is not None and "Bare" in err and "no material" in err, f"a {where} surface with {what} fails, got {err}")
 mats = place_scene(2)
 two = boxes_object("TwoTone", [((0, 0, 25), (1, 1, 1), 0)], [mats["A"], mats["B"]], "PLAY", role="prop")
 two.data.polygons[0].material_index = 1
@@ -727,16 +730,28 @@ def fixed_place():
     bpy.data.objects.remove(bpy.data.objects["Swap"])
 
 
+def nest(ob, parent):
+    """Move ob into a new collection inside `parent`, where a builder may group its objects."""
+    sub_ = bpy.data.collections.new("Nest" + parent)
+    coll(parent).children.link(sub_)
+    coll(parent).objects.unlink(ob)
+    sub_.objects.link(ob)
+
+
 # lamps in the Godot frame: top is 9.0 here, so (bx, by, bz) lands on (-bx, bz - 9, by)
 fixed_place()
 pivot_ = bpy.data.objects.new("LampPivot", None)
 pivot_.location = (1.0, 0.0, 0.0)
+pivot_.rotation_euler = (math.radians(90), 0, 0)   # its children's z runs along -y, their y along z
 coll("LIGHT").objects.link(pivot_)
 front = area_lamp("Front", (3.0, -7.0, 12.0), (2.0, 5.0), 900.0, (0.56, 0.77, 1.0), keep=True)
 front.rotation_euler = (math.radians(90), 0, 0)
 area_lamp("Down", (0.0, 1.0, 20.0), (1.0, 1.5), 50.0).parent = pivot_
 area_lamp("Askew", (0.0, 0.0, 9.0), (1.0, 1.0), 50.0).rotation_euler = (math.radians(60), 0, math.radians(30))
-point_lamp("Bulb", (5.0, -2.0, 10.0), 40.0, (1.0, 0.5, 0.15), radius=0.35)["light_r"] = 0.4
+ROLL = 0.12345678901234   # apply_loop's strict light_r < dead sees every digit, so none may be rounded off
+bulb_ = point_lamp("Bulb", (5.0, -2.0, 10.0), 40.0, (1.0, 0.5, 0.15), radius=0.6)
+bulb_["light_r"] = ROLL
+nest(bulb_, "LIGHT")
 apply_loop(5)   # it dims, hides and brightens the live lamps; the sidecar still ships loop 0's
 bpy.context.view_layer.update()
 _, side, err = sidecar_of()
@@ -747,13 +762,15 @@ want = [
      "light_r": 1.0, "dominant": False, "size_m": [1.0, 1.0], "direction": [0.433013, -0.5, 0.75],
      "up": [0.25, 0.866025, 0.433013]},
     {"name": "Bulb", "kind": "point", "position": [-5.0, 1.0, -2.0], "energy0_w": 40.0, "color": [1.0, 0.5, 0.15],
-     "light_r": 0.4, "dominant": False, "radius_m": 0.35},
-    {"name": "Down", "kind": "area", "position": [-1.0, 11.0, 1.0], "energy0_w": 50.0, "color": [1.0, 1.0, 1.0],
-     "light_r": 1.0, "dominant": False, "size_m": [1.0, 1.5], "direction": [0.0, -1.0, 0.0], "up": [0.0, 0.0, 1.0]},
+     "light_r": ROLL, "dominant": False, "radius_m": 0.6},
+    {"name": "Down", "kind": "area", "position": [-1.0, -8.0, -20.0], "energy0_w": 50.0, "color": [1.0, 1.0, 1.0],
+     "light_r": 1.0, "dominant": False, "size_m": [1.0, 1.5], "direction": [0.0, 0.0, 1.0], "up": [0.0, 1.0, 0.0]},
     {"name": "Front", "kind": "area", "position": [-3.0, 3.0, -7.0], "energy0_w": 900.0, "color": [0.56, 0.77, 1.0],
      "light_r": 1.0, "dominant": True, "size_m": [2.0, 5.0], "direction": [0.0, 0.0, 1.0], "up": [0.0, 1.0, 0.0]},
 ]
 check(same(side.get("lights"), want), f"lights in the Godot frame at loop-0 energy, got {side.get('lights')}")
+got = by_name(side.get("lights")).get("Bulb", {}).get("light_r")
+check(got == ROLL, f"a lamp's light_r is exported unrounded, got {got}")
 
 
 def lamp_error(change):
@@ -773,23 +790,56 @@ def put(key, value):
     return lambda ob: ob.__setitem__(key, value)
 
 
+def put_nodes(key, value):
+    return lambda ob: setattr(ob.data.node_tree.nodes["Emission"].inputs[key], "default_value", value)
+
+
+def rehome(where):
+    """Take the lamp out of LIGHT, into another collection (None: the scene's own root)."""
+    def change(ob):
+        coll("LIGHT").objects.unlink(ob)
+        (coll(where) if where else bpy.context.scene.collection).objects.link(ob)
+    return change
+
+
 for what, change, says in (
         ("a sun", lambda ob: setattr(ob, "data", bpy.data.lights.new("S", "SUN")), "SUN"),
         ("a spot", lambda ob: setattr(ob, "data", bpy.data.lights.new("S", "SPOT")), "SPOT"),
         ("a disk area lamp", lambda ob: setattr(ob.data, "shape", "DISK"), "DISK"),
         ("a scaled lamp", lambda ob: setattr(ob, "scale", (2.0, 1.0, 1.0)), "scale"),
         ("no light_r", drop("light_r"), "light_r"), ("no energy0", drop("energy0"), "energy0"),
-        ("light_r 1.5", put("light_r", 1.5), "light_r"), ("light_r -0.1", put("light_r", -0.1), "light_r")):
+        ("light_r 1.5", put("light_r", 1.5), "light_r"), ("light_r -0.1", put("light_r", -0.1), "light_r"),
+        ("light_r nan", put("light_r", math.nan), "light_r"),
+        ("energy0 nan", put("energy0", math.nan), "energy0"), ("energy0 inf", put("energy0", math.inf), "energy0"),
+        ("energy0 -5", put("energy0", -5.0), "energy0"), ("energy0 text", put("energy0", "5"), "energy0"),
+        ("a lamp's own node strength", put_nodes("Strength", 2.0), "nodes"),
+        ("a lamp's own node colour", put_nodes("Color", (1.0, 0.0, 0.0, 1.0)), "nodes"),
+        ("an extra lamp node", lambda ob: ob.data.node_tree.nodes.new("ShaderNodeBlackbody"), "nodes"),
+        ("a lamp in DRESS", rehome("DRESS"), "LIGHT collection"),
+        ("a lamp at the scene root", rehome(None), "LIGHT collection")):
     err = lamp_error(change)
     check(err is not None and "BadLamp" in err and says in err, f"{what} fails naming it and {says}, got {err}")
+
+# a lamp setting the schema has no key for fails the export by name, instead of vanishing from it
+for key, bad in (("spread", 0.5), ("exposure", 2.0), ("use_temperature", True), ("normalize", False),
+                 ("use_shadow", False), ("diffuse_factor", 0.5), ("specular_factor", 0.5),
+                 ("transmission_factor", 0.5), ("volume_factor", 0.5), ("use_custom_distance", True)):
+    err = lamp_error(lambda ob: setattr(ob.data, key, bad))
+    check(err is not None and "BadLamp" in err and key in err, f"a lamp's {key} {bad} fails the export, got {err}")
+place_scene(2)
+point_lamp("BadBulb", (0, 0, 20), 10.0, (1, 1, 1)).data.use_soft_falloff = False
+_, _, err = sidecar_of()
+check(err is not None and "BadBulb" in err and "use_soft_falloff" in err, f"a hard falloff fails, got {err}")
 
 # one node record per exported object, whatever its type: the fade's per-object props
 place_scene(2)
 deco, keep_, veil = (bpy.data.objects[n] for n in ("Deco", "Keep", "Veil"))
 deco["gone_at"] = 4
 bpy.data.objects["Note"].parent = deco   # gone_at hides one object: the child says nothing of it
+bpy.data.objects["Smoke"]["gone_at"] = 0
+nest(bpy.data.objects["Note"], "DRESS")
 keep_["solid"] = 1.0
-keep_["light_r"] = 0.25
+keep_["light_r"] = ROLL
 veil["light_r"] = 1.0
 veil["dominant"] = True
 hinge = bpy.data.objects.new("Hinge", None)
@@ -803,9 +853,10 @@ check([r["name"] for r in side.get("nodes", [])] == NODE_NAMES,
       f"a node record per exported object, and none for LIGHT or COURSE, got {err or sorted(nodes)}")
 blank = {"gone_at": None, "solid": False, "light_r": None, "dominant": False}
 for name, change in (("Floor", {}), ("Hinge", {}), ("Note", {}), ("Deco", {"gone_at": 4}),
-                     ("Keep", {"solid": True, "light_r": 0.25}), ("Veil", {"light_r": 1.0, "dominant": True})):
+                     ("Smoke", {"gone_at": 0}), ("Keep", {"solid": True, "light_r": ROLL}),
+                     ("Veil", {"light_r": 1.0, "dominant": True})):
     want = dict(blank, name=name, **change)
-    check(same(nodes.get(name), want), f"{name}'s node record, got {nodes.get(name)}")
+    check(nodes.get(name) == want, f"{name}'s node record, light_r unrounded, got {nodes.get(name)}")
 
 for key, bad in (("gone_at", 2.5), ("gone_at", -1), ("gone_at", PLATEAU_LOOP + 1), ("gone_at", True),
                  ("gone_at", "4"), ("light_r", 1.5), ("light_r", "x")):
@@ -824,7 +875,7 @@ WANT_FADE = {
     "exposure_lift": [0.0, 0.05, 0.15, 0.3, 0.45, 0.6], "exposure0": -0.6, "core_y_m": [-40.0, 12.0],
     "lamp_dim": 0.3, "value_dim": 0.35, "emission_dim": 0.4,
     "edge_noise": {"scale": 0.45, "detail": 6.0, "roughness": 0.65, "lacunarity": 2.0, "distortion": 0.0},
-    "edge_noise_m": 4.0, "edge_slope": 3.0, "edge_dark_m": 4.0, "edge_dark": 0.85,
+    "edge_noise_depth_m": 4.0, "edge_slope": 3.0, "edge_dark_m": 4.0, "edge_dark": 0.85,
     "hole_noise": {"scale": 0.55, "detail": 8.0, "roughness": 0.6, "lacunarity": 2.0, "distortion": 0.0},
     "hole_slope": 25.0, "rim_slope": 6.0, "rim_floor": 0.25,
 }
@@ -836,36 +887,145 @@ got = ((sidecar_of()[1] or {}).get("fade") or {}).get("exposure0")
 check(got == -1.25, f"exposure0 is the scene's, got {got}")
 
 
-def fade_values():
-    """Every unlinked input value in a freshly built WID_Fade group, and what LAMP_DIM leaves of a lamp."""
-    bpy.data.node_groups.remove(bpy.data.node_groups["WID_Fade"])
-    ng = _fade_group()
-    apply_loop(3)
-    return [list(v) if hasattr(v, "__len__") else v for n in ng.nodes for s in n.inputs
-            if not s.is_linked and hasattr(s, "default_value") for v in [s.default_value]
-            ] + [bpy.data.objects["Probe"].data.energy]
+# wid_common's name for each number -> its sidecar key and a retuned value. No two values are alike and
+# none is the shipped one, so a literal, a stale copy or two swapped names all show.
+RETUNED = {
+    "DESAT": ("desat", [0.05, 0.15, 0.3, 0.5, 0.6, 0.7]),
+    "MEM_DESAT": ("mem_desat", [0.02, 0.04, 0.1, 0.2, 0.25, 0.4]),
+    "EDGE": ("edge_m", [0.5, 1.5, 2.5, 4.5, 8.0, 12.0]), "DEAD": ("dead", [0.11, 0.21, 0.36, 0.56, 0.71, 0.96]),
+    "HOLES": ("holes", [0.03, 0.12, 0.22, 0.33, 0.44, 0.55]),
+    "DOMINANT_GAIN": ("dominant_gain", [1.05, 1.2, 1.4, 1.6, 2.1, 3.1]),
+    "EXPOSURE_LIFT": ("exposure_lift", [0.01, 0.08, 0.23, 0.26, 0.51, 0.77]),
+    "LAMP_DIM": ("lamp_dim", 0.45), "VALUE_DIM": ("value_dim", 0.65), "EMISSION_DIM": ("emission_dim", 0.8),
+    "EDGE_NOISE": ("edge_noise", {"scale": 0.7, "detail": 3.0, "roughness": 0.2, "lacunarity": 2.5, "distortion": 0.9}),
+    "EDGE_NOISE_DEPTH": ("edge_noise_depth_m", 3.0), "EDGE_SLOPE": ("edge_slope", 0.4),
+    "EDGE_DARK_DEPTH": ("edge_dark_m", 9.0), "EDGE_DARK": ("edge_dark", 0.55),
+    "HOLE_NOISE": ("hole_noise", {"scale": 1.7, "detail": 4.0, "roughness": 0.3, "lacunarity": 1.6, "distortion": 0.4}),
+    "HOLE_SLOPE": ("hole_slope", 5.0), "RIM_SLOPE": ("rim_slope", 1.9), "RIM_FLOOR": ("rim_floor", 0.35),
+}
+NOISE_SOCKETS = ("Scale", "Detail", "Roughness", "Lacunarity", "Distortion")
 
 
-# the exported constants are the ones the fade runs on: move one, and both the record and Blender move
-fixed_place()
-area_lamp("Probe", (0, 0, 20), (1, 1), 10.0)
-base_values = fade_values()
-for name, key in (("LAMP_DIM", "lamp_dim"), ("VALUE_DIM", "value_dim"), ("EMISSION_DIM", "emission_dim"),
-                  ("EDGE_NOISE", "edge_noise"), ("EDGE_NOISE_DEPTH", "edge_noise_m"), ("EDGE_SLOPE", "edge_slope"),
-                  ("EDGE_DARK_DEPTH", "edge_dark_m"), ("EDGE_DARK", "edge_dark"), ("HOLE_NOISE", "hole_noise"),
-                  ("HOLE_SLOPE", "hole_slope"), ("RIM_SLOPE", "rim_slope"), ("RIM_FLOOR", "rim_floor")):
-    was = globals().get(name)
-    if was is None:
-        check(False, f"wid_common names no {name}")
-        continue
-    moves = [{**was, k: v + 0.125} for k, v in was.items()] if isinstance(was, dict) else [was + 0.125]
-    for moved_ in moves:
-        globals()[name] = moved_
-        check(fade_values() != base_values, f"{name} {moved_} reaches the fade")
-        got = ((sidecar_of()[1] or {}).get("fade") or {}).get(key)
-        check(got == moved_, f"{name} {moved_} reaches the sidecar's {key}, got {got}")
-    globals()[name] = was
-check(fade_values() == base_values, "the fade is back on its own constants")
+def noise_key(values):
+    return tuple(round(v, 5) for v in values)
+
+
+def drawn(ob, y, noises, memory, emission):
+    """[saturation, value, alpha, darkening, emission] of ob's surface at Blender y: WID_Fade worked out
+    node by node, on the props apply_loop left. noises: a Noise Texture's settings -> its value here."""
+    nodes = bpy.data.node_groups["WID_Fade"].nodes
+
+    def node(idname):
+        return next(n for n in nodes if n.bl_idname == idname)
+
+    def value(socket):
+        return out(socket.links[0].from_socket) if socket.is_linked else socket.default_value
+
+    def out(socket):
+        n = socket.node
+        if n.bl_idname == "NodeGroupInput":
+            return {"Memory": memory, "Emission": emission}[socket.name]
+        if n.bl_idname == "ShaderNodeAttribute":
+            owner = ob if n.attribute_type == "OBJECT" else bpy.context.scene
+            return owner.get(n.attribute_name, 0.0)
+        if n.bl_idname == "ShaderNodeSeparateXYZ":
+            return {"Y": y}[socket.name]
+        if n.bl_idname == "ShaderNodeTexNoise":
+            return noises.get(noise_key(value(n.inputs[k]) for k in NOISE_SOCKETS), math.nan)
+        if n.bl_idname == "ShaderNodeMix":
+            share = value(n.inputs[0])
+            return value(n.inputs[2]) * (1 - share) + value(n.inputs[3]) * share
+        a, b = value(n.inputs[0]), value(n.inputs[1])
+        v = {"ADD": lambda: a + b, "SUBTRACT": lambda: a - b, "MULTIPLY": lambda: a * b,
+             "DIVIDE": lambda: a / b, "MAXIMUM": lambda: max(a, b)}[n.operation]()
+        return unit(v) if n.use_clamp else v
+
+    shown, hue = node("NodeGroupOutput"), node("ShaderNodeHueSaturation")
+    return [value(k) for k in (hue.inputs["Saturation"], hue.inputs["Value"], shown.inputs["Alpha"],
+                               node("ShaderNodeCombineColor").inputs[0], shown.inputs["Emission"])]
+
+
+def unit(v):
+    return min(max(v, 0.0), 1.0)
+
+
+def said(f, rec, n, y, edge_noise, hole_noise, memory, emission):
+    """The same five from the sidecar alone (its fade and one node record): what each key means."""
+    desat = f["mem_desat" if memory else "desat"][n]
+    past = max(f["core_y_m"][0] + f["edge_m"][n] - y, y - (f["core_y_m"][1] - f["edge_m"][n]), 0.0)
+    bitten = unit((past - edge_noise * f["edge_noise_depth_m"]) * f["edge_slope"])
+    over = hole_noise - f["holes"][n]
+    rim = f["rim_floor"] + (1 - f["rim_floor"]) * unit(over * f["rim_slope"])
+    dark = (1 - f["edge_dark"] * unit(past / f["edge_dark_m"])) * max(rim, memory, rec["solid"])
+    dead = rec["light_r"] < f["dead"][n]
+    gain = f["dominant_gain"][n] if rec["dominant"] else 1.0
+    return [1 - desat, 1 - desat * f["value_dim"] * (not rec["solid"]),
+            max((1 - bitten) * max(unit(over * f["hole_slope"]), memory), rec["solid"]), dark,
+            (not dead) * emission * (1 - desat * f["emission_dim"]) * gain * dark]
+
+
+def check_fade(what):
+    """Build a place on wid_common's current numbers: at every loop, what apply_loop and WID_Fade do in
+    Blender is what the sidecar says. Returns the sidecar's fade."""
+    fixed_place()
+    sc = bpy.context.scene
+    sc["wid_exposure0"] = -1.25
+    glow_ = material("Practical", C1, emission=3.0, practical=True)
+    for name, props in (("Deco", {"light_r": DEAD[3], "gone_at": 3}),   # a roll on the line outlives that loop
+                        ("Keep", {"light_r": 1.0, "dominant": True}), ("Veil", {"light_r": 1.0, "solid": 1.0})):
+        for key, v in props.items():
+            bpy.data.objects[name][key] = v
+    area_lamp("Kept", (0, 0, 20), (1, 1), 900.0, keep=True)
+    point_lamp("Bright", (0, 0, 20), 900.0, (1, 1, 1))["light_r"] = 1.0   # outlives every loop, not dominant
+    area_lamp("Wide", (0, 0, 20), (1, 1), 900.0, keep=False)["light_r"] = 1.0
+    for i, line in enumerate(DEAD):   # a pair around each threshold: on it a lamp lives, just under it dies
+        for name, roll in ((f"On{i}", line), (f"Under{i}", max(line - 0.001, 0.0))):
+            point_lamp(name, (0, 0, 20), 50.0, (1, 1, 1))["light_r"] = roll
+    bpy.context.view_layer.update()
+    side, err = sidecar_of()[1:]
+    if err is not None:
+        check(False, f"{what}: the place exports, got {err}")
+        return {}
+    f, nodes = side["fade"], by_name(side["nodes"])
+    rng = random.Random(4)
+    for n in range(PLATEAU_LOOP + 1):
+        apply_loop(n)
+        got = sc.view_settings.exposure
+        check(near([got], [f["exposure0"] + f["exposure_lift"][n]]), f"{what}, loop {n}: exposure {got}")
+        for rec in side["lights"]:
+            ob = bpy.data.objects[rec["name"]]
+            watts = rec["energy0_w"] * (1 - f["lamp_dim"] * f["desat"][n]) * (
+                f["dominant_gain"][n] if rec["dominant"] else 1.0)
+            check(abs(ob.data.energy - watts) < 1e-3, f"{what}, loop {n}: {ob.name} at {ob.data.energy} W, not {watts}")
+            check(ob.hide_render == (rec["light_r"] < f["dead"][n]),
+                  f"{what}, loop {n}: {ob.name} hidden {ob.hide_render}")
+        check(bpy.data.objects["Deco"].hide_render == (n >= nodes["Deco"]["gone_at"]), f"{what}, loop {n}: gone_at")
+        got = node_input(glow_, "ShaderNodeGroup", "Emission")
+        check(near([got], [3.0 * (1 - f["dead"][n])]), f"{what}, loop {n}: a practical glow emits {got}")
+        for name in ("Deco", "Keep", "Veil"):
+            for i in range(120):
+                y = rng.uniform(f["core_y_m"][0] - 6.0, f["core_y_m"][1] + 6.0)
+                edge_n, hole_n, memory, emission = rng.random(), rng.random(), i % 2, rng.uniform(0.5, 4.0)
+                noises = {noise_key(f[k][s.lower()] for s in NOISE_SOCKETS): v
+                          for k, v in (("edge_noise", edge_n), ("hole_noise", hole_n))}
+                got = drawn(bpy.data.objects[name], y, noises, memory, emission)
+                want = said(f, nodes[name], n, y, edge_n, hole_n, memory, emission)
+                if not near(got, want, 1e-5):
+                    check(False, f"{what}, loop {n}, {name} at y {y:.2f}: WID_Fade gives [saturation, value, alpha,"
+                                 f" darkening, emission] {got}, the sidecar {want}")
+                    break
+    return f
+
+
+# the sidecar says what Blender does, on the shipped numbers and on a full retune of them
+check_fade("shipped")
+shipped = {name: globals().get(name) for name in RETUNED}
+check(all(shipped[name] not in (None, v) for name, (_, v) in RETUNED.items()), f"every number moves, from {shipped}")
+globals().update({name: v for name, (_, v) in RETUNED.items()})
+fade = check_fade("retuned")
+globals().update(shipped)
+for name, (key, v) in RETUNED.items():
+    check(fade.get(key) == v, f"{name} retuned to {v} reaches the sidecar's {key}, got {fade.get(key)}")
 
 for what, ends in (("no core", {}), ("half a core", {"wid_core_min": -40.0}),
                    ("a backwards core", {"wid_core_min": 5.0, "wid_core_max": -5.0})):
@@ -877,14 +1037,34 @@ for what, ends in (("no core", {}), ("half a core", {"wid_core_min": -40.0}),
             sc[key] = ends[key]
     _, _, err = sidecar_of()
     check(err is not None and "core" in err, f"{what} fails the export, got {err}")
+for key, bad in (("wid_core_min", "x"), ("wid_core_max", "x"), ("wid_core_min", math.nan), ("wid_core_max", math.inf),
+                 ("wid_exposure0", "x"), ("wid_exposure0", math.nan), ("wid_exposure0", None)):
+    place_scene(2)
+    del bpy.context.scene[key]
+    if bad is not None:
+        bpy.context.scene[key] = bad
+    _, _, err = sidecar_of()
+    check(err is not None and key in err, f"{key} {bad!r} fails the export by name, got {err}")
 
-# one refusal lists every defect
-place_scene(2)
-drop("energy0")(area_lamp("NoEnergy", (0, 0, 20), (1, 1), 10.0))
+# one refusal lists every defect, whichever block it is in
+line_course({"DOOR": None})
+sc = bpy.context.scene
+sc["wid_sidecar"] = 2
+box("BareDress", (0, 0, 25), (1, 1, 1), bpy.data.materials.new("Untagged"), "DRESS")
+boxes_object("BarePlay", [((0, 0, 25), (1, 1, 1), 0)], [], "PLAY", role="prop")
+two = boxes_object("TwoTone", [((0, 0, 25), (1, 1, 1), 0)], [bpy.data.materials[n] for n in "AB"], "PLAY", role="prop")
+two.data.polygons[0].material_index = 1
+lamp = area_lamp("ThreeWrongs", (0, 0, 20), (1, 1), 10.0)
+del lamp["energy0"], lamp["light_r"]
+lamp.data.spread = 0.5
+rehome(None)(area_lamp("Stray", (0, 0, 20), (1, 1), 10.0))
 bpy.data.objects["Deco"]["gone_at"] = 9
-del bpy.context.scene["wid_core_max"]
+del sc["wid_core_max"], sc["wid_exposure0"]
 _, _, err = sidecar_of()
-check(err is not None and all(w in err for w in ("NoEnergy", "Deco", "core")), f"every defect is listed, got {err}")
+missing = [w for w in ("no DOOR", "BareDress", "BarePlay", "TwoTone_0", "ThreeWrongs: no energy0",
+                       "ThreeWrongs: light_r", "ThreeWrongs: spread", "Stray", "Deco", "wid_core_max", "wid_exposure0")
+           if w not in (err or "")]
+check(missing == [], f"every defect is listed; {missing} missing from {err}")
 
 # the glb carries none of the record props: they are Blender-frame, and the sidecar has them
 RECORD_PROPS = {"wid_boxes", "wid_origin", "wid_explicit", "wid_sidecar", "wid_material"}

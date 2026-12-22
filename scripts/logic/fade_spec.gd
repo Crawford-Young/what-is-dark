@@ -10,6 +10,14 @@ extends RefCounted
 ##
 ## Two laws for whoever draws this: a lamp or practical is dead when `light_r < dead[loop]`,
 ## strictly; and `gone_at` hides that object's own mesh only, never its children.
+##
+## What the fade's numbers mean where the name does not say:
+## - `edge_dark` is a share of brightness LOST at `edge_dark_m` past the core; `rim_floor` is the
+##   share KEPT at a hole's lip.
+## - `edge_slope` is alpha per metre; `hole_slope` and `rim_slope` are per unit of noise.
+## - `edge_noise_depth_m` only delays the void's bite, by the noise (0..1) times this many metres.
+## - `lamp_dim` follows `desat`. `value_dim` and `emission_dim` follow the surface's own
+##   desaturation (`mem_desat` on a memory material), and `value_dim` skips a solid object.
 
 const LIGHT_KEYS: Array[String] = [
 	"name", "kind", "position", "energy0_w", "color", "light_r", "dominant",
@@ -27,7 +35,7 @@ const FADE_PARAMS := {
 	"exposure_lift": "non_negative_table",
 	"exposure0": "number", "core_y_m": "range",
 	"lamp_dim": "unit", "value_dim": "unit", "emission_dim": "unit",
-	"edge_noise": "noise", "edge_noise_m": "non_negative", "edge_slope": "positive",
+	"edge_noise": "noise", "edge_noise_depth_m": "non_negative", "edge_slope": "positive",
 	"edge_dark_m": "positive", "edge_dark": "unit",
 	"hole_noise": "noise", "hole_slope": "positive",
 	"rim_slope": "positive", "rim_floor": "unit",
@@ -86,12 +94,17 @@ static func _parse_light(raw: Dictionary, record_errors: Array[String]) -> Dicti
 	var keys := LIGHT_KEYS.duplicate()
 	if LIGHT_KINDS.has(kind):
 		keys.append_array(LIGHT_KINDS[kind])
-		MaterialSpec._check_keys(raw, keys, record_errors)
 	else:
-		# Which other keys belong here is unknown, so only the common ones are checked.
-		record_errors.append(
-			"unknown kind \"%s\" (known: %s)" % [str(kind), ", ".join(LIGHT_KINDS.keys())]
-		)
+		if raw.has("kind"):
+			record_errors.append(
+				"unknown kind \"%s\" (known: %s)" % [str(kind), ", ".join(LIGHT_KINDS.keys())]
+			)
+		# Which kind's own keys belong here is unknown: none is required, and none is a typo.
+		for own_keys in LIGHT_KINDS.values():
+			for key in own_keys:
+				if raw.has(key):
+					keys.append(key)
+	MaterialSpec._check_keys(raw, keys, record_errors)
 	var record := _typed_keys(raw, {
 		"name": "name", "position": "point", "energy0_w": "non_negative", "color": "color",
 		"light_r": "unit", "dominant": "bool", "size_m": "size", "direction": "axis_unit",

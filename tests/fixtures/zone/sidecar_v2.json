@@ -117,7 +117,7 @@
     "lamp_dim": 0.3, "value_dim": 0.35, "emission_dim": 0.4,
     "edge_noise": {"scale": 0.45, "detail": 6.0, "roughness": 0.65, "lacunarity": 2.0,
                    "distortion": 0.0},
-    "edge_noise_m": 4.0, "edge_slope": 3.0, "edge_dark_m": 4.0, "edge_dark": 0.85,
+    "edge_noise_depth_m": 4.0, "edge_slope": 3.0, "edge_dark_m": 4.0, "edge_dark": 0.85,
     "hole_noise": {"scale": 0.55, "detail": 8.0, "roughness": 0.6, "lacunarity": 2.0,
                    "distortion": 0.0},
     "hole_slope": 25.0, "rim_slope": 6.0, "rim_floor": 0.25

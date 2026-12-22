@@ -216,8 +216,9 @@ func _parse_v2_blocks(sidecar: Dictionary, v2: bool) -> void:
 		# materials' own defects instead of hiding them.
 		materials = MaterialSpec.parse(sidecar["materials"], sidecar.get("pattern_frame"))
 		errors.append_array(materials.errors)
-	if v2 and sidecar.has("lights") and sidecar.has("nodes") and sidecar.has("fade"):
-		fade = FadeSpec.parse(sidecar["lights"], sidecar["nodes"], sidecar["fade"])
+	if v2:
+		# As above: a missing block reaches FadeSpec as null, and the other two are still checked.
+		fade = FadeSpec.parse(sidecar.get("lights"), sidecar.get("nodes"), sidecar.get("fade"))
 		errors.append_array(fade.errors)
 
 
