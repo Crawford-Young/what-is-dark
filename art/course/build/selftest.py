@@ -363,6 +363,11 @@ def built(kind, cb):
         return {"stretch": val(node("ShaderNodeMapping"), "Scale"), "from": span,
                 "to": [val(mr, "To Min"), val(mr, "To Max")]}
     wv = node("ShaderNodeTexWave")
+    bell = next(n for n in nt.nodes if n.bl_idname == "ShaderNodeMath" and n.operation == "PINGPONG")
+    # no key in the record says these: course_pattern.gdshader's pan_base hardcodes them for the kind
+    got = [wv.wave_type, wv.rings_direction, wv.wave_profile, val(mr, "To Min"), val(mr, "To Max"),
+           bell.inputs[1].default_value]
+    check(got == ["RINGS", "X", "SIN", 0.0, 1.0, 0.5], f"pan_base: the shader's rings, heat ramp and bell, got {got}")
     return dict(zip(("steel_a", "steel_b"), mix_ab()), scorch=mix_ab(linked_a=True)[1],
                 rings_scale=val(wv, "Scale"), rings_distortion=val(wv, "Distortion"),
                 heat_from=span[0], heat_to=span[1])
