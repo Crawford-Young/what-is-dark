@@ -801,14 +801,14 @@ const LOOK_FINDINGS: Array[String] = [
 ]
 
 
-## The slice leaves the tree first: both courses sit at the origin, so its bodies would answer
-## the look lab's rays.
-func _look() -> KitchenLook:
+## The slice leaves the tree first: every course sits at the origin, so its bodies would answer
+## the other's rays.
+func _in_place_of_the_slice(scene_path: String) -> Course:
 	remove_child(_slice)
-	var look := load(KitchenLook.SCENE_PATH).instantiate() as KitchenLook
-	add_child_autofree(look)
+	var course := load(scene_path).instantiate() as Course
+	add_child_autofree(course)
 	await wait_physics_frames(2)
-	return look
+	return course
 
 
 ## Every leg's survey at this loop, both methods, in leg order.
@@ -831,7 +831,7 @@ func _span_rows(surveys: Array, id: String) -> Array[Dictionary]:
 
 
 func test_the_look_labs_sideways_crossings_are_surveyed_at_every_loop() -> void:
-	var audit := CourseAudit.new(await _look())
+	var audit := CourseAudit.new(await _in_place_of_the_slice(KitchenLook.SCENE_PATH))
 	assert_eq(audit.assert_setup(), [] as Array[String])
 	var declarations := audit.declarations()
 	for id in CROSSING_LEGS:
@@ -860,7 +860,7 @@ func test_the_look_labs_sideways_crossings_are_surveyed_at_every_loop() -> void:
 ## Silence alone would also be what an unjudged span looks like, so each crossing is also
 ## stretched past the flat reach: the same sweep must then report it.
 func test_the_reach_laws_judge_the_look_labs_sideways_crossings() -> void:
-	var audit := CourseAudit.new(await _look())
+	var audit := CourseAudit.new(await _in_place_of_the_slice(KitchenLook.SCENE_PATH))
 	var declarations := audit.declarations()
 	for loop in PLATEAU + 1:
 		var passes: Dictionary = await _all_legs(audit, loop)
@@ -881,7 +881,56 @@ func test_the_reach_laws_judge_the_look_labs_sideways_crossings() -> void:
 
 
 func test_the_look_labs_findings_are_the_known_ones() -> void:
-	await _assert_findings(await _look(), LOOK_FINDINGS)
+	await _assert_findings(await _in_place_of_the_slice(KitchenLook.SCENE_PATH), LOOK_FINDINGS)
+
+
+# --- the kitchen: declared spans and baseline (#25, #26) ---------------------------------------
+
+## Every gap the 100x kitchen declares -> its leg, its shipped width (m) and what erosion adds to it
+## a loop. Leg 1 runs along -x in the world, so the second crack is a sideways crossing.
+const KITCHEN_SPANS := {
+	"Rug1_0>Rug2_0": [0, 3.0, 0.9],
+	"RugEnd_0>FloorB_0": [0, 36.0, 0.0],
+	"RugEnd_1>FloorB_0": [0, 36.0, 0.0],
+	"FloorD_0>FloorE_0": [1, 3.0, 0.9],
+}
+
+
+func test_both_methods_find_every_declared_span_of_the_kitchen_at_every_loop() -> void:
+	var audit := CourseAudit.new(await _in_place_of_the_slice(Kitchen.SCENE_PATH))
+	assert_eq(audit.assert_setup(), [] as Array[String])
+	var declared: Array[String] = []
+	for id: String in audit.declarations():
+		if id.contains(">"):
+			declared.append(id)
+	declared.sort()
+	var listed := KITCHEN_SPANS.keys()
+	listed.sort()
+	assert_eq(declared, Array(listed, TYPE_STRING, "", null), "a new span is listed here too")
+
+	for loop in PLATEAU + 1:
+		var passes: Dictionary = await _all_legs(audit, loop)
+		for leg in audit.legs().size():
+			var diffs := audit.disagreements(passes["box"][leg], passes["ray"][leg])
+			assert_eq(diffs.size(), 0, "loop %d leg %d: %s" % [loop, leg, _keys(diffs)])
+		for id: String in KITCHEN_SPANS:
+			var gap: Array = KITCHEN_SPANS[id]
+			for method in ["box", "ray"]:
+				var label := "%s %s loop %d" % [id, method, loop]
+				assert_eq(_span_rows(passes[method], id).size(), 1, label)
+				var rows := _span_rows([passes[method][gap[0]]], id)
+				assert_eq(rows.size(), 1, label + " in its own leg")
+				if rows.size() != 1:
+					continue
+				assert_almost_eq(
+					float(rows[0]["span"]), gap[1] + gap[2] * loop, CourseLaw.METHOD_TOLERANCE, label
+				)
+				assert_true(bool(rows[0]["void_punished"]), label)
+
+
+func test_the_kitchens_findings_match_its_pinned_baseline() -> void:
+	var kitchen := await _in_place_of_the_slice(Kitchen.SCENE_PATH)
+	await _assert_findings(kitchen, kitchen.course_spec().baseline)
 
 
 ## Pins the derivation `CourseLaw`'s comment claims — 2x the ray-grid step. The purity split

@@ -3,8 +3,6 @@ extends GutTest
 ## nothing is defaulted, and every defect is listed.
 
 const FIXTURE := "res://tests/fixtures/zone/sidecar_v2.json"
-const LOOK := "res://data/course/02-kitchen-look.json"
-const LOOK_ART := "res://assets/course/02-kitchen-look.glb"
 const COMMON_KEYS := [
 	"name", "kind", "position", "energy0_w", "color", "light_r", "dominant",
 ]
@@ -15,6 +13,10 @@ const TABLES := [
 
 func _fixture() -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string(FIXTURE))
+
+
+func _place(place: String) -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string("res://data/course/%s.json" % place))
 
 
 func _parse(raw: Dictionary) -> FadeSpec:
@@ -255,25 +257,49 @@ func test_a_block_of_the_wrong_type_is_an_error() -> void:
 ## A record names its object as the glb does; Godot's import turns that into `validate_node_name()`
 ## (the burners' "." becomes "_"). Each must land on exactly one node, and an art mesh with no
 ## record would silently never fade.
-func test_every_look_lab_node_record_is_one_node_of_the_imported_glb() -> void:
-	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(LOOK))
-	var spec := _parse(raw)
-	assert_eq(spec.errors, [] as Array[String])
-	assert_eq(spec.nodes.size(), (raw["nodes"] as Array).size())
-	assert_gt(spec.nodes.size(), 0)
-	var art: Node = (load(LOOK_ART) as PackedScene).instantiate()
-	autofree(art)
-	var recorded := {}
-	var renamed: Array[String] = []
-	for node in spec.nodes:
-		var imported: String = (node["name"] as String).validate_node_name()
-		recorded[imported] = true
-		if imported != node["name"]:
-			renamed.append(node["name"])
-		assert_eq(art.find_children(imported, "", true, false).size(), 1, imported)
-	assert_eq(renamed, [
-		"Burner5.7_-14.6", "Burner5.7_-17.4", "Burner7.7_-14.6", "Burner7.7_-17.4",
-		"BurnerCap5.7_-14.6", "BurnerCap5.7_-17.4", "BurnerCap7.7_-14.6", "BurnerCap7.7_-17.4",
-	] as Array[String], "the only names Godot's import changes")
-	for mesh in art.find_children("*", "MeshInstance3D", true, false):
-		assert_true(recorded.has(str(mesh.name)), "%s has a node record" % mesh.name)
+func test_every_node_record_of_a_v2_place_is_one_node_of_its_imported_glb() -> void:
+	var renamed_by_import := {
+		"02-kitchen": [],
+		"02-kitchen-look": [
+			"Burner5.7_-14.6", "Burner5.7_-17.4", "Burner7.7_-14.6", "Burner7.7_-17.4",
+			"BurnerCap5.7_-14.6", "BurnerCap5.7_-17.4", "BurnerCap7.7_-14.6", "BurnerCap7.7_-17.4",
+		],
+	}
+	for place: String in renamed_by_import:
+		var raw := _place(place)
+		var spec := _parse(raw)
+		assert_eq(spec.errors, [] as Array[String], place)
+		assert_eq(spec.nodes.size(), (raw["nodes"] as Array).size(), place)
+		assert_gt(spec.nodes.size(), 0, place)
+		var art: Node = (load("res://assets/course/%s.glb" % place) as PackedScene).instantiate()
+		autofree(art)
+		var recorded := {}
+		var renamed: Array[String] = []
+		for node in spec.nodes:
+			var imported: String = (node["name"] as String).validate_node_name()
+			recorded[imported] = true
+			if imported != node["name"]:
+				renamed.append(node["name"])
+			var hits := art.find_children(imported, "", true, false).size()
+			assert_eq(hits, 1, "%s in %s" % [imported, place])
+		assert_eq(renamed, Array(renamed_by_import[place], TYPE_STRING, "", null), place)
+		for mesh in art.find_children("*", "MeshInstance3D", true, false):
+			assert_true(recorded.has(str(mesh.name)), "%s: %s has a record" % [place, mesh.name])
+
+
+## The look lab is built at the school's scale and the kitchen at 100 times it: the same fade, with
+## its lengths x 100, its per-metre rates / 100 and everything else as it is.
+func test_the_kitchens_fade_is_the_look_labs_at_100_times_the_scale() -> void:
+	var look := _parse(_place("02-kitchen-look")).fade
+	var kitchen := _parse(_place("02-kitchen")).fade
+	var scaled := look.duplicate(true)
+	scaled["edge_m"] = (look["edge_m"] as Array).map(func(m: float) -> float: return m * 100.0)
+	for metres in ["edge_noise_depth_m", "edge_dark_m"]:
+		scaled[metres] = look[metres] * 100.0
+	scaled["edge_slope"] = look["edge_slope"] / 100.0
+	for noise in ["edge_noise", "hole_noise"]:
+		scaled[noise]["scale"] = look[noise]["scale"] / 100.0
+	# where each room's core lies is the room's own
+	scaled.erase("core_y_m")
+	for key: String in scaled:
+		assert_eq(str(kitchen[key]), str(scaled[key]), key)

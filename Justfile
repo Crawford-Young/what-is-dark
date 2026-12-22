@@ -9,6 +9,10 @@ run:
 edit:
     "{{godot}}" --path . -e
 
+# run the kitchen zone (Blender-exported place 2, the 100x greybox, issues #23, #26)
+kitchen:
+    "{{godot}}" --path . scenes/kitchen.tscn
+
 # run the look lab: the dressed 10x kitchen, not a place in the game (issues #23, #24)
 kitchen-look:
     "{{godot}}" --path . scenes/kitchen_look.tscn

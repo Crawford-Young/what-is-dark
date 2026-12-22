@@ -387,13 +387,14 @@ func test_load_reads_the_fixture_pair() -> void:
 	assert_gt(spec.boxes.size(), 0)
 
 
-## The shipped sidecars are the contract's real inputs; both must parse clean against it.
-func test_the_shipped_kitchen_look_and_school_sidecars_parse_clean() -> void:
-	var kitchen := ZoneSpec.load_files(
-		"res://data/course/02-kitchen-look.json", "res://data/course/02-kitchen-look.declarations.json"
-	)
-	assert_eq(kitchen.errors, [] as Array[String])
-	assert_true(kitchen.has_line)
+## The shipped sidecars are the contract's real inputs; all must parse clean against it.
+func test_the_shipped_sidecars_parse_clean() -> void:
+	for place in ["02-kitchen", "02-kitchen-look"]:
+		var kitchen := ZoneSpec.load_files(
+			"res://data/course/%s.json" % place, "res://data/course/%s.declarations.json" % place
+		)
+		assert_eq(kitchen.errors, [] as Array[String], place)
+		assert_true(kitchen.has_line, place)
 	var school := ZoneSpec.parse(
 		JSON.parse_string(FileAccess.get_file_as_string("res://data/course/01-school.json")), {}
 	)
