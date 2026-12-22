@@ -275,7 +275,8 @@ func test_a_box_on_a_stacked_leg_belongs_to_that_leg_alone() -> void:
 
 ## A span's far end: this leg's own floors, the next leg's (the corner hand-off), and — so the
 ## floor straight on past a corner (a barrier) is still found — a later leg running the same
-## heading no higher than a jump can reach. A parallel return leg or a stacked leg never answers.
+## heading no higher than a jump can reach. A parallel return leg or a leg stacked above never
+## answers.
 func test_the_successor_of_a_leg_is_its_own_the_next_or_a_straight_on_same_level_leg() -> void:
 	var legs := CourseLegs.derive(SUCCESSOR_LINE)
 	assert_eq(legs.size(), 5, "−z, +x, −z, +x, +z")

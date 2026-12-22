@@ -223,9 +223,9 @@ static func corner_surface(rows: Array[Dictionary], at: Vector3) -> String:
 ## launching at `near_top`: one of the leg's own floors, one of the next leg's (the corner
 ## hand-off), or — so the floor straight on past a corner, the gap a barrier exists to guard, is
 ## still found — a floor of a later leg running the SAME heading, in reach of the launch. Anything
-## else is another stretch of the route: a parallel return leg, a leg stacked above or below, a
-## crossing leg. A span to it would be false and would hide the real one, because each floor
-## offers exactly one successor.
+## else is another stretch of the route: a parallel return leg, a leg stacked above, a deck running
+## beneath, a crossing leg. A span to it would be false and would hide the real one, because each
+## floor offers exactly one successor.
 ##
 ## Reach is capped upward only (#30): a floor more than `JUMP_APEX` above is out of any jump, a
 ## floor below is a drop however deep. What separates a drop from a deck running BENEATH is where

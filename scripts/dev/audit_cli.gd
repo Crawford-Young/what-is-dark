@@ -33,8 +33,8 @@ static func resolve_course(args: PackedStringArray, registry: Dictionary) -> Dic
 	return {"course": course_name, "error": ""}
 
 
-## One pass's sample-count line. A one-leg course prints the pre-#26 format byte for byte (the
-## slice regression pins it); a multi-leg course names the leg each pass read.
+## One pass's sample-count line. A one-leg course prints the pre-#26 format byte for byte; a
+## multi-leg course names the leg each pass read.
 static func pass_line(survey: Dictionary, leg_count: int) -> String:
 	if leg_count > 1:
 		return "pass method=%s loop=%d leg=%d samples=%d" % [

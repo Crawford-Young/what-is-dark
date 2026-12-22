@@ -724,13 +724,25 @@ func test_a_declaration_seen_by_any_pass_in_any_family_is_silent() -> void:
 	assert_eq(CourseSweep.unsurveyed(surveys, decls), [] as Array[Dictionary])
 
 
-## A deployed bridge closes its gap, so a gate span may never read as one.
-func test_an_unsurveyed_gate_deploy_is_silent() -> void:
+## The audit never clicks a gate, so a deploy gap is open to both methods: a misspelled gate id is
+## as dead as any other.
+func test_an_unsurveyed_gate_deploy_is_flagged() -> void:
 	var decls := {"Lip>Far": {"decl": "gate_deploy", "sightline_m": 30.0}}
-	assert_eq(CourseSweep.unsurveyed([_survey()], decls), [] as Array[Dictionary])
+	assert_eq(_subjects(CourseSweep.unsurveyed([_survey()], decls)), ["Lip>Far"] as Array[String])
 
 
-## One leg is the pre-#26 sweep exactly — the slice regression pins its report order.
+## A manifest typo must not stop the check: every dead entry is reported, whatever its value holds.
+func test_a_malformed_dead_declaration_is_flagged_and_hides_no_other() -> void:
+	var decls := {
+		"A>B": {"dec": "bare_run"}, "C>D": "bare_run", "E>F": null, "G>H": {"decl": "bare_run"},
+	}
+	assert_eq(
+		_subjects(CourseSweep.unsurveyed([_survey()], decls)),
+		["A>B", "C>D", "E>F", "G>H"] as Array[String]
+	)
+
+
+## One leg is the pre-#26 sweep exactly, report order included.
 func test_one_leg_sweeps_exactly_as_before() -> void:
 	var spans := _chain_spans(4, -1)
 	var survey := _survey({"spans": spans})

@@ -803,7 +803,8 @@ func _traversable(row: Dictionary) -> bool:
 ## whose x extent overlaps it, searched among `ahead` — every floor of the course in this frame
 ## that `CourseLegs.successor_allowed` lets answer this leg (#26): its own, the next leg's, and a
 ## later same-heading leg's no higher than a jump, so the floor straight on past a corner — level
-## or a drop (#30) — is found and a parallel return or stacked leg never is.
+## or a drop (#30) — is found, and a parallel return, a leg stacked above or a deck beneath
+## never is.
 ## One candidate per surface keeps `sample_count` loop-invariant even though erosion changes
 ## which candidates survive the filters.
 func _spans(
