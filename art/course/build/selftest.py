@@ -280,9 +280,9 @@ def between(src, start, end):
     return src[src.index(start):src.index(end)]
 
 
-# the kitchen's own materials section (helpers, M, MAGNET_M), without building the kitchen
+# the look kitchen's own materials section (helpers, M, MAGNET_M), without building the kitchen
 reset_scene("SelfTestMaterials")
-kitchen_src = source("kitchen.py")
+kitchen_src = source("kitchen_look.py")
 kit = dict(globals())
 exec(next(ln for ln in kitchen_src.splitlines() if ln.startswith("AMBER = ")), kit)
 exec(between(kitchen_src, "# " + "-" * 64 + " materials", "# " + "-" * 64 + " local geometry helpers"), kit)
@@ -494,7 +494,7 @@ for what, kwargs in (("untagged base_tex", {"base_tex": bare_tex}), ("untagged r
     m = material("N_" + what, C1, **kwargs)
     check("wid_material" not in m, f"{what}: must leave no record, got {rec_of(m)}")
 
-# the kitchen's real materials: all recorded, and the schema comment's three examples
+# the look kitchen's real materials: all recorded, and the schema comment's three examples
 kit_mats = [m for v in kit["M"].values() for m in (v if isinstance(v, list) else [v])] + kit["MAGNET_M"]
 missing = [m.name for m in kit_mats if set(rec_of(m) or {}) != RECORD_KEYS]
 check(missing == [], f"kitchen materials without a complete record: {missing}")
@@ -521,7 +521,7 @@ for key, want in examples.items():
 
 # which place writes v2: the scene prop wid_sidecar (absent = 1)
 SETS_V2 = re.compile(r"""^[^#\n]*\[["']wid_sidecar["']\]\s*=\s*2\b""", re.M)   # not a commented-out line
-check(SETS_V2.search(kitchen_src) is not None, 'kitchen.py sets the scene prop wid_sidecar = 2')
+check(SETS_V2.search(kitchen_src) is not None, 'kitchen_look.py sets the scene prop wid_sidecar = 2')
 check(SETS_V2.search(source("school.py")) is None, "school.py stays on sidecar v1")
 
 

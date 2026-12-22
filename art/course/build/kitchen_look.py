@@ -1,7 +1,8 @@
-"""Place 2, Busyness: the kitchen at night (docs/places.md section 2). Look-dev builder for #22.
+"""Look lab: the dressed 10x kitchen at night (docs/places.md section 2). Look-dev builder for #22,
+kept to grade the materials against Blender (#24); it is not the course place (#26).
 
-Run in background Blender against art/course/02-kitchen.blend:
-    exec(open(BUILD + "/kitchen.py").read())
+Run in background Blender against art/course/02-kitchen-look.blend:
+    exec(open(BUILD + "/kitchen_look.py").read())
 A galley kitchen at ten times scale: the rider is a child on a giant's counters. Two worktop
 runs face each other down -y from the spawn at y = 0: the sink run at -x (on the rider's
 right, looking down the galley) and the hob run at +x, with a chasm between them and the floor
@@ -57,7 +58,7 @@ FR_Y, FR_W = -64.0, 6.0     # fridge front and width; it stands 18.6 m, to the t
 OPEN_MARGIN = 0.7 + 0.35
 HOB_OPENINGS = [(a[1] + OPEN_MARGIN, b[0] - OPEN_MARGIN) for a, b in zip(HOB_RUNS, HOB_RUNS[1:])]
 SINK_OPENINGS = [(SINK_RUNS[1][1] + OPEN_MARGIN, SINK_RUNS[2][0] - OPEN_MARGIN)]   # the broken sink run
-# Which gaps between a side's runs are barriers (declared "barrier" in 02-kitchen.declarations.json):
+# Which gaps between a side's runs are barriers (declared "barrier" in 02-kitchen-look.declarations.json):
 # the hall doorway on the sink side is crossed, every other gap is not. A run's slab ends on a
 # barrier gap are its lips, like every front strip on the chasm: ride=False (#26 no_ride).
 SINK_BARRIERS = (False, True)
