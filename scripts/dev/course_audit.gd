@@ -45,6 +45,9 @@ const RAY_FILL_DEPTH := 0.4
 var _course: Course
 var _manifest: Dictionary
 var _rays_cast := 0
+## What the look beside the landings cast: it grows with whatever lies there, so it is counted
+## apart and `_rays_cast` stays comparable between loops.
+var _width_casts := 0
 ## The course line's vertices in world space and the legs derived from them (#26 leg frames),
 ## read lazily from the live `CoursePath` on first use. `_leg` is the frame the current pass
 ## reads in: every row, marker and ray coordinate below is a frame coordinate, and `_ray_hits`
@@ -252,6 +255,7 @@ func survey_rays(loop: int, leg := 0) -> Dictionary:
 	await _course.get_tree().physics_frame
 
 	_rays_cast = 0
+	_width_casts = 0
 	var space := _course.get_world_3d().direct_space_state
 	var world := _collect_boxes()
 	var framed := _frame_all(world)
@@ -280,6 +284,7 @@ func survey_rays(loop: int, leg := 0) -> Dictionary:
 		"leg": leg,
 		"offset_origin": _offset_origin(),
 		"sample_count": _rays_cast,
+		"width_casts": _width_casts,
 		"capsule_diameter": _capsule_diameter(),
 		"surfaces": surfaces,
 		"spans": spans,
@@ -329,22 +334,23 @@ func _ray_span(
 	var far_lip := _bisect_z(space, far, x, far_anchor, gap_mid)
 	var span := near_lip - far_lip
 
-	# Landing width along the shared `_landing_lines`, edges bisected on each body's identity —
-	# the box pass measures the same lines, so the two reads stay comparable on rotated faces too.
+	# The landing's own width along the shared `_landing_z`, edges bisected on the body's identity —
+	# the box pass measures the same line, so the two reads stay comparable on rotated faces too.
 	var x_centre := (float(far["x_min"]) + float(far["x_max"])) * 0.5
 	var z_land := _landing_z(far, far_lip)
 	var left := _bisect_x(space, far, z_land, x_centre, float(far["x_min"]) - 1.0)
 	var right := _bisect_x(space, far, z_land, x_centre, float(far["x_max"]) + 1.0)
-	var run := Vector2(-INF, INF)
-	for z in _landing_lines(far, far_lip):
-		run.x = maxf(run.x, _ray_run_edge(space, far, z, left, -1.0, framed))
-		run.y = minf(run.y, _ray_run_edge(space, far, z, right, 1.0, framed))
+	var width := right - left
+	if LandingRun.is_true(far):
+		var run := LandingRunRay.new(_player_capsule(), space, _leg, _unwalked(), _floor_bodies(framed))
+		width = run.width(far["node"], float(far["top"]), Vector2(left, right), far_lip)
+		_width_casts += run.casts
 
 	return {
 		"id": id,
 		"span": span,
 		"drop": box_span["drop"],
-		"landing_width": run.y - run.x,
+		"landing_width": width,
 		# From this pass's OWN bisected lips (cold-review finding 3): the sweep runs over both
 		# surveys, and a ray row defaulting these to 0.0 would manufacture hundreds-of-metres
 		# chain gaps and a spurious ride FAIL at every loop. Populating from the lips also keeps
@@ -518,42 +524,6 @@ func _bisect_x(
 	return (x_hit + x_miss) * 0.5
 
 
-## `_box_run_edge` from physics alone: each neighbour is whatever collider the ray just past the
-## edge hits, at the height and slope it hits; its far edge is bisected on its identity. Only its
-## role is looked up, because a role is intent and no ray can read it.
-func _ray_run_edge(
-	space: PhysicsDirectSpaceState3D, far: Dictionary, z: float, edge: float, side: float,
-	framed: Array[Dictionary]
-) -> float:
-	var lip := _walk_over_height()
-	if not _is_square_and_level(far):
-		return edge
-	var top := surface_y_at(far, z, edge)
-	for _link in framed.size():
-		var x_hit := edge + side * CourseLaw.MIN_SPAN
-		var hit := _ray_hit(space, x_hit, z, top + lip, top - lip)
-		if hit.is_empty() or (hit["normal"] as Vector3).y < 1.0 - CourseLaw.EPS:
-			return edge
-		var body: Variant = hit["collider"]
-		if not framed.any(func(row: Dictionary) -> bool:
-			return row["node"] == body and _is_floor_by_role(row)
-		):
-			return edge
-		top = (hit["position"] as Vector3).y
-		var reach := 1.0
-		while _ray_hits(space, x_hit + side * reach, z, top + _FACE_ABOVE, top - _FACE_BELOW, body):
-			reach *= 2.0
-		var x_miss := x_hit + side * reach
-		for i in 20:
-			var mid := (x_hit + x_miss) * 0.5
-			if _ray_hits(space, mid, z, top + _FACE_ABOVE, top - _FACE_BELOW, body):
-				x_hit = mid
-			else:
-				x_miss = mid
-		edge = (x_hit + x_miss) * 0.5
-	return edge
-
-
 # --- box collection --------------------------------------------------------------------------
 
 
@@ -656,14 +626,20 @@ func _box_row(
 
 
 func _capsule_diameter() -> float:
+	return _player_capsule().x * 2.0
+
+
+## The player's own shape: x its radius, y its height.
+func _player_capsule() -> Vector2:
 	var player := _course.get_node_or_null("Player") as CharacterBody3D
 	if player == null:
-		return 0.0
+		return Vector2.ZERO
 	for child in player.get_children():
 		var col := child as CollisionShape3D
 		if col != null and col.shape is CapsuleShape3D:
-			return (col.shape as CapsuleShape3D).radius * 2.0
-	return 0.0
+			var capsule := col.shape as CapsuleShape3D
+			return Vector2(capsule.radius, capsule.height)
+	return Vector2.ZERO
 
 
 # --- surfaces, walls, ramps, props ------------------------------------------------------------
@@ -872,10 +848,6 @@ func _spans(
 		var length := z_from - z_to
 		if length < CourseLaw.MIN_SPAN:
 			continue
-		var run := Vector2(-INF, INF)
-		for z in _landing_lines(far, z_to):
-			run.x = maxf(run.x, _box_run_edge(far, z, -1.0, boxes))
-			run.y = minf(run.y, _box_run_edge(far, z, 1.0, boxes))
 		# Two tiles of one logical floor are a seam, not a span — the perforation laws own them,
 		# and without this filter T8 would have to declare hundreds of degenerate spans.
 		var near_floor := _floor_of(str(near["name"]), floors_map)
@@ -890,7 +862,7 @@ func _spans(
 			# part 1); the only law reading a collector drop is scoped to `bare_run`, which never
 			# legitimately launches onto a ramp face.
 			"drop": float(near["top"]) - float(far["top"]),
-			"landing_width": run.y - run.x,
+			"landing_width": _box_landing_width(far, z_to, boxes),
 			"z_from": z_from,
 			"z_to": z_to,
 			"void_punished": _void_between(near, far, boxes),
@@ -1091,54 +1063,44 @@ func _is_square_and_level(row: Dictionary) -> bool:
 	return bool(row["level"]) and maxf(absf(basis.x.x), absf(basis.z.x)) > 1.0 - CourseLaw.EPS
 
 
-## Where a landing's floors must stand to count (#25): just inside the arrival lip, where a jump
-## that barely makes it comes down, and at `_landing_z`. The landing is what the runs on both
-## lines share, so a neighbour starting deeper never widens it.
-func _landing_lines(far: Dictionary, lip: float) -> Array[float]:
-	if _is_square_and_level(far):
-		return [lip - CourseLaw.MIN_SPAN, _landing_z(far, lip)]
-	return [_landing_z(far, lip)]
+## The bodies a run may go on over, by the one thing no ray can read: the role they declare.
+func _floor_bodies(framed: Array[Dictionary]) -> Array:
+	return framed.filter(_is_floor_by_role).map(func(row: Dictionary) -> Variant: return row["node"])
 
 
-## How high a lip the rider's capsule walks over: it meets the edge at a floor angle, under
-## `RAMP_MIN_DEG`, only up to r·(1 − cos 38°) — 0.074 m. Higher and the edge is a wall to it.
-func _walk_over_height() -> float:
-	return _capsule_diameter() * 0.5 * (1.0 - cos(deg_to_rad(CourseLaw.RAMP_MIN_DEG)))
+## The colliders under `SKIP_NODES`, for the physics queries that take whatever they meet.
+func _unwalked() -> Array[RID]:
+	var rids: Array[RID] = []
+	for node_name in SKIP_NODES:
+		var node := _course.get_node_or_null(node_name)
+		if node == null:
+			continue
+		for child in [node] + node.find_children("*", "CollisionObject3D", true, false):
+			if child is CollisionObject3D:
+				rids.append((child as CollisionObject3D).get_rid())
+	return rids
 
 
 func _is_floor_by_role(row: Dictionary) -> bool:
 	return CourseDecl.FLOOR_ROLES.has(str(row["role"])) and not bool(row["aggregate"])
 
 
-## How far along `z` a rider standing on `far` can walk toward `side` (±1): `far`'s own edge, then
-## through every level floor abutting it (a gap under `MIN_SPAN`) no more than a walk-over lip up
-## or down, chained. A sloped or askew `far` keeps its own width.
-func _box_run_edge(
-	far: Dictionary, z: float, side: float, boxes: Array[Dictionary]
-) -> float:
-	var edge := _face_edge_x(far, z, side < 0.0)
-	if not _is_square_and_level(far):
-		return edge
-	var lip := _walk_over_height()
-	var top := surface_y_at(far, z, edge)
-	for _link in boxes.size():
-		var x := edge + side * CourseLaw.MIN_SPAN
-		var next := {}
-		var next_top := -INF
-		for row in boxes:
-			if z < float(row["z_min"]) or z > float(row["z_max"]):
-				continue
-			if x < _face_edge_x(row, z, true) or x > _face_edge_x(row, z, false):
-				continue
-			var y := surface_y_at(row, z, x)
-			if absf(y - top) <= lip and y > next_top:
-				next = row
-				next_top = y
-		if next.is_empty() or not bool(next["level"]) or not _is_floor_by_role(next):
-			return edge
-		edge = _face_edge_x(next, z, side < 0.0)
-		top = next_top
-	return edge
+## The landing's own width and the floor beside it a rider can land and run on (`LandingRun`). An
+## askew or tilted landing has no one edge for a neighbour to meet and keeps its own width.
+func _box_landing_width(far: Dictionary, lip: float, boxes: Array[Dictionary]) -> float:
+	var z := _landing_z(far, lip)
+	var left := _face_edge_x(far, z, true)
+	var right := _face_edge_x(far, z, false)
+	if not LandingRun.is_true(far):
+		return right - left
+	var run := LandingRunBox.new(_player_capsule(), boxes, _is_floor_by_role)
+	var middle := (left + right) * 0.5
+	var top := float(far["top"])
+	var depth := minf(CourseLaw.CHASM_RUNOUT_MIN, lip - float(far["z_min"]))
+	return (
+		run.reach(middle, right, top, 1.0, lip, depth)
+		- run.reach(middle, left, top, -1.0, lip, depth)
+	)
 
 
 ## A gap is void-punished when nothing catches a short landing: no box reaching into the OPEN

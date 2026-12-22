@@ -165,7 +165,8 @@ func test_the_slice_keeps_its_fall_plane_fog_and_sheet() -> void:
 	assert_eq(spec.void_sheet_below, 0.0)
 
 
-## 46 ruled keys at T9 less the one #25 retired (repo CLAUDE.md, course-law harness). Changing this count is a ruling.
+## 46 ruled keys at T9 less the one #25 retired (repo CLAUDE.md, course-law harness). Changing
+## this count is a ruling.
 func test_the_slice_baseline_is_the_45_ruled_keys() -> void:
 	assert_eq(Slice.spec().baseline.size(), 45)
 

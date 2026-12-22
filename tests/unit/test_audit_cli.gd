@@ -51,3 +51,10 @@ func test_a_one_leg_pass_line_carries_no_leg_field() -> void:
 func test_a_multi_leg_pass_line_names_its_leg() -> void:
 	var survey := {"method": "ray", "loop": 3, "leg": 2, "sample_count": 815}
 	assert_eq(AuditCli.pass_line(survey, 5), "pass method=ray loop=3 leg=2 samples=815")
+
+
+## The casts beside each landing print on their own line, so `samples` compares with older runs.
+func test_the_width_line_carries_the_casts_beside_the_landings() -> void:
+	var survey := {"method": "ray", "loop": 3, "leg": 2, "sample_count": 815, "width_casts": 42}
+	assert_eq(AuditCli.width_line(survey, 5), "width method=ray loop=3 leg=2 casts=42")
+	assert_eq(AuditCli.width_line(survey, 1), "width method=ray loop=3 casts=42")

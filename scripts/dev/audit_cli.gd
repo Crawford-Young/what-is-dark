@@ -45,6 +45,14 @@ static func pass_line(survey: Dictionary, leg_count: int) -> String:
 	]
 
 
+## The ray pass's casts beside the landings, apart from `samples` (see `CourseAudit._width_casts`).
+static func width_line(survey: Dictionary, leg_count: int) -> String:
+	var leg := " leg=%d" % int(survey["leg"]) if leg_count > 1 else ""
+	return "width method=%s loop=%d%s casts=%d" % [
+		survey["method"], int(survey["loop"]), leg, int(survey["width_casts"])
+	]
+
+
 func _initialize() -> void:
 	var registry := courses()
 	var resolved := resolve_course(OS.get_cmdline_user_args(), registry)
@@ -89,6 +97,7 @@ func _run(spec: CourseSpec) -> void:
 			rays.append(await audit.survey_rays(loop, leg))
 			print(pass_line(boxes[leg], leg_count))
 			print(pass_line(rays[leg], leg_count))
+			print(width_line(rays[leg], leg_count))
 		surveys.append_array(boxes)
 		surveys.append_array(rays)
 		findings.append_array(CourseSweep.sweep_legs(boxes, declarations))

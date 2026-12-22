@@ -819,10 +819,36 @@ func test_a_zig_zag_of_wide_boxes_yields_each_neighbouring_gap_and_no_other() ->
 const LANDING := "J_N>J_F"
 
 
+func _clear_slabs() -> void:
+	_zone._erodable = _zone._erodable.filter(func(entry: Dictionary) -> bool:
+		return not str((entry["body"] as Node).name).begins_with("J_")
+	)
+	for slab in _zone.get_children():
+		if str(slab.name).begins_with("J_"):
+			_zone.remove_child(slab)
+			slab.free()
+
+
+func _erode_along_z(box_name: String, erode_min: float, anchor: int) -> void:
+	var body := _zone.get_node(box_name) as StaticBody3D
+	var mesh := MeshInstance3D.new()
+	mesh.name = "Mesh"
+	var box := BoxMesh.new()
+	box.size = ((body.get_node("Col") as CollisionShape3D).shape as BoxShape3D).size
+	mesh.mesh = box
+	body.add_child(mesh)
+	body.set_meta("erode_axis", 2)
+	body.set_meta("erode_min", erode_min)
+	body.set_meta("erode_anchor", anchor)
+	body.add_to_group("erodable")
+	_zone._cache_erodable()
+
+
 ## The jump every landing case shares, down −z over an 8 m gap: launch `J_N` onto `J_F`, 2.5 m
 ## wide with its near lip at z −28. `J_N` is exactly as wide as `J_F`, so a landing wider than it
 ## also shows the launch floor does not bound the width.
 func _landing_jump() -> void:
+	_clear_slabs()
 	_line([Vector3(3000, 0, 0), Vector3(3000, 0, -60)])
 	_slab("J_N", Vector2(3000, 3002.5), Vector2(-20, 0))
 	_slab("J_F", Vector2(3000, 3002.5), Vector2(-50, -28))
@@ -832,18 +858,24 @@ func _landing_jump() -> void:
 ## on its own, and the two agree.
 func _assert_landing(width: float, roles := {}, loop := 0, label := "") -> void:
 	var surfaces := {}
-	for body in _zone.find_children("J_*", "StaticBody3D", false, false):
+	for body in _zone.find_children("J_*", "PhysicsBody3D", true, false):
 		surfaces[str(body.name)] = {"role": roles.get(str(body.name), "floor")}
+	surfaces.merge({"J_Part1": {"role": "floor"}, "J_Part2": {"role": "floor"}})
 	var audit := CourseAudit.new(_zone, {"surfaces": surfaces})
 	var box := audit.survey_boxes(loop)
 	var ray: Dictionary = await audit.survey_rays(loop)
 	assert_eq(audit.disagreements(box, ray), [] as Array[Dictionary], label)
 	for survey in [box, ray]:
-		var measured := -1.0
-		for row in survey["spans"] as Array:
-			if str(row["id"]) == LANDING:
-				measured = float(row["landing_width"])
-		assert_almost_eq(measured, width, 0.005, "%s %s" % [survey["method"], label])
+		assert_almost_eq(
+			_landing_width(survey), width, 0.005, "%s %s" % [survey["method"], label]
+		)
+
+
+func _landing_width(survey: Dictionary) -> float:
+	for row in survey["spans"] as Array:
+		if str(row["id"]) == LANDING:
+			return float(row["landing_width"])
+	return -1.0
 
 
 ## The kitchen's worktop: a strip eroding toward the fixed slab it abuts (2.5 -> 0.25 m).
@@ -938,3 +970,377 @@ func test_a_landing_on_a_turned_leg_is_read_at_its_own_lip() -> void:
 	_slab("J_S", Vector2(3028, 3050), Vector2(2.5, 8))
 	_slab("J_T", Vector2(3032, 3050), Vector2(-4, 0))
 	await _assert_landing(8.0)
+
+
+# --- only floor a rider can land and run on (#25) -------------------------------------------------
+
+const SEAM := 3002.5  ## the landing's +x edge in `_landing_jump`
+const LIP := -28.0
+const TALL := 1.8  ## the player's capsule, m
+
+
+## A box given by its extents, so a case reads as "this stands from here to there".
+func _block(box_name: String, x: Vector2, y: Vector2, z := Vector2(-50, -28)) -> StaticBody3D:
+	_slab(box_name, x, z, y.y)
+	var body := _zone.get_node(box_name) as StaticBody3D
+	var shape := (body.get_node("Col") as CollisionShape3D).shape as BoxShape3D
+	shape.size.y = y.y - y.x
+	body.position.y = (y.x + y.y) * 0.5
+	return body
+
+
+## The landing with the 5.5 m slab `J_S` abutting it: 8 m, less whatever the case takes away.
+func _landing_and_slab() -> void:
+	_landing_jump()
+	_slab("J_S", Vector2(SEAM, 3008), Vector2(-50, LIP))
+
+
+func test_anything_in_the_riders_height_ends_the_landing_whatever_its_role() -> void:
+	for role in CourseDecl.ROLES + ([""] as Array[String]):
+		_landing_and_slab()
+		_block("J_C", Vector2(3004, 3004.3), Vector2(0, 1))
+		await _assert_landing(4.0, {"J_C": role}, 0, "role '%s'" % role)
+
+
+func test_a_wall_or_curb_at_the_seam_keeps_the_landing_to_its_own_width() -> void:
+	for height in [0.1, 1.0, 5.0]:
+		_landing_and_slab()
+		_block("J_C", Vector2(SEAM, SEAM + 0.3), Vector2(0, height))
+		await _assert_landing(2.5, {"J_C": "prop"}, 0, "%.1f m tall" % height)
+	_landing_and_slab()
+	_block("J_C", Vector2(SEAM, 3008), Vector2(0, 1))
+	await _assert_landing(2.5, {"J_C": "prop"}, 0, "a prop over the whole slab")
+
+
+## The same on the landing's other side.
+func test_an_obstacle_or_a_hole_on_the_left_ends_the_landing_there() -> void:
+	_landing_jump()
+	_slab("J_S", Vector2(2990, 3000), Vector2(-50, LIP))
+	await _assert_landing(12.5, {}, 0, "clear")
+	_block("J_C", Vector2(2996, 2996.04), Vector2(0, 1))
+	await _assert_landing(6.46, {"J_C": "prop"}, 0, "fence")
+	_landing_jump()
+	_slab("J_S", Vector2(2990, 3000), Vector2(-30, LIP))
+	await _assert_landing(2.5, {}, 0, "2 m deep")
+
+
+## 4 cm thick: between the two floors, on the slab, or running across the lane.
+func test_a_fence_thinner_than_a_seam_ends_the_landing() -> void:
+	_landing_jump()
+	_block("J_C", Vector2(SEAM, SEAM + 0.04), Vector2(-2, 2))
+	_slab("J_S", Vector2(SEAM + 0.04, 3008), Vector2(-50, LIP))
+	await _assert_landing(2.5, {"J_C": "ride_wall"}, 0, "between the floors")
+	_landing_and_slab()
+	_block("J_C", Vector2(3004, 3004.04), Vector2(0, 2))
+	await _assert_landing(4.0, {"J_C": "ride_wall"}, 0, "along the slab")
+	for at: float in [-28.02, -29.53, -30.98]:
+		_landing_and_slab()
+		_block("J_C", Vector2(3004, 3008), Vector2(0, 2), Vector2(at - 0.01, at + 0.01))
+		await _assert_landing(4.0, {"J_C": "ride_wall"}, 0, "across the slab at %.2f" % at)
+	_landing_and_slab()
+	_block("J_C", Vector2(3004, 3008), Vector2(0, 2), Vector2(-31.05, -31.01))
+	await _assert_landing(8.0, {"J_C": "ride_wall"}, 0, "past the runout")
+
+
+## Hanging into the rider's height counts; clearing it, by however little, does not.
+func test_an_overhang_ends_the_landing_only_within_the_riders_height() -> void:
+	for y: Vector2 in [Vector2(0.5, 1.5), Vector2(1.0, 1.01), Vector2(TALL - 0.02, 3)]:
+		_landing_and_slab()
+		_block("J_C", Vector2(3004, 3008), y)
+		await _assert_landing(4.0, {"J_C": "ceiling"}, 0, "hanging at %s" % y)
+	_landing_and_slab()
+	_block("J_C", Vector2(3004, 3008), Vector2(TALL, 3))
+	await _assert_landing(8.0, {"J_C": "ceiling"}, 0, "clear of the rider")
+
+
+## A walk-over lip is no obstacle, but it is floor only if its role says so.
+func test_a_low_kerb_ends_the_landing_unless_it_is_floor() -> void:
+	for role: String in ["prop", "floor"]:
+		_landing_and_slab()
+		_block("J_C", Vector2(3004, 3004.3), Vector2(0, 0.06))
+		await _assert_landing(4.0 if role == "prop" else 8.0, {"J_C": role}, 0, role)
+
+
+## The run is walked from the landing's middle: past a fence on the landing itself nothing counts,
+## while its own width stands (an obstacle there is older debt, and never narrowed a landing).
+func test_a_fence_on_the_landing_cuts_off_the_floor_behind_it() -> void:
+	_landing_and_slab()
+	_block("J_C", Vector2(3002.3, 3002.34), Vector2(0, 1))
+	await _assert_landing(2.5, {"J_C": "prop"}, 0, "on the slab's side")
+	_landing_and_slab()
+	_block("J_C", Vector2(3000.3, 3000.34), Vector2(0, 1))
+	await _assert_landing(8.0, {"J_C": "prop"}, 0, "on the far side")
+
+
+func test_a_yawed_obstacle_ends_the_landing_at_its_own_corner() -> void:
+	_landing_and_slab()
+	var crate := _block("J_C", Vector2(3004.5, 3005.5), Vector2(0, 1), Vector2(-30, -29))
+	crate.rotation.y = deg_to_rad(45.0)
+	await _assert_landing(5.0 - sqrt(0.5), {"J_C": "prop"})
+
+
+## Its foot stands past the runout, and it leans back over the last half metre.
+func test_a_leaning_obstacle_ends_the_landing_where_it_leans_in() -> void:
+	_landing_and_slab()
+	var plank := _block("J_C", Vector2(3004, 3006), Vector2(0, 4), Vector2(-31.7, -31.5))
+	await _assert_landing(8.0, {"J_C": "prop"}, 0, "upright")
+	plank.rotation.x = deg_to_rad(30.0)
+	plank.position = Vector3(3005, 0, -31.6) + plank.basis.y * 2.0
+	await _assert_landing(4.0, {"J_C": "prop"}, 0, "leaning")
+	plank.rotation.x = deg_to_rad(45.0)
+	plank.position = Vector3(3005, 0, -33.2) + plank.basis.y * 2.0
+	await _assert_landing(8.0, {"J_C": "prop"}, 0, "leaning in overhead, past the rider's height")
+
+
+## The boxes know nothing of a cylinder; only the physics space does. The two methods must split.
+func test_the_ray_pass_finds_an_obstacle_the_box_metadata_lacks() -> void:
+	_landing_and_slab()
+	var post := StaticBody3D.new()
+	post.name = "J_C"
+	post.position = Vector3(3005, 1, -29.53)
+	var col := CollisionShape3D.new()
+	col.shape = CylinderShape3D.new()
+	(col.shape as CylinderShape3D).radius = 0.02
+	post.add_child(col)
+	_zone.add_child(post)
+	var surfaces := {}
+	for box_name in ["J_N", "J_F", "J_S"]:
+		surfaces[box_name] = {"role": "floor"}
+	var audit := CourseAudit.new(_zone, {"surfaces": surfaces})
+	var box := audit.survey_boxes(0)
+	var ray: Dictionary = await audit.survey_rays(0)
+	assert_eq(_landing_width(box), 8.0)
+	assert_almost_eq(_landing_width(ray), 4.98, 0.005)
+	assert_eq(audit.disagreements(box, ray).size(), 1)
+
+
+func test_a_neighbour_counts_only_when_it_runs_the_whole_runout() -> void:
+	for depth: float in [0.55, 1.5, 2.9]:
+		_landing_jump()
+		_slab("J_S", Vector2(SEAM, 3008), Vector2(LIP - depth, LIP))
+		await _assert_landing(2.5, {}, 0, "%.2f m deep" % depth)
+	_landing_jump()
+	_slab("J_S", Vector2(SEAM, 3008), Vector2(LIP - CourseLaw.CHASM_RUNOUT_MIN, LIP))
+	await _assert_landing(8.0, {}, 0, "the whole runout")
+
+
+## Anywhere along the runout; under `MIN_SPAN` two floors abut, along the leg as across it.
+func test_a_hole_in_the_neighbour_ends_the_landing() -> void:
+	for hole: Vector2 in [
+		Vector2(28.06, 28.48), Vector2(28.51, 28.57), Vector2(29.47, 29.53), Vector2(30.9, 30.96)
+	]:
+		_landing_jump()
+		_slab("J_S", Vector2(SEAM, 3008), Vector2(-hole.x, LIP))
+		_slab("J_T", Vector2(SEAM, 3008), Vector2(-50, -hole.y))
+		await _assert_landing(2.5, {}, 0, "hole %s" % hole)
+	for hole: Vector2 in [Vector2(28.0, 28.04), Vector2(29.48, 29.52)]:
+		_landing_jump()
+		_slab("J_S", Vector2(SEAM, 3008), Vector2(-hole.x, LIP + 1.0))
+		_slab("J_T", Vector2(SEAM, 3008), Vector2(-50, -hole.y))
+		await _assert_landing(8.0, {}, 0, "seam %s" % hole)
+
+
+## Each is rolled over on its own, so two 0.04 m seams never add up to a hole.
+func test_seams_apart_along_the_runout_do_not_add_up() -> void:
+	_landing_jump()
+	_slab("J_S", Vector2(SEAM, 3008), Vector2(-28.5, LIP))
+	_slab("J_T", Vector2(SEAM, 3008), Vector2(-29.5, -28.54))
+	_slab("J_U", Vector2(SEAM, 3008), Vector2(-50, -29.54))
+	await _assert_landing(8.0)
+
+
+## The floor behind a landing shallower than the runout is not this law's business.
+func test_a_shallow_landing_asks_its_neighbour_for_its_own_depth_only() -> void:
+	for depth: float in [1.0, 0.9]:
+		_landing_jump()
+		_slab("J_S", Vector2(SEAM, 3008), Vector2(LIP - depth, LIP))
+		var landing := _zone.get_node("J_F") as StaticBody3D
+		((landing.get_node("Col") as CollisionShape3D).shape as BoxShape3D).size.z = 1.0
+		landing.position.z = LIP - 0.5
+		await _assert_landing(8.0 if depth == 1.0 else 2.5, {}, 0, "%.1f m deep" % depth)
+
+
+## Two floors share the depth: the narrower one bounds the run, and they must meet each other, in
+## plan and in height, as each meets the landing.
+func test_two_neighbours_sharing_the_depth_count_only_as_one_floor() -> void:
+	var cases := {
+		"flush": [-29.5, 0.0, 0.0, 5.0],
+		"a hole between them": [-29.8, 0.0, 0.0, 2.5],
+		"a walk-over lip between them": [-29.5, 0.03, -0.03, 5.0],
+		"a step between them": [-29.5, 0.06, -0.06, 2.5],
+	}
+	for label: String in cases:
+		var case: Array = cases[label]
+		_landing_jump()
+		_slab("J_S", Vector2(SEAM, 3008), Vector2(-29.5, LIP), case[1])
+		_slab("J_T", Vector2(SEAM, 3005), Vector2(-50, case[0]), case[2])
+		await _assert_landing(case[3], {}, 0, label)
+
+
+func test_a_hole_opening_in_the_neighbour_at_a_later_loop_ends_the_landing() -> void:
+	_landing_jump()
+	_slab("J_S", Vector2(SEAM, 3008), Vector2(-32, LIP))
+	_erode_along_z("J_S", 2.0, 1)
+	for loop in PLATEAU + 1:
+		var deep := 4.0 - 2.0 * ErosionLogic.world_scale(loop) >= CourseLaw.CHASM_RUNOUT_MIN
+		await _assert_landing(8.0 if deep else 2.5, {}, loop, "far end, loop %d" % loop)
+	_landing_jump()
+	_slab("J_S", Vector2(SEAM, 3008), Vector2(-29, LIP))
+	_slab("J_T", Vector2(SEAM, 3008), Vector2(-50, -29))
+	_erode_along_z("J_T", 16.0, -1)
+	for loop in PLATEAU + 1:
+		await _assert_landing(8.0 if loop == 0 else 2.5, {}, loop, "the seam, loop %d" % loop)
+
+
+func test_a_neighbour_narrower_than_the_player_adds_only_its_own_width() -> void:
+	_landing_jump()
+	_slab("J_S", Vector2(SEAM, SEAM + 0.3), Vector2(-50, LIP))
+	await _assert_landing(2.8, {}, 0, "0.3 m")
+	_block("J_C", Vector2(SEAM + 0.3, SEAM + 0.34), Vector2(-1, 1))
+	_slab("J_T", Vector2(SEAM + 0.34, 3008), Vector2(-50, LIP))
+	await _assert_landing(2.8, {"J_C": "ride_wall"}, 0, "0.3 m, then a fence")
+	_landing_jump()
+	_slab("J_S", Vector2(SEAM, SEAM + 0.04), Vector2(-50, LIP))
+	await _assert_landing(2.54, {}, 0, "0.04 m")
+
+
+func test_a_seam_abuts_and_a_slot_does_not() -> void:
+	for gap: float in [0.04, 0.06]:
+		_landing_jump()
+		_slab("J_S", Vector2(SEAM + gap, 3008), Vector2(-50, LIP))
+		await _assert_landing(8.0 if gap == 0.04 else 2.5, {}, 0, "%.2f m" % gap)
+
+
+## The capsule meets a lip at a floor angle up to r·(1 − cos 38°) = 0.0742 m, up or down.
+func test_the_lip_ends_at_the_height_the_capsule_rolls_over() -> void:
+	for lip: float in [0.074, -0.074, 0.0745, -0.0745]:
+		_landing_jump()
+		_slab("J_S", Vector2(SEAM, 3008), Vector2(-50, LIP), lip)
+		await _assert_landing(8.0 if absf(lip) == 0.074 else 2.5, {}, 0, "%.4f m" % lip)
+
+
+## The audit looks at the course, not at whoever stands on it.
+func test_the_player_on_the_neighbour_is_no_obstacle() -> void:
+	_landing_and_slab()
+	var player := _zone.get_node("Player") as CharacterBody3D
+	player.disable_mode = CollisionObject3D.DISABLE_MODE_KEEP_ACTIVE
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	player.position = Vector3(3005, 0.01, -29)
+	await _assert_landing(8.0)
+
+
+## The rider steps onto the plate and down again; past the plate the slab runs on bare.
+func test_a_plate_lying_on_the_neighbour_carries_the_run_over_it() -> void:
+	for z: Vector2 in [Vector2(-29, LIP), Vector2(-30, -29)]:
+		for high: float in [0.05, 0.01]:
+			_landing_and_slab()
+			_block("J_C", Vector2(3004, 3006), Vector2(-0.1, high), z)
+			await _assert_landing(8.0, {}, 0, "%s m floor plate %s" % [high, z])
+			await _assert_landing(4.0, {"J_C": "prop"}, 0, "%s m prop plate %s" % [high, z])
+
+
+## Behind the square slab at the lip a level one lies askew: its far edge draws in with depth, so
+## the run ends where that edge stands at the runout's end.
+func test_a_neighbour_lying_askew_counts_to_its_narrowest() -> void:
+	_landing_jump()
+	_slab("J_S", Vector2(SEAM, 3008), Vector2(-29.2, LIP))
+	_slab("J_T", Vector2(SEAM, 3003), Vector2(-50, -29.2))
+	_slab("J_U", Vector2(3002, 3005), Vector2(-48.5, -28.5))
+	(_zone.get_node("J_U") as Node3D).rotation.y = deg_to_rad(3.0)
+	var edge := 3003.5 + 1.5 / cos(deg_to_rad(3.0)) + (-31.0 + 38.5) * tan(deg_to_rad(3.0))
+	await _assert_landing(edge - 3000.0)
+
+
+## Each link is measured from the floor before it, not from the landing.
+func test_a_chain_climbs_or_drops_one_lip_at_a_time() -> void:
+	for top: float in [0.12, -0.06]:
+		_landing_jump()
+		_slab("J_S", Vector2(SEAM, 3005), Vector2(-50, LIP), 0.06)
+		_slab("J_T", Vector2(3005, 3008), Vector2(-50, LIP), top)
+		await _assert_landing(8.0 if top > 0.0 else 5.0, {}, 0, "next at %.2f" % top)
+
+
+## The rider stands on the upper of two overlapping floors, whichever was collected first.
+func test_the_upper_of_two_overlapping_floors_carries_the_run() -> void:
+	for order: Array in [["J_S", "J_T"], ["J_T", "J_S"]]:
+		_landing_jump()
+		_slab(order[0], Vector2(SEAM, 3005), Vector2(-50, LIP), 0.06)
+		_slab(order[1], Vector2(SEAM, 3005), Vector2(-50, LIP))
+		_slab("J_U", Vector2(3005, 3008), Vector2(-50, LIP), 0.12)
+		await _assert_landing(8.0, {}, 0, "upper %s" % order[0])
+	_landing_jump()
+	_slab("J_S", Vector2(SEAM, 3005), Vector2(-50, LIP))
+	_slab("J_T", Vector2(SEAM, 3005), Vector2(-50, LIP), 0.12)
+	await _assert_landing(2.5, {}, 0, "the upper one is a step")
+
+
+## Askew or tilted, a landing keeps its own width: it has no one edge or height for a neighbour to
+## meet. The yawed one swings 1.7 m clear of the slab at its lip; the tilted ones meet it only there.
+func test_a_landing_askew_or_tilted_is_never_widened() -> void:
+	_landing_jump()
+	var landing := _zone.get_node("J_F") as StaticBody3D
+	landing.rotation.y = deg_to_rad(-10.0)
+	var own := 2.5 / cos(deg_to_rad(10.0))
+	_slab("J_S", Vector2(3001.25 + own * 0.5 + 0.01, 3008), Vector2(-32, LIP))
+	await _assert_landing(own, {}, 0, "yawed 10°")
+	for tilt: float in [1.0, 5.0]:
+		_landing_and_slab()
+		landing = _zone.get_node("J_F") as StaticBody3D
+		landing.rotation.x = deg_to_rad(-tilt)
+		landing.position = Vector3(3001.25, 0, LIP) - landing.basis * Vector3(0, 0.5, 11)
+		await _assert_landing(2.5, {}, 0, "tilted %d°" % tilt)
+
+
+## 2° is inside `level`'s tolerance, yet over 5.5 m it falls 0.19 m.
+func test_a_neighbour_tilted_a_little_is_not_level_floor() -> void:
+	_landing_and_slab()
+	var slab := _zone.get_node("J_S") as StaticBody3D
+	slab.rotation.z = deg_to_rad(-2.0)
+	slab.position = Vector3(SEAM, 0, -39) + slab.basis * Vector3(2.75, -0.5, 0)
+	await _assert_landing(2.5)
+
+
+## A body of several colliders has no role of its own (issue #9), so neither pass calls it floor.
+func test_a_multi_shape_body_never_widens_the_landing() -> void:
+	_landing_and_slab()
+	var body := _zone.get_node("J_S") as StaticBody3D
+	var part := body.get_node("Col") as CollisionShape3D
+	var twin := part.duplicate() as CollisionShape3D
+	part.name = "J_Part1"
+	twin.name = "J_Part2"
+	twin.position.x = 5.5
+	body.add_child(twin)
+	await _assert_landing(2.5)
+
+
+## Turned legs, down +x and −x: the same slab, clear, then fenced, then holed.
+func test_obstacles_and_holes_are_found_on_turned_legs() -> void:
+	for heading: float in [1.0, -1.0]:
+		for case: String in ["clear", "fence", "hole"]:
+			_clear_slabs()
+			_line([Vector3(3000, 0, 0), Vector3(3000 + 60 * heading, 0, 0)])
+			var x := func(from: float, to: float) -> Vector2:
+				var a := 3000 + from * heading
+				var b := 3000 + to * heading
+				return Vector2(minf(a, b), maxf(a, b))
+			_slab("J_N", x.call(0, 20), Vector2(0, 2.5))
+			_slab("J_F", x.call(28, 50), Vector2(0, 2.5))
+			_slab("J_S", x.call(28, 30.5 if case == "hole" else 50.0), Vector2(2.5, 8))
+			if case == "fence":
+				_block("J_C", x.call(29.51, 29.55), Vector2(0, 1), Vector2(4, 8))
+			var want: float = {"clear": 8.0, "fence": 4.0, "hole": 2.5}[case]
+			await _assert_landing(want, {"J_C": "prop"}, 0, "%s along %+.0f" % [case, heading])
+
+
+## The look beside a landing grows with whatever lies there, so it is counted apart and the
+## survey's own sample count stays comparable between loops.
+func test_the_ray_pass_counts_the_floor_beside_a_landing_apart() -> void:
+	var manifest := {"surfaces": {"J_S": {"role": "floor"}}}
+	_landing_jump()
+	await wait_physics_frames(1)
+	var alone: Dictionary = await CourseAudit.new(_zone, manifest).survey_rays(0)
+	_slab("J_S", Vector2(SEAM, 3008), Vector2(-50, LIP))
+	var beside: Dictionary = await CourseAudit.new(_zone, manifest).survey_rays(0)
+	assert_almost_eq(_landing_width(beside), 8.0, 0.005)
+	assert_eq(beside["sample_count"], alone["sample_count"])
+	assert_gt(int(beside["width_casts"]), int(alone["width_casts"]))
