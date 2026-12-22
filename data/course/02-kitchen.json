@@ -4,1405 +4,1200 @@
  "frame": "godot",
  "boxes": [
   {
-   "name": "WallNear_0",
-   "object": "WallNear",
-   "role": "ride_wall",
+   "name": "Rug0_0",
+   "object": "Rug0",
+   "role": "marker_floor",
    "center": [
     0.0,
-    3.0,
-    8.2
+    -8.0,
+    -16.5
    ],
    "size": [
-    20.0,
-    24.0,
-    0.4
+    40.0,
+    16.0,
+    57.0
    ],
-   "solid": false
+   "solid": true
   },
   {
-   "name": "WallEnd_0",
-   "object": "WallEnd",
-   "role": "ride_wall",
-   "center": [
-    0.0,
-    3.0,
-    -70.7
-   ],
-   "size": [
-    20.0,
-    24.0,
-    0.4
-   ],
-   "solid": false
-  },
-  {
-   "name": "WallR_0",
-   "object": "WallR",
-   "role": "ride_wall",
-   "center": [
-    -9.8,
-    3.0,
-    -7.725
-   ],
-   "size": [
-    0.4,
-    24.0,
-    31.45
-   ],
-   "solid": false
-  },
-  {
-   "name": "WallR_1",
-   "object": "WallR",
-   "role": "ride_wall",
-   "center": [
-    -9.8,
-    9.75,
-    -28.75
-   ],
-   "size": [
-    0.4,
-    10.5,
-    10.6
-   ],
-   "solid": false
-  },
-  {
-   "name": "WallR_2",
-   "object": "WallR",
-   "role": "ride_wall",
-   "center": [
-    -9.8,
-    3.0,
-    -39.0
-   ],
-   "size": [
-    0.4,
-    24.0,
-    9.9
-   ],
-   "solid": false
-  },
-  {
-   "name": "WallR_3",
-   "object": "WallR",
-   "role": "ride_wall",
-   "center": [
-    -9.8,
-    9.75,
-    -51.25
-   ],
-   "size": [
-    0.4,
-    10.5,
-    14.6
-   ],
-   "solid": false
-  },
-  {
-   "name": "WallR_4",
-   "object": "WallR",
-   "role": "ride_wall",
-   "center": [
-    -9.8,
-    3.0,
-    -64.525
-   ],
-   "size": [
-    0.4,
-    24.0,
-    11.95
-   ],
-   "solid": false
-  },
-  {
-   "name": "WallL_0",
-   "object": "WallL",
-   "role": "ride_wall",
-   "center": [
-    9.8,
-    3.0,
-    -4.25
-   ],
-   "size": [
-    0.4,
-    24.0,
-    24.5
-   ],
-   "solid": false
-  },
-  {
-   "name": "WallL_1",
-   "object": "WallL",
-   "role": "ride_wall",
-   "center": [
-    9.8,
-    13.25,
-    -19.65
-   ],
-   "size": [
-    0.4,
-    3.5,
-    6.3
-   ],
-   "solid": false
-  },
-  {
-   "name": "WallL_2",
-   "object": "WallL",
-   "role": "ride_wall",
-   "center": [
-    9.8,
-    3.0,
-    -26.4
-   ],
-   "size": [
-    0.4,
-    24.0,
-    7.2
-   ],
-   "solid": false
-  },
-  {
-   "name": "WallL_3",
-   "object": "WallL",
-   "role": "ride_wall",
-   "center": [
-    9.8,
-    -3.5,
-    -36.5
-   ],
-   "size": [
-    0.4,
-    11.0,
-    13.0
-   ],
-   "solid": false
-  },
-  {
-   "name": "WallL_4",
-   "object": "WallL",
-   "role": "ride_wall",
-   "center": [
-    9.8,
-    13.25,
-    -36.5
-   ],
-   "size": [
-    0.4,
-    3.5,
-    13.0
-   ],
-   "solid": false
-  },
-  {
-   "name": "WallL_5",
-   "object": "WallL",
-   "role": "ride_wall",
-   "center": [
-    9.8,
-    3.0,
-    -44.475
-   ],
-   "size": [
-    0.4,
-    24.0,
-    2.95
-   ],
-   "solid": false
-  },
-  {
-   "name": "WallL_6",
-   "object": "WallL",
-   "role": "ride_wall",
-   "center": [
-    9.8,
-    9.75,
-    -51.25
-   ],
-   "size": [
-    0.4,
-    10.5,
-    10.6
-   ],
-   "solid": false
-  },
-  {
-   "name": "WallL_7",
-   "object": "WallL",
-   "role": "ride_wall",
-   "center": [
-    9.8,
-    3.0,
-    -63.525
-   ],
-   "size": [
-    0.4,
-    24.0,
-    13.95
-   ],
-   "solid": false
-  },
-  {
-   "name": "WorktopL0_0",
-   "object": "WorktopL0",
+   "name": "Rug1_0",
+   "object": "Rug1",
    "role": "floor",
    "center": [
-    6.8,
-    -0.2,
-    -4.0
+    0.0,
+    -8.0,
+    -60.0
    ],
    "size": [
-    5.6,
-    0.4,
+    40.0,
+    16.0,
+    30.0
+   ],
+   "solid": true,
+   "erode": {
+    "axis": 2,
+    "min": 25.5,
+    "anchor": 1
+   },
+   "ride": false
+  },
+  {
+   "name": "Rug2_0",
+   "object": "Rug2",
+   "role": "marker_floor",
+   "center": [
+    0.0,
+    -8.0,
+    -104.0
+   ],
+   "size": [
+    40.0,
+    16.0,
+    52.0
+   ],
+   "solid": true,
+   "ride": false
+  },
+  {
+   "name": "RugEnd_0",
+   "object": "RugEnd",
+   "role": "floor",
+   "center": [
+    16.0,
+    -8.0,
+    -140.0
+   ],
+   "size": [
+    8.0,
+    16.0,
+    20.0
+   ],
+   "solid": true,
+   "ride": false
+  },
+  {
+   "name": "RugEnd_1",
+   "object": "RugEnd",
+   "role": "floor",
+   "center": [
+    -4.0,
+    -8.0,
+    -140.0
+   ],
+   "size": [
+    32.0,
+    16.0,
+    20.0
+   ],
+   "solid": true,
+   "ride": false
+  },
+  {
+   "name": "FloorB_0",
+   "object": "FloorB",
+   "role": "marker_floor",
+   "center": [
+    0.0,
+    -10.0,
+    -228.0
+   ],
+   "size": [
+    40.0,
+    12.0,
+    84.0
+   ],
+   "solid": true,
+   "ride": false
+  },
+  {
+   "name": "Counter_0",
+   "object": "Counter",
+   "role": "floor",
+   "center": [
+    52.0,
+    21.0,
+    -167.0
+   ],
+   "size": [
+    60.0,
+    130.0,
+    90.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "Doors_0",
+   "object": "Doors",
+   "role": "ride_wall",
+   "center": [
+    21.0,
+    19.0,
+    -131.75
+   ],
+   "size": [
+    2.0,
+    126.0,
+    19.5
+   ],
+   "solid": true
+  },
+  {
+   "name": "Doors_1",
+   "object": "Doors",
+   "role": "ride_wall",
+   "center": [
+    21.0,
+    19.0,
+    -155.0
+   ],
+   "size": [
+    2.0,
+    126.0,
+    25.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "Doors_2",
+   "object": "Doors",
+   "role": "ride_wall",
+   "center": [
+    21.0,
+    19.0,
+    -181.0
+   ],
+   "size": [
+    2.0,
+    126.0,
+    25.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "Doors_3",
+   "object": "Doors",
+   "role": "ride_wall",
+   "center": [
+    21.0,
+    19.0,
+    -203.25
+   ],
+   "size": [
+    2.0,
+    126.0,
+    17.5
+   ],
+   "solid": true
+  },
+  {
+   "name": "NearWall_0",
+   "object": "NearWall",
+   "role": "ride_wall",
+   "center": [
+    0.0,
+    96.0,
+    12.2
+   ],
+   "size": [
+    40.0,
+    280.0,
+    0.4
+   ],
+   "solid": true
+  },
+  {
+   "name": "FloorC_0",
+   "object": "FloorC",
+   "role": "marker_floor",
+   "center": [
+    -40.0,
+    -10.0,
+    -250.0
+   ],
+   "size": [
+    40.0,
+    12.0,
+    40.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "FloorD_0",
+   "object": "FloorD",
+   "role": "floor",
+   "center": [
+    -75.0,
+    -10.0,
+    -250.0
+   ],
+   "size": [
+    30.0,
+    12.0,
+    40.0
+   ],
+   "solid": true,
+   "erode": {
+    "axis": 0,
+    "min": 25.5,
+    "anchor": 1
+   },
+   "ride": false
+  },
+  {
+   "name": "FloorE_0",
+   "object": "FloorE",
+   "role": "marker_floor",
+   "center": [
+    -170.5,
+    -10.0,
+    -250.0
+   ],
+   "size": [
+    155.0,
+    12.0,
+    40.0
+   ],
+   "solid": true,
+   "ride": false
+  },
+  {
+   "name": "StairA_0",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -179.0,
+    -2.977273,
+    -250.0
+   ],
+   "size": [
+    138.0,
+    2.045455,
     24.0
    ],
    "solid": true
   },
   {
-   "name": "WorktopL0_1",
-   "object": "WorktopL0",
+   "name": "StairA_1",
+   "object": "StairA",
    "role": "floor",
    "center": [
-    2.75,
-    -0.2,
-    -4.0
+    -182.0,
+    -0.931818,
+    -250.0
    ],
    "size": [
-    2.5,
-    0.4,
+    132.0,
+    2.045455,
     24.0
    ],
-   "solid": true,
-   "erode": {
-    "axis": 0,
-    "min": 0.25,
-    "anchor": 1
-   },
-   "ride": false
+   "solid": true
   },
   {
-   "name": "WorktopL1_0",
-   "object": "WorktopL1",
+   "name": "StairA_2",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -185.0,
+    1.113636,
+    -250.0
+   ],
+   "size": [
+    126.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairA_3",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -188.0,
+    3.159091,
+    -250.0
+   ],
+   "size": [
+    120.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairA_4",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -191.0,
+    5.204545,
+    -250.0
+   ],
+   "size": [
+    114.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairA_5",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -194.0,
+    7.25,
+    -250.0
+   ],
+   "size": [
+    108.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairA_6",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -197.0,
+    9.295455,
+    -250.0
+   ],
+   "size": [
+    102.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairA_7",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -200.0,
+    11.340909,
+    -250.0
+   ],
+   "size": [
+    96.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairA_8",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -203.0,
+    13.386364,
+    -250.0
+   ],
+   "size": [
+    90.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairA_9",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -206.0,
+    15.431818,
+    -250.0
+   ],
+   "size": [
+    84.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairA_10",
+   "object": "StairA",
    "role": "marker_floor",
    "center": [
-    6.8,
-    -0.2,
-    -28.4
+    -209.0,
+    17.477273,
+    -250.0
    ],
    "size": [
-    5.6,
-    0.4,
-    10.2
+    78.0,
+    2.045455,
+    24.0
    ],
    "solid": true
   },
   {
-   "name": "WorktopL1_1",
-   "object": "WorktopL1",
+   "name": "StairA_11",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -215.0,
+    19.522727,
+    -250.0
+   ],
+   "size": [
+    66.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairA_12",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -218.0,
+    21.568182,
+    -250.0
+   ],
+   "size": [
+    60.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairA_13",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -221.0,
+    23.613636,
+    -250.0
+   ],
+   "size": [
+    54.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairA_14",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -224.0,
+    25.659091,
+    -250.0
+   ],
+   "size": [
+    48.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairA_15",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -227.0,
+    27.704545,
+    -250.0
+   ],
+   "size": [
+    42.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairA_16",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -230.0,
+    29.75,
+    -250.0
+   ],
+   "size": [
+    36.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairA_17",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -233.0,
+    31.795455,
+    -250.0
+   ],
+   "size": [
+    30.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairA_18",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -236.0,
+    33.840909,
+    -250.0
+   ],
+   "size": [
+    24.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairA_19",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -239.0,
+    35.886364,
+    -250.0
+   ],
+   "size": [
+    18.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairA_20",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -242.0,
+    37.931818,
+    -250.0
+   ],
+   "size": [
+    12.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairA_21",
+   "object": "StairA",
+   "role": "floor",
+   "center": [
+    -245.0,
+    39.977273,
+    -250.0
+   ],
+   "size": [
+    6.0,
+    2.045455,
+    24.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "ChairSeat_0",
+   "object": "ChairSeat",
    "role": "marker_floor",
    "center": [
-    6.8,
-    -0.2,
-    -43.25
+    -270.5,
+    39.0,
+    -250.0
    ],
    "size": [
-    5.6,
-    0.4,
-    7.5
-   ],
-   "solid": true,
-   "ride": false
-  },
-  {
-   "name": "WorktopL1_2",
-   "object": "WorktopL1",
-   "role": "marker_floor",
-   "center": [
-    9.2,
-    -0.2,
-    -36.5
-   ],
-   "size": [
-    0.8,
-    0.4,
-    6.0
+    45.0,
+    4.0,
+    45.0
    ],
    "solid": true
   },
   {
-   "name": "WorktopL1_3",
-   "object": "WorktopL1",
-   "role": "marker_floor",
-   "center": [
-    4.3,
-    -0.2,
-    -36.5
-   ],
-   "size": [
-    0.6,
-    0.4,
-    6.0
-   ],
-   "solid": true
-  },
-  {
-   "name": "WorktopL1_4",
-   "object": "WorktopL1",
-   "role": "floor",
-   "center": [
-    2.75,
-    -0.2,
-    -35.15
-   ],
-   "size": [
-    2.5,
-    0.4,
-    23.7
-   ],
-   "solid": true,
-   "erode": {
-    "axis": 0,
-    "min": 0.25,
-    "anchor": 1
-   },
-   "ride": false
-  },
-  {
-   "name": "WorktopL2_0",
-   "object": "WorktopL2",
-   "role": "floor",
-   "center": [
-    6.8,
-    -0.2,
-    -63.0
-   ],
-   "size": [
-    5.6,
-    0.4,
-    15.0
-   ],
-   "solid": true,
-   "ride": false
-  },
-  {
-   "name": "WorktopL2_1",
-   "object": "WorktopL2",
-   "role": "floor",
-   "center": [
-    2.75,
-    -0.2,
-    -59.75
-   ],
-   "size": [
-    2.5,
-    0.4,
-    8.5
-   ],
-   "solid": true,
-   "erode": {
-    "axis": 0,
-    "min": 0.25,
-    "anchor": 1
-   },
-   "ride": false
-  },
-  {
-   "name": "WorktopL2_2",
-   "object": "WorktopL2",
-   "role": "floor",
-   "center": [
-    3.5,
-    -0.2,
-    -67.25
-   ],
-   "size": [
-    1.0,
-    0.4,
-    6.5
-   ],
-   "solid": true
-  },
-  {
-   "name": "WorktopR0_0",
-   "object": "WorktopR0",
-   "role": "marker_floor",
-   "center": [
-    -6.8,
-    -0.2,
-    -8.25
-   ],
-   "size": [
-    5.6,
-    0.4,
-    32.5
-   ],
-   "solid": true,
-   "ride": false
-  },
-  {
-   "name": "WorktopR0_1",
-   "object": "WorktopR0",
-   "role": "floor",
-   "center": [
-    -2.75,
-    -0.2,
-    -8.25
-   ],
-   "size": [
-    2.5,
-    0.4,
-    32.5
-   ],
-   "solid": true,
-   "erode": {
-    "axis": 0,
-    "min": 0.25,
-    "anchor": -1
-   },
-   "ride": false
-  },
-  {
-   "name": "WorktopR1_0",
-   "object": "WorktopR1",
-   "role": "marker_floor",
-   "center": [
-    -6.8,
-    -0.2,
-    -39.0
-   ],
-   "size": [
-    5.6,
-    0.4,
-    12.0
-   ],
-   "solid": true,
-   "ride": false
-  },
-  {
-   "name": "WorktopR1_1",
-   "object": "WorktopR1",
-   "role": "floor",
-   "center": [
-    -2.75,
-    -0.2,
-    -39.0
-   ],
-   "size": [
-    2.5,
-    0.4,
-    12.0
-   ],
-   "solid": true,
-   "erode": {
-    "axis": 0,
-    "min": 0.25,
-    "anchor": -1
-   },
-   "ride": false
-  },
-  {
-   "name": "WorktopR2_0",
-   "object": "WorktopR2",
-   "role": "floor",
-   "center": [
-    -6.8,
-    -0.2,
-    -64.0
-   ],
-   "size": [
-    5.6,
-    0.4,
-    13.0
-   ],
-   "solid": true,
-   "ride": false
-  },
-  {
-   "name": "WorktopR2_1",
-   "object": "WorktopR2",
-   "role": "floor",
-   "center": [
-    -2.75,
-    -0.2,
-    -60.75
-   ],
-   "size": [
-    2.5,
-    0.4,
-    6.5
-   ],
-   "solid": true,
-   "erode": {
-    "axis": 0,
-    "min": 0.25,
-    "anchor": -1
-   },
-   "ride": false
-  },
-  {
-   "name": "WorktopR2_2",
-   "object": "WorktopR2",
-   "role": "floor",
-   "center": [
-    -3.5,
-    -0.2,
-    -67.25
-   ],
-   "size": [
-    1.0,
-    0.4,
-    6.5
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperL0_0",
-   "object": "UpperL0",
-   "role": "ride_wall",
-   "center": [
-    7.85,
-    8.0,
-    -3.0
-   ],
-   "size": [
-    3.5,
-    7.0,
-    22.0
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperL0_1",
-   "object": "UpperL0",
-   "role": "ride_wall",
-   "center": [
-    5.98,
-    8.0,
-    5.25
-   ],
-   "size": [
-    0.24,
-    6.92,
-    5.42
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperL0_2",
-   "object": "UpperL0",
-   "role": "ride_wall",
-   "center": [
-    5.98,
-    8.0,
-    -0.25
-   ],
-   "size": [
-    0.24,
-    6.92,
-    5.42
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperL0_3",
-   "object": "UpperL0",
-   "role": "ride_wall",
-   "center": [
-    5.98,
-    8.0,
-    -5.75
-   ],
-   "size": [
-    0.24,
-    6.92,
-    5.42
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperL0_4",
-   "object": "UpperL0",
-   "role": "ride_wall",
-   "center": [
-    5.98,
-    8.0,
-    -11.25
-   ],
-   "size": [
-    0.24,
-    6.92,
-    5.42
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperL1_0",
-   "object": "UpperL1",
-   "role": "ride_wall",
-   "center": [
-    7.85,
-    8.0,
-    -51.25
-   ],
-   "size": [
-    3.5,
-    7.0,
-    12.5
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperL1_1",
-   "object": "UpperL1",
-   "role": "ride_wall",
-   "center": [
-    5.98,
-    8.0,
-    -48.125
-   ],
-   "size": [
-    0.24,
-    6.92,
-    6.17
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperL1_2",
-   "object": "UpperL1",
-   "role": "ride_wall",
-   "center": [
-    5.98,
-    8.0,
-    -54.375
-   ],
-   "size": [
-    0.24,
-    6.92,
-    6.17
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperL2_0",
-   "object": "UpperL2",
-   "role": "ride_wall",
-   "center": [
-    7.85,
-    8.0,
-    -64.25
-   ],
-   "size": [
-    3.5,
-    7.0,
-    12.5
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperL2_1",
-   "object": "UpperL2",
-   "role": "ride_wall",
-   "center": [
-    5.98,
-    8.0,
-    -61.125
-   ],
-   "size": [
-    0.24,
-    6.92,
-    6.17
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperL2_2",
-   "object": "UpperL2",
-   "role": "ride_wall",
-   "center": [
-    5.98,
-    8.0,
-    -67.375
-   ],
-   "size": [
-    0.24,
-    6.92,
-    6.17
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperR0_0",
-   "object": "UpperR0",
-   "role": "ride_wall",
-   "center": [
-    -7.85,
-    8.0,
-    -1.25
-   ],
-   "size": [
-    3.5,
-    7.0,
-    18.5
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperR0_1",
-   "object": "UpperR0",
-   "role": "ride_wall",
-   "center": [
-    -5.98,
-    8.0,
-    5.6875
-   ],
-   "size": [
-    0.24,
-    6.92,
-    4.545
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperR0_2",
-   "object": "UpperR0",
-   "role": "ride_wall",
-   "center": [
-    -5.98,
-    8.0,
-    1.0625
-   ],
-   "size": [
-    0.24,
-    6.92,
-    4.545
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperR0_3",
-   "object": "UpperR0",
-   "role": "ride_wall",
-   "center": [
-    -5.98,
-    8.0,
-    -3.5625
-   ],
-   "size": [
-    0.24,
-    6.92,
-    4.545
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperR0_4",
-   "object": "UpperR0",
-   "role": "ride_wall",
-   "center": [
-    -5.98,
-    8.0,
-    -8.1875
-   ],
-   "size": [
-    0.24,
-    6.92,
-    4.545
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperR1_0",
-   "object": "UpperR1",
-   "role": "ride_wall",
-   "center": [
-    -7.85,
-    8.0,
-    -28.25
-   ],
-   "size": [
-    3.5,
-    7.0,
-    13.5
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperR1_1",
-   "object": "UpperR1",
-   "role": "ride_wall",
-   "center": [
-    -5.98,
-    8.0,
-    -23.75
-   ],
-   "size": [
-    0.24,
-    6.92,
-    4.42
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperR1_2",
-   "object": "UpperR1",
-   "role": "ride_wall",
-   "center": [
-    -5.98,
-    8.0,
-    -28.25
-   ],
-   "size": [
-    0.24,
-    6.92,
-    4.42
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperR1_3",
-   "object": "UpperR1",
-   "role": "ride_wall",
-   "center": [
-    -5.98,
-    8.0,
-    -32.75
-   ],
-   "size": [
-    0.24,
-    6.92,
-    4.42
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperR2_0",
-   "object": "UpperR2",
-   "role": "ride_wall",
-   "center": [
-    -7.85,
-    8.0,
-    -47.25
-   ],
-   "size": [
-    3.5,
-    7.0,
-    23.5
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperR2_1",
-   "object": "UpperR2",
-   "role": "ride_wall",
-   "center": [
-    -5.98,
-    8.0,
-    -37.85
-   ],
-   "size": [
-    0.24,
-    6.92,
-    4.62
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperR2_2",
-   "object": "UpperR2",
-   "role": "ride_wall",
-   "center": [
-    -5.98,
-    8.0,
-    -42.55
-   ],
-   "size": [
-    0.24,
-    6.92,
-    4.62
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperR2_3",
-   "object": "UpperR2",
-   "role": "ride_wall",
-   "center": [
-    -5.98,
-    8.0,
-    -47.25
-   ],
-   "size": [
-    0.24,
-    6.92,
-    4.62
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperR2_4",
-   "object": "UpperR2",
-   "role": "ride_wall",
-   "center": [
-    -5.98,
-    8.0,
-    -51.95
-   ],
-   "size": [
-    0.24,
-    6.92,
-    4.62
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperR2_5",
-   "object": "UpperR2",
-   "role": "ride_wall",
-   "center": [
-    -5.98,
-    8.0,
-    -56.65
-   ],
-   "size": [
-    0.24,
-    6.92,
-    4.62
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperR3_0",
-   "object": "UpperR3",
-   "role": "ride_wall",
-   "center": [
-    -7.85,
-    8.0,
-    -65.0
-   ],
-   "size": [
-    3.5,
-    7.0,
-    11.0
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperR3_1",
-   "object": "UpperR3",
-   "role": "ride_wall",
-   "center": [
-    -5.98,
-    8.0,
-    -62.25
-   ],
-   "size": [
-    0.24,
-    6.92,
-    5.42
-   ],
-   "solid": true
-  },
-  {
-   "name": "UpperR3_2",
-   "object": "UpperR3",
-   "role": "ride_wall",
-   "center": [
-    -5.98,
-    8.0,
-    -67.75
-   ],
-   "size": [
-    0.24,
-    6.92,
-    5.42
-   ],
-   "solid": true
-  },
-  {
-   "name": "BreadBin_0",
-   "object": "BreadBin",
+   "name": "ChairLegs_0",
+   "object": "ChairLegs",
    "role": "prop",
    "center": [
-    -7.9,
-    0.9,
-    -36.3
+    -250.0,
+    10.5,
+    -270.5
    ],
    "size": [
-    3.0,
-    1.8,
+    4.0,
+    53.0,
     4.0
    ],
    "solid": true
   },
   {
-   "name": "Microwave_0",
-   "object": "Microwave",
+   "name": "ChairLegs_1",
+   "object": "ChairLegs",
    "role": "prop",
    "center": [
-    -7.1,
-    1.5,
-    -41.6
+    -250.0,
+    10.5,
+    -229.5
    ],
    "size": [
-    4.2,
+    4.0,
+    53.0,
+    4.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "ChairLegs_2",
+   "object": "ChairLegs",
+   "role": "prop",
+   "center": [
+    -291.0,
+    10.5,
+    -270.5
+   ],
+   "size": [
+    4.0,
+    53.0,
+    4.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "ChairLegs_3",
+   "object": "ChairLegs",
+   "role": "prop",
+   "center": [
+    -291.0,
+    10.5,
+    -229.5
+   ],
+   "size": [
+    4.0,
+    53.0,
+    4.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "ChairBack_0",
+   "object": "ChairBack",
+   "role": "prop",
+   "center": [
+    -291.0,
+    73.5,
+    -270.5
+   ],
+   "size": [
+    4.0,
+    65.0,
+    4.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "ChairBack_1",
+   "object": "ChairBack",
+   "role": "prop",
+   "center": [
+    -291.0,
+    73.5,
+    -260.25
+   ],
+   "size": [
+    4.0,
+    65.0,
+    4.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "ChairBack_2",
+   "object": "ChairBack",
+   "role": "prop",
+   "center": [
+    -291.0,
+    73.5,
+    -250.0
+   ],
+   "size": [
+    4.0,
+    65.0,
+    4.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "ChairBack_3",
+   "object": "ChairBack",
+   "role": "prop",
+   "center": [
+    -291.0,
+    73.5,
+    -239.75
+   ],
+   "size": [
+    4.0,
+    65.0,
+    4.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "ChairBack_4",
+   "object": "ChairBack",
+   "role": "prop",
+   "center": [
+    -291.0,
+    73.5,
+    -229.5
+   ],
+   "size": [
+    4.0,
+    65.0,
+    4.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairBBase_0",
+   "object": "StairBBase",
+   "role": "floor",
+   "center": [
+    -270.5,
+    12.5,
+    -323.5
+   ],
+   "size": [
+    24.0,
+    57.0,
+    102.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairB_0",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    42.0,
+    -326.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    96.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairB_1",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    44.0,
+    -329.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    90.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairB_2",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    46.0,
+    -332.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    84.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairB_3",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    48.0,
+    -335.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    78.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairB_4",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    50.0,
+    -338.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    72.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairB_5",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    52.0,
+    -341.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    66.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairB_6",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    54.0,
+    -344.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    60.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairB_7",
+   "object": "StairB",
+   "role": "marker_floor",
+   "center": [
+    -270.5,
+    56.0,
+    -347.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    54.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairB_8",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    58.0,
+    -353.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    42.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairB_9",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    60.0,
+    -356.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    36.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairB_10",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    62.0,
+    -359.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    30.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairB_11",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    64.0,
+    -362.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    24.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairB_12",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    66.0,
+    -365.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    18.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairB_13",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    68.0,
+    -368.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    12.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "StairB_14",
+   "object": "StairB",
+   "role": "floor",
+   "center": [
+    -270.5,
+    70.0,
+    -371.5
+   ],
+   "size": [
+    24.0,
+    2.0,
+    6.0
+   ],
+   "solid": true
+  },
+  {
+   "name": "Table_0",
+   "object": "Table",
+   "role": "marker_floor",
+   "center": [
+    -270.5,
+    69.5,
+    -454.5
+   ],
+   "size": [
+    90.0,
     3.0,
-    5.5
+    160.0
    ],
    "solid": true
   },
   {
-   "name": "Fridge_0",
-   "object": "Fridge",
+   "name": "TableLegs_0",
+   "object": "TableLegs",
    "role": "prop",
    "center": [
-    0.0,
-    0.7,
-    -70.15
+    -228.5,
+    26.0,
+    -531.5
    ],
    "size": [
     6.0,
-    17.8,
-    0.5
+    84.0,
+    6.0
    ],
    "solid": true
   },
   {
-   "name": "Fridge_1",
-   "object": "Fridge",
+   "name": "TableLegs_1",
+   "object": "TableLegs",
    "role": "prop",
    "center": [
-    2.75,
-    0.7,
-    -67.25
-   ],
-   "size": [
-    0.5,
-    17.8,
-    5.3
-   ],
-   "solid": true
-  },
-  {
-   "name": "Fridge_2",
-   "object": "Fridge",
-   "role": "prop",
-   "center": [
-    -2.75,
-    0.7,
-    -67.25
-   ],
-   "size": [
-    0.5,
-    17.8,
-    5.3
-   ],
-   "solid": true
-  },
-  {
-   "name": "Fridge_3",
-   "object": "Fridge",
-   "role": "prop",
-   "center": [
-    0.0,
-    9.3,
-    -67.25
-   ],
-   "size": [
-    5.0,
-    0.6,
-    5.3
-   ],
-   "solid": true
-  },
-  {
-   "name": "Fridge_4",
-   "object": "Fridge",
-   "role": "prop",
-   "center": [
-    0.0,
-    -2.0,
-    -67.25
-   ],
-   "size": [
-    5.0,
-    0.8,
-    5.3
-   ],
-   "solid": true
-  },
-  {
-   "name": "Fridge_5",
-   "object": "Fridge",
-   "role": "prop",
-   "center": [
-    0.0,
-    -7.9,
-    -67.25
-   ],
-   "size": [
-    5.0,
-    0.6,
-    5.3
-   ],
-   "solid": true
-  },
-  {
-   "name": "Fridge_6",
-   "object": "Fridge",
-   "role": "prop",
-   "center": [
-    0.0,
-    -5.0,
-    -64.3
+    -228.5,
+    26.0,
+    -377.5
    ],
    "size": [
     6.0,
-    6.1,
-    0.6
+    84.0,
+    6.0
    ],
    "solid": true
   },
   {
-   "name": "Fridge_7",
-   "object": "Fridge",
+   "name": "TableLegs_2",
+   "object": "TableLegs",
    "role": "prop",
    "center": [
-    2.55,
-    -2.7,
-    -63.88
+    -312.5,
+    26.0,
+    -531.5
    ],
    "size": [
-    0.5,
-    0.9,
-    0.25
+    6.0,
+    84.0,
+    6.0
    ],
    "solid": true
   },
   {
-   "name": "Fridge_8",
-   "object": "Fridge",
+   "name": "TableLegs_3",
+   "object": "TableLegs",
    "role": "prop",
    "center": [
-    0.0,
-    -8.55,
-    -64.65
+    -312.5,
+    26.0,
+    -377.5
    ],
    "size": [
-    5.6,
-    0.7,
-    0.2
-   ],
-   "solid": true
-  },
-  {
-   "name": "FridgeDoorLeaf_0",
-   "object": "FridgeDoorLeaf",
-   "role": "prop",
-   "center": [
-    2.522703,
-    3.9,
-    -63.946967
-   ],
-   "size": [
-    0.954594,
-    11.4,
-    0.954594
-   ],
-   "solid": true
-  },
-  {
-   "name": "FridgeDoorLeaf_1",
-   "object": "FridgeDoorLeaf",
-   "role": "prop",
-   "center": [
-    1.992373,
-    3.9,
-    -63.416637
-   ],
-   "size": [
-    0.954594,
-    11.4,
-    0.954594
-   ],
-   "solid": true
-  },
-  {
-   "name": "FridgeDoorLeaf_2",
-   "object": "FridgeDoorLeaf",
-   "role": "prop",
-   "center": [
-    1.462043,
-    3.9,
-    -62.886307
-   ],
-   "size": [
-    0.954594,
-    11.4,
-    0.954594
-   ],
-   "solid": true
-  },
-  {
-   "name": "FridgeDoorLeaf_3",
-   "object": "FridgeDoorLeaf",
-   "role": "prop",
-   "center": [
-    0.931713,
-    3.9,
-    -62.355977
-   ],
-   "size": [
-    0.954594,
-    11.4,
-    0.954594
-   ],
-   "solid": true
-  },
-  {
-   "name": "FridgeDoorLeaf_4",
-   "object": "FridgeDoorLeaf",
-   "role": "prop",
-   "center": [
-    0.401383,
-    3.9,
-    -61.825647
-   ],
-   "size": [
-    0.954594,
-    11.4,
-    0.954594
-   ],
-   "solid": true
-  },
-  {
-   "name": "FridgeDoorLeaf_5",
-   "object": "FridgeDoorLeaf",
-   "role": "prop",
-   "center": [
-    -0.128948,
-    3.9,
-    -61.295317
-   ],
-   "size": [
-    0.954594,
-    11.4,
-    0.954594
-   ],
-   "solid": true
-  },
-  {
-   "name": "FridgeDoorLeaf_6",
-   "object": "FridgeDoorLeaf",
-   "role": "prop",
-   "center": [
-    -0.659278,
-    3.9,
-    -60.764986
-   ],
-   "size": [
-    0.954594,
-    11.4,
-    0.954594
-   ],
-   "solid": true
-  },
-  {
-   "name": "FridgeDoorLeaf_7",
-   "object": "FridgeDoorLeaf",
-   "role": "prop",
-   "center": [
-    -1.189608,
-    3.9,
-    -60.234656
-   ],
-   "size": [
-    0.954594,
-    11.4,
-    0.954594
+    6.0,
+    84.0,
+    6.0
    ],
    "solid": true
   }
  ],
  "path": [
   [
-   -5.0,
    0.0,
-   4.0
-  ],
-  [
-   -4.25,
    0.0,
-   -2.0
+   0.0
   ],
   [
-   -4.25,
    0.0,
-   -24.0
-  ],
-  [
-   4.5,
    0.0,
-   -24.0
+   -150.0
   ],
   [
-   4.5,
    0.0,
-   -27.5
+   -4.0,
+   -186.0
   ],
   [
-   4.5,
    0.0,
-   -34.5
+   -4.0,
+   -250.0
   ],
   [
-   -4.5,
-   0.0,
-   -34.5
+   -110.0,
+   -4.0,
+   -250.0
   ],
   [
-   -6.8,
-   1.8,
-   -36.5
+   -170.0,
+   18.5,
+   -250.0
   ],
   [
-   -5.4,
-   3.0,
-   -41.0
+   -182.0,
+   18.5,
+   -250.0
   ],
   [
-   -5.3,
-   6.5,
-   -45.0
+   -248.0,
+   41.0,
+   -250.0
   ],
   [
-   -5.3,
-   6.5,
-   -57.5
+   -270.5,
+   41.0,
+   -250.0
   ],
   [
-   -4.25,
-   0.0,
-   -60.0
+   -270.5,
+   41.0,
+   -278.5
   ],
   [
-   -4.25,
-   0.0,
-   -63.0
+   -270.5,
+   57.0,
+   -320.5
+  ],
+  [
+   -270.5,
+   57.0,
+   -332.5
+  ],
+  [
+   -270.5,
+   71.0,
+   -374.5
+  ],
+  [
+   -270.5,
+   71.0,
+   -445.0
   ]
  ],
  "spawn": [
-  -5.0,
+  0.0,
   1.0,
-  4.0
+  0.0
  ],
  "markers": [
   0.0,
-  40.296693,
-  56.296693
+  95.0,
+  205.221541,
+  285.221541,
+  350.221541,
+  430.301569,
+  516.031404,
+  607.975815,
+  683.747702
  ],
- "door_progress": 89.558512,
- "fall_y": -6.0,
+ "door_progress": 718.747702,
+ "fall_y": -10.0,
  "fall_depth": 6.0
 }

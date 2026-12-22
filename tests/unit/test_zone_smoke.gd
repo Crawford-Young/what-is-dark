@@ -222,27 +222,49 @@ func test_the_audit_sees_the_gap_grow_from_2_to_6_metres() -> void:
 # --- the kitchen -------------------------------------------------------------------------------
 
 
+## Stretch 1 of the 100x kitchen (#26 step 3): a plain-box greybox of 68 boxes. The two floor
+## cracks are its only eroding boxes, so their art is stripped and redrawn; everything else keeps
+## its glb mesh.
 func test_the_kitchen_scene_builds_from_its_sidecar() -> void:
 	var kitchen := load(Kitchen.SCENE_PATH).instantiate() as Kitchen
 	add_child_autofree(kitchen)
 	await wait_physics_frames(2)
 	assert_eq(kitchen.course_spec().validate(), [] as Array[String])
-	assert_eq(kitchen.get_node("PLAY").get_child_count(), 80)
-	assert_eq(kitchen.erodable_count(), 6)
-	for worktop in ["WorktopL0", "WorktopL1", "WorktopL2", "WorktopR0", "WorktopR1", "WorktopR2"]:
-		assert_null(kitchen.get_node("Art").find_child(worktop, true, false), worktop)
-	assert_not_null(kitchen.get_node("Art").find_child("Fridge", true, false))
+	assert_eq(kitchen.get_node("PLAY").get_child_count(), 68)
+	assert_eq(kitchen.erodable_count(), 2)
+	for cracked in ["Rug1", "FloorD"]:
+		assert_null(kitchen.get_node("Art").find_child(cracked, true, false), cracked)
+	assert_not_null(kitchen.get_node("Art").find_child("ChairSeat", true, false))
 	assert_eq(CourseAudit.new(kitchen).assert_setup(), [] as Array[String])
 
 
+## The stretch-1 route: three legs (floor along the counter, floor to the chair and up its stair,
+## seat up to the table), nine markers about 75 m apart, the door near the end of a ~730 m line.
+func test_the_kitchen_route_is_stretch_one() -> void:
+	var kitchen := load(Kitchen.SCENE_PATH).instantiate() as Kitchen
+	add_child_autofree(kitchen)
+	await wait_physics_frames(2)
+	assert_eq(CourseAudit.new(kitchen).legs().size(), 3)
+	assert_eq(kitchen.marker_progresses.size(), 9)
+	for i in range(1, kitchen.marker_progresses.size()):
+		var gap := kitchen.marker_progresses[i] - kitchen.marker_progresses[i - 1]
+		assert_between(gap, 60.0, 115.0, "marker %d follows %d by %.1f m" % [i, i - 1, gap])
+	var length := (kitchen.get_node("CoursePath") as Path3D).curve.get_baked_length()
+	assert_between(length, 650.0, 800.0)
+	assert_between(kitchen.door_progress, length - 15.0, length)
+
+
 ## #26 place control on the kitchen: the 6 m path-relative fall from its sidecar, its own fog
-## (0.0025 /m), a sheet sized to the 100x room, and its chasm and barrier lips out of wall rides.
+## (0.0025 /m), a sheet sized to the 100x room, and its crack and barrier lips out of wall rides.
 func test_the_kitchen_carries_its_place_control() -> void:
 	var kitchen := load(Kitchen.SCENE_PATH).instantiate() as Kitchen
 	add_child_autofree(kitchen)
 	await wait_physics_frames(2)
 	assert_eq(kitchen.course_spec().fall_depth, 6.0)
-	assert_eq(kitchen.course_spec().fall_y, -6.0, "lowest ridden top (the worktops, y 0) - 6 m")
+	assert_eq(
+		kitchen.course_spec().fall_y, -10.0,
+		"lowest ridden top (the kitchen floor, 4 m under the rug the spawn stands on) - 6 m"
+	)
 	kitchen.loop_logic.loop_count = PLATEAU
 	kitchen.apply_erosion()
 	var env := (kitchen.get_node("WorldEnvironment") as WorldEnvironment).environment
@@ -255,8 +277,7 @@ func test_the_kitchen_carries_its_place_control() -> void:
 			lips.append(String(body.name))
 	lips.sort()
 	assert_eq(lips, [
-		"WorktopL0_1", "WorktopL1_1", "WorktopL1_4", "WorktopL2_0", "WorktopL2_1",
-		"WorktopR0_0", "WorktopR0_1", "WorktopR1_0", "WorktopR1_1", "WorktopR2_0", "WorktopR2_1",
+		"FloorB_0", "FloorD_0", "FloorE_0", "Rug1_0", "Rug2_0", "RugEnd_0", "RugEnd_1",
 	] as Array[String])
 
 
