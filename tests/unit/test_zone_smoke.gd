@@ -694,7 +694,8 @@ func test_rays_on_every_kitchen_look_pinned_edge_hit_at_every_loop() -> void:
 
 
 ## #26 place control on the look lab: the 6 m path-relative fall from its sidecar, its own fog
-## (0.0025 /m), a sheet sized to the 100x room, and its chasm and barrier lips out of wall rides.
+## (0.0025 /m), a sheet sized to the 100x room, and out of wall rides its chasm and barrier lips and
+## its room walls (scenery: the void opens holes in them at loops 3 to 5).
 func test_the_kitchen_look_carries_its_place_control() -> void:
 	var kitchen := load(KitchenLook.SCENE_PATH).instantiate() as KitchenLook
 	add_child_autofree(kitchen)
@@ -707,12 +708,14 @@ func test_the_kitchen_look_carries_its_place_control() -> void:
 	assert_almost_eq(env.fog_density, 0.0025, 0.0000001)
 	var sheet := kitchen.get_node("VoidWall/Sheet") as MeshInstance3D
 	assert_eq((sheet.mesh as BoxMesh).size, Vector3(1000, 480, 500))
-	var lips: Array[String] = []
+	var no_ride: Array[String] = []
 	for body in kitchen.get_node("PLAY").get_children():
 		if body.is_in_group(Player.NO_RIDE_GROUP):
-			lips.append(String(body.name))
-	lips.sort()
-	assert_eq(lips, [
+			no_ride.append(String(body.name))
+	no_ride.sort()
+	assert_eq(no_ride, [
+		"WallEnd_0", "WallL_0", "WallL_1", "WallL_2", "WallL_3", "WallL_4", "WallL_5", "WallL_6",
+		"WallL_7", "WallNear_0", "WallR_0", "WallR_1", "WallR_2", "WallR_3", "WallR_4",
 		"WorktopL0_1", "WorktopL1_1", "WorktopL1_4", "WorktopL2_0", "WorktopL2_1",
 		"WorktopR0_0", "WorktopR0_1", "WorktopR1_0", "WorktopR1_1", "WorktopR2_0", "WorktopR2_1",
 	] as Array[String])
