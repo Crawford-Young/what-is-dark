@@ -29,11 +29,12 @@ const VOID_SHEET_BELOW := 240.0
 ##
 ## Empty for the 100x greybox, stretch 1 (#26 step 3): three legs (-z, -x, -z), each audited in its
 ## own frame. The audit sees the two cracks (bare_run, 3.0 m at loop 0 to 7.5 m at plateau), the
-## barrier (36 m, past the 26.77 m top-speed reach at every loop), the wall ride over it on the
-## cupboard doors, and both junctions. The 10x keys went with the 10x geometry: the barrier is wider
-## than the reach, no marker floor erodes, and every wall-like box is a short run - cupboard doors
-## of 25 m at most behind 1 m recesses, the blocks inside the turns 24 m and 16 m, a spindle chair
-## back, the near wall solid only behind the rug.
+## barrier (76 m), the wall ride over it on the cupboard doors, and both junctions. The barrier law
+## asks only for the 26.77 m reach at `CourseLaw.TOP_SPEED` on the flat; speed built by circling on
+## the rug goes well past that, so `test_kitchen_route.gd` holds the gap to a 15 s run-up instead.
+## The 10x keys went with the 10x geometry: no marker floor erodes, and every wall-like box is a
+## short run - cupboard doors of 25 m at most behind 1 m recesses, the blocks inside the turns, the
+## chair back and its rail, the near wall solid only behind the rug.
 const BASELINE_FINDINGS: Array[String] = []
 
 

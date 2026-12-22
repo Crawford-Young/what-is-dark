@@ -890,8 +890,8 @@ func test_the_look_labs_findings_are_the_known_ones() -> void:
 ## a loop. Leg 1 runs along -x in the world, so the second crack is a sideways crossing.
 const KITCHEN_SPANS := {
 	"Rug1_0>Rug2_0": [0, 3.0, 0.9],
-	"RugEnd_0>FloorB_0": [0, 36.0, 0.0],
-	"RugEnd_1>FloorB_0": [0, 36.0, 0.0],
+	"RugEnd_0>FloorB_0": [0, 76.0, 0.0],
+	"RugEnd_1>FloorB_0": [0, 76.0, 0.0],
 	"FloorD_0>FloorE_0": [1, 3.0, 0.9],
 }
 

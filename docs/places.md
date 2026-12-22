@@ -127,43 +127,58 @@ The birthday card is on the fridge above it.
 At plateau only the fridge light is left: cold, blue and open.
 
 **The course as built: greybox stretch 1 at 100× (#26 step 3, `just kitchen`).** Plain boxes,
-no dressing, built at `reset_scene(..., scale=100)`: about **730 m** of line, to be ridden for
+no dressing, built at `reset_scene(..., scale=100)`: about **775 m** of line, to be ridden for
 scale feel before the full ~2.8 km route. The floor is fragments in the void, so nothing but
 the route stands under you. Three straight legs, Godot frame (the spawn's rug top is y 0):
 
 1. **−z on the floor.** A 4 m-thick rug runs from the school door (the spawn, marker 0). A
    **crack** opens across it at 75 m: 3.0 m at loop 0, 7.5 m at plateau (0.9 m a loop; the
    near rug piece erodes back toward the spawn). Beside the counter (90 m tall, its body a
-   `floor`: its top is the worktop) the rug ends at 150 m on a **36 m gap** in the floor tiles,
-   with the bare floor 4 m lower beyond it. That gap is the **barrier**: wider than the
-   26.77 m top-speed reach on the flat, and wider than that reach off the 4 m drop
-   (34.9 m at 35.45 m/s). The only way over is the **mandatory wall ride** on the cupboard
-   doors: 2 m-proud ride walls of 25 m at most, with 1 m recesses between them (past the
-   0.7 m ride rays, so they break the shell run and the chain carries over them). At 11 m/s
-   the ride over 36 m sinks to 0.8 m above the far floor. The lip is split at an 8 m ride
-   lane by the doors (`RugEnd_0`, declared the `wall_ride`) and the rest (`RugEnd_1`,
-   declared the `barrier`), one verb per span. Turn left at 250 m, round the pedal bin.
+   `floor`: its top is the worktop) the rug ends at 150 m on a **76 m gap** in the floor tiles,
+   with the bare floor 4 m lower beyond it. That gap is the **barrier**, crossed by the
+   **wall ride with wall jumps** on the cupboard doors: 2 m-proud ride walls of 25 m at most,
+   with 1 m recesses between them (past the 0.7 m ride rays, so they break the shell run and
+   the chain carries over them). A ride alone sinks out; it takes 8–10 wall jumps at 11 m/s,
+   5–6 at 17. The doors end 12 m over the rug and the panels above carry no ride, so chained
+   wall jumps stop there (11.8 m at the highest) and never reach the worktop. The lip is split
+   at an 8 m ride lane by the doors (`RugEnd_0`, declared the `wall_ride`) and the rest
+   (`RugEnd_1`, declared the `barrier`), one verb per span. Turn left at 300 m, round the
+   pedal bin.
 2. **−x on the floor.** A second crack (3.0 → 7.5 m), then the **mandatory climb**: a stair
    of stacked slabs (books, at dressing) up to the chair seat, 22 risers of 2.05 m (under the
    2.51 m jump) on 6 m treads, with a 12 m landing halfway. Each slab runs on to the seat
    under the ones above, so no step reads as a span. The floor narrows to the stair's 24 m at
    its foot, so a fall off its side is a fall. Turn right on the seat, 45 m up, round the
-   cereal box.
+   cereal box; a 6 m rail closes the foot of the chair's back, where the gaps between bare
+   spindles would stop a rider who drifts wide.
 3. **−z from the seat.** A second stair, 15 risers of 2 m with a landing, on a block standing
-   against the chair, up to the table top (75 m). The door is at 719 m, near the table's far
+   against the chair, up to the table top (75 m). The door is at 766 m, near the table's far
    end.
 
-**The blocks inside the turns.** A pedal bin (24 m square) and a cereal box (16 m square) fill
-the inside of each turn from 7 m off the line. Windowed progress looks ±10 m along the line, so
-from further in it can't see the next leg: a rider cutting wide would hold one progress value
-and the void would read a stall. Round the far side of either block is a jump of more than 31 m.
+**What the barrier takes.** Speed on open floor has no cap: circling in the air on the rug
+builds it for as long as a rider keeps turning, so 35.45 m/s (the harness's `TOP_SPEED`) is a
+measured run, not a limit. Jumping the gap without touching a door takes **77 m/s** at the
+lip. A scripted rider circling for up to 15 s, with the void held off, left the lip at 60 m/s
+at best; perfect strafing for 15 s from a run gives 65 on paper. At plateau the void catches
+him long before that (30 m/s at best).
 
-Nine markers stand on wide `marker_floor` slabs that never erode, 65–110 m apart (0, 95, 205,
-285, 350, 430, 516, 608, 684 m), none within 12 m of a turn. Every crack and barrier lip is
-`ride: false`, and so are both stairs with what they stand on and the two blocks. The near wall
-is solid only behind the rug; the room's other walls, the ceiling (240 m), the wall cupboards
-and the fridge are visual context, out of reach. `just audit kitchen` finds nothing (empty
-baseline).
+The measurement stops at 15 s of circling. On loop 0 there is no void on the start stretch
+(pursuit begins at 150 m, `VoidLogic.OPENING_END`), so nothing ends a longer circle there, and a
+rider who keeps at it past 15 s is not covered: he may reach the speed that clears the gap.
+
+**The turns.** The void reads progress along the line, so a rider must gain progress on every
+line he can stand on. At a square corner he doesn't: the whole detour outside it projects onto
+one point. So the line rounds each turn on a 22 m arc, and the floor outside it ends 12 m off
+the line at the first turn and 10 m at the second. A pedal bin (24 m square) and a cereal box
+fill the inside of each from 10 m off. The arc is wider than the 20 m of floor inside it, so a
+landing behind either block, however fast the jump, still walks the ±10 m progress window
+round to the next leg. `tests/unit/test_kitchen_route.gd` sweeps the standable lines.
+
+Nine markers stand on wide `marker_floor` slabs that never erode (0, 112, 236, 331, 391, 471,
+550, 656, 731 m), all on a straight. The widest step, 124 m, spans the barrier. Only the
+cupboard doors carry a wall ride; every other box is `ride: false`. The near wall is solid only
+behind the rug; the room's other walls, the ceiling (240 m), the wall cupboards and the fridge
+are visual context, out of reach. `just audit kitchen` finds nothing (empty baseline).
 
 **Place control at 100× (#26 step 2b).** A rider is reset when more than **6 m under the
 line** at their progress (`fall_depth` 6, from the sidecar), not under one plane: a missed
