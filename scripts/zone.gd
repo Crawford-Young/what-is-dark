@@ -5,6 +5,9 @@ extends Course
 ## sidecar (`ZoneSpec`). The exporter already wrote both in the Godot frame, so the zone root
 ## stays identity.
 ##
+## A v2 sidecar (issue #24) also states the materials: each art surface and each redrawn box wears
+## the pattern material of its record. A v1 place keeps the materials its glb imported.
+##
 ## Built children: `Art` (the glb), `PLAY/<box name>` (one `StaticBody3D` per sidecar box, `Col`
 ## a `BoxShape3D`; eroding boxes carry the erodable-platform contract) and `CoursePath`. The scene
 ## supplies the rest of the `Course` contract: `Player`, `VoidWall`, `SwallowDirector`,
@@ -60,8 +63,12 @@ func _init() -> void:
 			"%s: _build_spec() must parse through _parse_zone()" % get_script().resource_path
 		)
 		_parse_zone(_spec.declarations_path)
-	var materials := _build_art()
-	_build_play(materials)
+	# Empty for a v1 sidecar, and for a v2 one with a defective frame, which `validate()` reports.
+	var patterns := {}
+	if _zone.materials != null:
+		patterns = PatternMaterial.build_all(_zone.materials)
+	var imported := _build_art(patterns)
+	_build_play(imported, patterns)
 	_build_path()
 
 
@@ -77,13 +84,13 @@ func audit_manifest() -> Variant:
 
 ## Instances the art and strips the meshes of eroding PLAY objects: a glb mesh is the loop-0
 ## shape and would stay that size while its colliders shrink. Returns each stripped object's
-## material, for the box meshes that replace it.
-func _build_art() -> Dictionary:
-	var materials := {}
+## imported material, which a v1 place's replacement box meshes wear.
+func _build_art(patterns: Dictionary) -> Dictionary:
+	var imported := {}
 	var packed := load(_art_path()) as PackedScene
 	if packed == null:
 		push_error("%s: art %s did not load" % [name, _art_path()])
-		return materials
+		return imported
 	var art := packed.instantiate()
 	art.name = ART_NODE
 	add_child(art)
@@ -93,12 +100,42 @@ func _build_art() -> Dictionary:
 		if mesh == null:
 			push_error("%s: eroding object %s has no mesh under the art's PLAY" % [name, object])
 			continue
-		materials[object] = mesh.get_active_material(0)
+		imported[object] = mesh.get_active_material(0)
 		mesh.free()
-	return materials
+	if not patterns.is_empty():
+		_dress_art(art, patterns)
+	return imported
 
 
-func _build_play(materials: Dictionary) -> void:
+## Puts the pattern material named by each surface's imported material over that surface, per node,
+## because the imported mesh is a cached resource other instances share. A surface it cannot match
+## keeps what it imported; a `NO_RECORD` mesh is hidden.
+func _dress_art(art: Node, patterns: Dictionary) -> void:
+	for node in art.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		for i in mesh.get_surface_override_material_count():
+			var material := mesh.get_active_material(i)
+			var material_name := material.resource_name if material else ""
+			if MaterialSpec.NO_RECORD.has(material_name):
+				mesh.hide()
+			else:
+				mesh.set_surface_override_material(
+					i, _pattern_for(material_name, mesh.name, patterns)
+				)
+
+
+## The pattern material called `material_name`, or null once reported: `wearer` would otherwise be
+## drawn wrong in silence.
+func _pattern_for(material_name: Variant, wearer: String, patterns: Dictionary) -> Material:
+	if not patterns.has(material_name):
+		push_error(
+			"%s: %s wears material \"%s\", which has no sidecar record"
+			% [_zone.place, wearer, material_name]
+		)
+	return patterns.get(material_name)
+
+
+func _build_play(imported: Dictionary, patterns: Dictionary) -> void:
 	var play := Node3D.new()
 	play.name = PLAY_NODE
 	add_child(play)
@@ -115,12 +152,15 @@ func _build_play(materials: Dictionary) -> void:
 		var erode: Dictionary = box["erode"]
 		# A stripped object's boxes are drawn here; every other box is drawn by its art. An eroding
 		# box always gets its Mesh — the erodable contract needs one even if the art failed.
-		if materials.has(box["object"]) or not erode.is_empty():
+		if imported.has(box["object"]) or not erode.is_empty():
 			var mesh_node := MeshInstance3D.new()
 			mesh_node.name = MESH_NODE
 			var mesh := BoxMesh.new()
 			mesh.size = box["size"]
-			mesh.material = materials.get(box["object"])
+			if patterns.is_empty():
+				mesh.material = imported.get(box["object"])
+			else:
+				mesh.material = _pattern_for(box[ZoneSpec.MATERIAL_KEY], box["name"], patterns)
 			mesh_node.mesh = mesh
 			body.add_child(mesh_node)
 		if not erode.is_empty():

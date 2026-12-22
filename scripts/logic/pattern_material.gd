@@ -65,6 +65,17 @@ static func build(record: Dictionary, spec: MaterialSpec) -> ShaderMaterial:
 	return material
 
 
+## One material per record, by name, for every surface that wears it to share. Empty when the frame
+## is defective: no record can be mapped without it.
+static func build_all(spec: MaterialSpec) -> Dictionary:
+	var built := {}
+	if spec.axes.is_empty():
+		return built
+	for material_name in spec.materials:
+		built[material_name] = build(spec.materials[material_name], spec)
+	return built
+
+
 ## Pattern axis i reads `sign * (p - origin)[axis]`: a signed unit row of the frame matrix.
 static func _frame_row(axis: String) -> Vector3:
 	var row: Vector3 = GODOT_AXES[axis.trim_prefix("-")]

@@ -20,6 +20,9 @@ const RECORD_KEYS: Array[String] = [
 	"pattern", "roughness", "roughness_pattern", "bump", "metallic", "coat", "coat_roughness",
 	"transmission", "emission", "emission_color", "memory", "practical", "detail",
 ]
+## Imported materials that have no record by design, mirroring `NO_RECORD` in `export.py`: the
+## kitchen's volumetric haze is not a surface, so a `Zone` hides its mesh.
+const NO_RECORD: Array[String] = ["Smoke"]
 const NOISE_KEYS: Array[String] = ["scale", "detail", "roughness", "lacunarity", "distortion"]
 ## Blender's Noise Texture clamps Detail at 15.
 const NOISE_DETAIL_MAX := 15.0
