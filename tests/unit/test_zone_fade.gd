@@ -331,3 +331,26 @@ func test_a_v1_zones_meshes_are_the_imported_ones() -> void:
 	var want := (imported.find_child("Wall", true, false) as MeshInstance3D).mesh
 	assert_eq(_art(zone, "Wall").mesh, want)
 	imported.free()
+
+
+## Blender's place has no sun: the scene's stand-in light would wash out every lamp and dead corner.
+func test_a_place_with_lamps_puts_the_scenes_stand_in_light_out() -> void:
+	var lit := await _zone()
+	assert_false((lit.get_node("KeyLight") as Light3D).visible)
+	_at_loop(lit, 5)
+	assert_false((lit.get_node("KeyLight") as Light3D).visible, "at every loop")
+
+
+func test_a_place_without_lamps_keeps_the_scenes_light() -> void:
+	assert_true(((await _zone(FIXTURE)).get_node("KeyLight") as Light3D).visible, "v1")
+	var raw: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string(FixtureZoneV2.SIDECAR_V2_PATH)
+	)
+	raw["lights"] = []
+	var path := "user://no_lamps.json"
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(JSON.stringify(raw))
+	file.close()
+	FixtureZoneV2.sidecar = path
+	assert_true(((await _zone()).get_node("KeyLight") as Light3D).visible, "v2, no lamps")
+	DirAccess.remove_absolute(path)
