@@ -51,10 +51,11 @@ HOOD = (-10.5, -21.5)
 SINK_UPPERS = [(8.0, -14.0), (-45.0, -57.5), (-58.0, -70.5)]
 HOB_UPPERS = [(8.0, -10.5), (-21.5, -35.0), (-35.5, -59.0), (-59.5, -70.5)]  # third bank = the ride wall
 FR_Y, FR_W = -64.0, 6.0     # fridge front and width; it stands 18.6 m, to the top of its box
-# The back wall is OPEN behind each gap a run breaks for (#23 ruling): nothing to wall-ride low
-# across a barrier, and a rider who flies in falls to the void. Each opening runs past the gap ends
-# by the wall-ride ray reach (0.7 m, player.tscn RayWall*) plus the capsule radius (0.35 m), so no
-# ray reaches the wall from over the gap; floor to the uppers' underside, full wall depth.
+# The back wall is OPEN behind each gap a run breaks for (#23 ruling, from when the room walls were
+# rideable; since #24 they are ride=False props whose holes the fade opens), and a rider who flies in
+# falls to the void. Each opening runs past the gap ends by the wall-ride ray reach (0.7 m, player.tscn
+# RayWall*) plus the capsule radius (0.35 m), so no ray reaches the wall from over the gap; floor to
+# the uppers' underside, full wall depth.
 OPEN_MARGIN = 0.7 + 0.35
 HOB_OPENINGS = [(a[1] + OPEN_MARGIN, b[0] - OPEN_MARGIN) for a, b in zip(HOB_RUNS, HOB_RUNS[1:])]
 SINK_OPENINGS = [(SINK_RUNS[1][1] + OPEN_MARGIN, SINK_RUNS[2][0] - OPEN_MARGIN)]   # the broken sink run
