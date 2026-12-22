@@ -33,8 +33,8 @@ static func resolve_course(args: PackedStringArray, registry: Dictionary) -> Dic
 	return {"course": course_name, "error": ""}
 
 
-## One pass's sample-count line. A one-leg course prints the pre-#26 format byte for byte (the
-## slice regression pins it); a multi-leg course names the leg each pass read.
+## One pass's sample-count line. A one-leg course prints the pre-#26 format byte for byte; a
+## multi-leg course names the leg each pass read.
 static func pass_line(survey: Dictionary, leg_count: int) -> String:
 	if leg_count > 1:
 		return "pass method=%s loop=%d leg=%d samples=%d" % [
@@ -77,6 +77,7 @@ func _run(spec: CourseSpec) -> void:
 		return
 	var declarations := audit.declarations()
 	var leg_count := audit.legs().size()
+	var surveys: Array[Dictionary] = []
 	var findings: Array[Dictionary] = []
 	# Every leg of the route (#26), each in its own −z frame, both methods per leg; each method's
 	# legs are swept together so a precision chain is walked across the corners.
@@ -88,10 +89,13 @@ func _run(spec: CourseSpec) -> void:
 			rays.append(await audit.survey_rays(loop, leg))
 			print(pass_line(boxes[leg], leg_count))
 			print(pass_line(rays[leg], leg_count))
+		surveys.append_array(boxes)
+		surveys.append_array(rays)
 		findings.append_array(CourseSweep.sweep_legs(boxes, declarations))
 		findings.append_array(CourseSweep.sweep_legs(rays, declarations))
 		for leg in leg_count:
 			findings.append_array(audit.disagreements(boxes[leg], rays[leg]))
+	findings.append_array(CourseSweep.unsurveyed(surveys, declarations))
 	# Key-set construction duplicated VERBATIM in test_course_audit.gd's baseline gate on
 	# purpose — the GUT copy is CI's independent pin of this CLI; do not DRY them together.
 	var keys: Array[String] = []
