@@ -2,15 +2,20 @@
 
 Run headless (export_all.sh runs it first, and fails on it):
     blender -b --factory-startup --python-exit-code 1 --python art/course/build/selftest.py
-Builds a throwaway scene in memory; never saves a file.
+Builds throwaway scenes in memory. What it saves and exports goes to a temporary directory, removed
+again: nothing lands in the repo.
 """
 import json
+import math
 import os
 import re
+import shutil
+import struct
 import tempfile
 
 import bmesh
 import bpy
+from mathutils import Matrix, Quaternion, Vector
 
 BUILD = os.path.dirname(os.path.abspath(__file__))
 exec(open(os.path.join(BUILD, "wid_common.py")).read(), globals())
@@ -514,7 +519,7 @@ for key, want in examples.items():
     check(same(got, want), f"kitchen {key}: schema example record, got {got}")
 
 # which place writes v2: the scene prop wid_sidecar (absent = 1)
-SETS_V2 = re.compile(r"""\[["']wid_sidecar["']\]\s*=\s*2\b""")
+SETS_V2 = re.compile(r"""^[^#\n]*\[["']wid_sidecar["']\]\s*=\s*2\b""", re.M)   # not a commented-out line
 check(SETS_V2.search(kitchen_src) is not None, 'kitchen.py sets the scene prop wid_sidecar = 2')
 check(SETS_V2.search(source("school.py")) is None, "school.py stays on sidecar v1")
 
@@ -552,7 +557,7 @@ def place_scene(version):
 
 
 def sidecar_of():
-    """(top, sidecar, None), or (None, None, message) when the export refuses or crashes."""
+    """(top, sidecar, None), or (None, None, message) when the export refuses (ExportError); a crash propagates."""
     play = {o.name: o for o in bpy.data.collections["PLAY"].all_objects}
     records = [(f"{o.name}_{i}", r) for o in play.values() if "wid_boxes" in o
                for i, r in enumerate(json.loads(o["wid_boxes"]))]
@@ -720,6 +725,12 @@ def extras_keys(node):
     return set().union(*map(extras_keys, node)) if isinstance(node, list) else set()
 
 
+def glb_chunks(raw):
+    """A glb file's bytes -> (its JSON chunk, its binary chunk)."""
+    end = 20 + int.from_bytes(raw[12:16], "little")
+    return json.loads(raw[20:end]), raw[end + 8:]
+
+
 place_scene(2)
 top, _, err = sidecar_of()
 if top is not None:
@@ -727,11 +738,175 @@ if top is not None:
         export_glb(os.path.join(tmp, "selftest.glb"), top)
         with open(os.path.join(tmp, "selftest.glb"), "rb") as f:
             raw = f.read()
-    keys = extras_keys(json.loads(raw[20:20 + int.from_bytes(raw[12:16], "little")]))  # the glb's JSON chunk
+    keys = extras_keys(glb_chunks(raw)[0])
     check("wid_memory" in keys, f"the glb writes custom props as extras, got {keys}")
     check(not keys & RECORD_PROPS, f"record props left in the glb: {sorted(keys & RECORD_PROPS)}")
 else:
     check(False, f"glb strip check needs a v2 sidecar: {err}")
+
+
+# ---- export_main end to end, on a place with no symmetry to hide behind. Every expected number below is
+# worked out by hand from the Blender one beside it: Godot = (-bx, bz - 2.5, by), the spawn's slab topping
+# out at 2.5. Never compute one with the exporter's own helpers.
+def lopsided_place():
+    sc = reset_scene("SelfTestLopsided")   # which keeps the scene props of the scenes before it
+    sc["wid_line"], sc["wid_sidecar"] = True, 1
+    m = material("LopsidedM", C1)
+    box("Pad", (2.0, -4.0, 2.25), (3.0, 5.0, 0.5), m, "PLAY", role="marker_floor")
+    boxes_object("Ledge", [((-4.0, -9.0, 1.0), (2.0, 6.0, 1.0), 0, {"erode": (0, 0.75, 1)}),
+                           ((6.0, -14.0, 0.5), (4.0, 3.0, 2.0), 0, {"erode": (1, 1.25, 1)})],
+                 [m], "PLAY", role="floor")
+    crate = box("Crate", (-7.0, -2.0, 4.0), (1.0, 3.0, 2.0), m, "PLAY", role="prop")
+    crate.rotation_euler = (0, 0, math.pi / 2)   # a quarter turn: 1 x 3 on the mesh, 3 x 1 in the world
+    crate["wid_boxes"] = json.dumps([{"role": "prop", "center": [-7.0, -2.0, 4.0], "size": [3.0, 1.0, 2.0]}])
+    crate["solid"] = 1.0
+    board = box("Board", (5.0, 3.0, 6.0), (10.0, 5.0, 1.0), m, "DRESS")
+    board.rotation_euler = (0, 0, math.atan2(4, 3))   # cos 0.6, sin 0.8
+    cu = bpy.data.curves.new("LINE", "CURVE")
+    cu.dimensions = "3D"
+    sp = cu.splines.new("POLY")
+    sp.points.add(3)
+    for p, c in zip(sp.points, ((2, -2, 2.5, 1), (2, -6, 2.5, 1), (-4, -6, 2.5, 1), (-4, -12, 2.5, 1))):
+        p.co = c
+    for name, loc in (("SPAWN", (1.5, -3.0, 3.5)), ("LINE", (0, 0, 0)), ("MARKER_0", (2.0, -3.0, 2.5)),
+                      ("MARKER_1", (2.25, -5.5, 2.5)), ("DOOR", (-4.0, -9.5, 2.5))):
+        ob = bpy.data.objects.new(name, cu if name == "LINE" else None)
+        ob.location = loc
+        coll("COURSE").objects.link(ob)
+
+
+LOPSIDED_SIDECAR = {
+    "version": 1, "place": "09-lopsided", "frame": "godot",
+    "boxes": [
+        {"name": "Pad_0", "object": "Pad", "role": "marker_floor",
+         "center": [-2.0, -0.25, -4.0], "size": [3.0, 0.5, 5.0], "solid": False},
+        {"name": "Ledge_0", "object": "Ledge", "role": "floor", "center": [4.0, -1.5, -9.0], "size": [2.0, 1.0, 6.0],
+         "solid": False, "erode": {"axis": 0, "min": 0.75, "anchor": -1}},   # x flips, so its anchor does
+        {"name": "Ledge_1", "object": "Ledge", "role": "floor", "center": [-6.0, -2.0, -14.0], "size": [4.0, 2.0, 3.0],
+         "solid": False, "erode": {"axis": 2, "min": 1.25, "anchor": 1}},    # Blender y is Godot z, unflipped
+        {"name": "Crate_0", "object": "Crate", "role": "prop",
+         "center": [7.0, 1.5, -2.0], "size": [3.0, 2.0, 1.0], "solid": True}],
+    "path": [[-2.0, 0.0, -2.0], [-2.0, 0.0, -6.0], [4.0, 0.0, -6.0], [4.0, 0.0, -12.0]],
+    "spawn": [-1.5, 1.0, -3.0],
+    "markers": [1.0, 3.5],     # y -2 to -3, y -2 to -5.5
+    "door_progress": 13.5,     # legs of 4 and 6, then y -6 to -9.5
+    "fall_y": -7.0,            # the Ledge's top 1.5, less 2.5, less 6
+    "fall_depth": 6.0}
+# node name -> translation, rotation (x, y, z, w; the 180 degree turn plus the object's own), and vertices
+LOPSIDED_GLB = {
+    "Pad": ([-2.0, -0.25, -4.0], [0.0, 1.0, 0.0, 0.0],
+            {(x, y, z) for x in (-3.5, -0.5) for y in (-0.5, 0.0) for z in (-6.5, -1.5)}),
+    "Ledge": ([0.0, -2.5, 0.0], [0.0, 1.0, 0.0, 0.0],
+              {(x, y, z) for x in (3.0, 5.0) for y in (-2.0, -1.0) for z in (-12.0, -6.0)}
+              | {(x, y, z) for x in (-8.0, -4.0) for y in (-3.0, -1.0) for z in (-15.5, -12.5)}),
+    "Crate": ([7.0, 1.5, -2.0], [0.0, 0.707107, 0.0, -0.707107],   # 270 degrees
+              {(x, y, z) for x in (5.5, 8.5) for y in (0.5, 2.5) for z in (-2.5, -1.5)}),
+    "Board": ([-5.0, 3.5, 3.0], [0.0, 0.894427, 0.0, -0.447214],   # 233.13 degrees: 2 and -1 over sqrt 5
+              {(x, y, z) for x, z in ((-6.0, 8.5), (-10.0, 5.5), (-4.0, -2.5), (0.0, 0.5)) for y in (3.0, 4.0)}),
+}
+
+
+def glb_meshes(raw):
+    """Mesh node name -> (translation, rotation, its vertices in world space), as an importer places them."""
+    doc, blob = glb_chunks(raw)
+    out = {}
+
+    def positions(prim):
+        acc = doc["accessors"][prim["attributes"]["POSITION"]]
+        view = doc["bufferViews"][acc["bufferView"]]
+        start = view.get("byteOffset", 0) + acc.get("byteOffset", 0)
+        return [struct.unpack_from("<3f", blob, start + i * view.get("byteStride", 12)) for i in range(acc["count"])]
+
+    def walk(i, parent):
+        node = doc["nodes"][i]
+        t, q, s = (node.get(k, d) for k, d in (("translation", [0, 0, 0]), ("rotation", [0, 0, 0, 1]),
+                                               ("scale", [1, 1, 1])))
+        world = parent @ Matrix.LocRotScale(Vector(t), Quaternion((q[3], *q[:3])), Vector(s))
+        if "mesh" in node:
+            verts = {tuple(round(c, 4) + 0.0 for c in world @ Vector(p))
+                     for prim in doc["meshes"][node["mesh"]]["primitives"] for p in positions(prim)}
+            out[node["name"]] = (t, q, verts)
+        for k in node.get("children", []):
+            walk(k, world)
+
+    for i in doc["scenes"][doc.get("scene", 0)]["nodes"]:
+        walk(i, Matrix.Identity(4))
+    return out
+
+
+def _export_main():
+    glb, side = "assets/course/09-lopsided.glb", "data/course/09-lopsided.json"
+    with tempfile.TemporaryDirectory() as tmp:
+        # the exporter finds the repo from BUILD and the place from the .blend's name: point both at tmp
+        exporter = {"BUILD": os.path.join(tmp, "art", "course", "build")}
+        exec(source("export.py"), exporter)
+        for d in ("art/course", "assets/course", "data/course", "scripts/logic"):
+            os.makedirs(os.path.join(tmp, d))
+        shutil.copy(os.path.join(REPO, "scripts", "logic", "course_decl.gd"), os.path.join(tmp, "scripts", "logic"))
+        for name in (glb, side):   # what an earlier export left behind
+            with open(os.path.join(tmp, name), "wb") as f:
+                f.write(b"stale")
+
+        def export():
+            """(the refusal or None, every output file's bytes) of one export_main run."""
+            bpy.ops.wm.save_as_mainfile(filepath=os.path.join(tmp, "art", "course", "09-lopsided.blend"))
+            said = None
+            try:
+                exporter["export_main"]()
+            except SystemExit as exc:
+                said = str(exc)
+            files = {}
+            for root in ("assets", "data"):
+                for d, _, names in os.walk(os.path.join(tmp, root)):
+                    for name in names:
+                        with open(os.path.join(d, name), "rb") as f:
+                            files[os.path.relpath(os.path.join(d, name), tmp).replace(os.sep, "/")] = f.read()
+            return said, files
+
+        lopsided_place()
+        box("Bench", (0, 20, 0), (1, 1, 1), bpy.data.materials["LopsidedM"], "PLAY", role="bench")
+        said, files = export()
+        check(said is not None and "EXPORT FAILED 09-lopsided" in said and "Bench_0: unknown role" in said,
+              f"export_main refuses an invalid PLAY object by name, got {said}")
+        check(files == {glb: b"stale", side: b"stale"},
+              f"a refused export writes nothing, got {({k: len(v) for k, v in files.items()})} bytes")
+
+        lopsided_place()
+        said, files = export()
+    check(said is None and set(files) == {glb, side}, f"a valid place exports its two files, got {said}, {set(files)}")
+    check(files[side] != b"stale", "export_main writes a fresh sidecar")
+    check(files[glb][:4] == b"glTF", f"export_main writes a fresh glb over a stale one, got {files[glb][:8]}")
+    written = json.loads(files[side]) if files[side] != b"stale" else {}
+    check(set(written) == set(LOPSIDED_SIDECAR), f"the sidecar's keys, got {sorted(written)}")
+    for key, want in LOPSIDED_SIDECAR.items():
+        got = written.get(key)
+        if key == "boxes":   # only the boxes that differ
+            got = got or []
+            want, got = [w for w in want if w not in got], [g for g in got if g not in want]
+            check(want == got == [], f"sidecar boxes: want {want}, got {got}")
+        else:
+            check(got == want, f"sidecar {key}: want {want}, got {got}")
+    if files[glb][:4] != b"glTF":
+        return
+    drawn = glb_meshes(files[glb])
+    check(set(drawn) == set(LOPSIDED_GLB), f"the glb's meshes, got {sorted(drawn)}")
+    for name in set(drawn) & set(LOPSIDED_GLB):
+        (t, q, verts), (want_t, want_q, want_verts) = drawn[name], LOPSIDED_GLB[name]
+        check(near(t, want_t, 1e-5), f"glb {name}: node at {want_t}, got {t}")
+        check(near(q, want_q, 1e-5) or near(q, [-c for c in want_q], 1e-5), f"glb {name}: turned {want_q}, got {q}")
+        check(verts == want_verts, f"glb {name}: vertices {sorted(want_verts)}, got {sorted(verts)}")
+    colliders = {}
+    for b in written.get("boxes", []):
+        colliders.setdefault(b["object"], set()).update(
+            tuple(c + k * s / 2 for c, s, k in zip(b["center"], b["size"], corner))
+            for corner in ((i, j, k) for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)))
+    check(len(colliders) == 3, f"three PLAY objects have colliders, got {sorted(colliders)}")
+    for name, corners in colliders.items():
+        got = drawn[name][2] if name in drawn else None
+        check(got == corners, f"{name}: its colliders' corners {sorted(corners)} are not its drawn vertices {got}")
+
+
+section("export_main", _export_main)
 
 if FAILS:
     raise SystemExit("SELFTEST FAILED (%d):\n  " % len(FAILS) + "\n  ".join(FAILS))
