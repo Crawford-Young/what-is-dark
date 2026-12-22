@@ -718,7 +718,7 @@ func test_erosion_never_touches_a_wall_or_a_ramp() -> void:
 
 
 func test_audit_findings_match_the_pinned_baseline() -> void:
-	await _assert_findings_match_the_baseline(_slice)
+	await _assert_findings(_slice, _slice.course_spec().baseline)
 
 
 ## The baseline gate — builds the SAME deduped `law:subject` key set the CLI builds, including
@@ -726,7 +726,7 @@ func test_audit_findings_match_the_pinned_baseline() -> void:
 ## the course and T9 authors the baseline; do not weaken. The key-set construction duplicates
 ## `audit_cli.gd` VERBATIM on purpose: this copy is CI's independent pin of the CLI's gate, and
 ## DRYing the two into one helper would retire that independence.
-func _assert_findings_match_the_baseline(course: Course) -> void:
+func _assert_findings(course: Course, expected: Array[String]) -> void:
 	var audit := CourseAudit.new(course)
 	assert_eq(audit.assert_setup(), [] as Array[String])
 	var declarations := audit.declarations()
@@ -754,25 +754,61 @@ func _assert_findings_match_the_baseline(course: Course) -> void:
 		if not keys.has(key):
 			keys.append(key)
 	keys.sort()
-	var baseline: Array[String] = course.course_spec().baseline.duplicate()
+	var baseline: Array[String] = expected.duplicate()
 	baseline.sort()
 	assert_eq(keys, baseline, "a NEW finding fails the gate; the baselined ones do not")
 
 
-# --- the kitchen: sideways chasm crossings and baseline (#25) --------------------------------
+# --- the look lab: sideways chasm crossings (#25) ---------------------------------------------
+# The dressed 10x kitchen is no audited course any more (#26), but its line turns four times and two
+# of its crossings run along x: it stays here as the turned route the audit is proved on.
 
 ## The two chasm crossings run along x in the world; each is −z only in its own leg's frame.
 const CROSSING_LEGS := {"WorktopR0_1>WorktopL1_4": 1, "WorktopL1_4>WorktopR1_1": 3}
 
+## What the audit reports on the look lab. No gate on the room (it is no course): the ten keys pin
+## that the laws still report on a turned route, each in its own leg's frame.
+const LOOK_FINDINGS: Array[String] = [
+	# User ruling (#23): baselined as a tooling false positive, and it stays one (#25). Each
+	# worktop run is a fixed back slab plus an eroding front strip abutting it at |x| 4.0, and the
+	# span model pairs boxes by x overlap, so the strip-to-strip span reads the strip's width alone
+	# (1.15 m at loop 3). The real landing is strip + slab, >= 5.6 m wide at every loop. #25 tried
+	# reading abutting floors as one landing and dropped it: it hid landings that do fail.
+	"landing_width:WorktopL0_1>WorktopL1_4",
+	# User ruling (#23): the back walls are OPEN from the floor to the uppers' underside behind
+	# the R0->R1, R1->R2 and L1->L2 gaps (+-1.05 m: ride-ray reach + capsule radius), so no low
+	# wall ride crosses a barrier. The height-blind merge still reads one run per side, bridged
+	# by the lintels over the openings and the uppers spanning the gaps (UpperR1, UpperR2,
+	# UpperL1), which are kept; the user feel-rides (probe running) whether a high ride across
+	# them is reachable. Since #26 the runs are read per leg, either side of each leg's own line
+	# (+x 65.50 / 44.86 m, -x 43.00 / 49.00 m; one run per side was 79.3 / 78.5 m).
+	"shell_segment:+x",
+	"shell_segment:-x",
+	# #26: 10× barriers, crossable at carried speed; the 100× kitchen replaced them.
+	"barrier_reach:WorktopL1_1>WorktopL2_0",
+	"barrier_reach:WorktopL1_4>WorktopL2_1",
+	"barrier_reach:WorktopR0_0>WorktopR1_0",
+	"barrier_reach:WorktopR0_1>WorktopR1_1",
+	"barrier_reach:WorktopR1_0>WorktopR2_0",
+	"barrier_reach:WorktopR1_1>WorktopR2_1",
+	# Director ruling (#26): real edge at loop 5 on the 10× kitchen's −x leg (an eroding strip
+	# under the marker's tangent offsets); 10× kitchen retired in step 3, the 100× builder keeps
+	# marker floors non-eroding. Marker 2 (x −4.5) stands on the −x leg, so its offsets run along
+	# x. Only loop 5 reports it: WorktopR1_1 has eroded to x [−4, −3.75] by then, so the +1.0 m
+	# offset at x −3.5 is real void. (Loops 1 and 3 used to report a float32 sliver at the
+	# WorktopR1_0 | WorktopR1_1 seam as well; #29 closed it.)
+	"marker_standable:marker 2",
+]
+
 
 ## The slice leaves the tree first: both courses sit at the origin, so its bodies would answer
-## the kitchen's rays.
-func _kitchen() -> Kitchen:
+## the look lab's rays.
+func _look() -> KitchenLook:
 	remove_child(_slice)
-	var kitchen := load(Kitchen.SCENE_PATH).instantiate() as Kitchen
-	add_child_autofree(kitchen)
+	var look := load(KitchenLook.SCENE_PATH).instantiate() as KitchenLook
+	add_child_autofree(look)
 	await wait_physics_frames(2)
-	return kitchen
+	return look
 
 
 ## Every leg's survey at this loop, both methods, in leg order.
@@ -794,8 +830,8 @@ func _span_rows(surveys: Array, id: String) -> Array[Dictionary]:
 	return found
 
 
-func test_the_kitchens_sideways_crossings_are_surveyed_at_every_loop() -> void:
-	var audit := CourseAudit.new(await _kitchen())
+func test_the_look_labs_sideways_crossings_are_surveyed_at_every_loop() -> void:
+	var audit := CourseAudit.new(await _look())
 	assert_eq(audit.assert_setup(), [] as Array[String])
 	var declarations := audit.declarations()
 	for id in CROSSING_LEGS:
@@ -823,8 +859,8 @@ func test_the_kitchens_sideways_crossings_are_surveyed_at_every_loop() -> void:
 
 ## Silence alone would also be what an unjudged span looks like, so each crossing is also
 ## stretched past the flat reach: the same sweep must then report it.
-func test_the_reach_laws_judge_the_kitchens_sideways_crossings() -> void:
-	var audit := CourseAudit.new(await _kitchen())
+func test_the_reach_laws_judge_the_look_labs_sideways_crossings() -> void:
+	var audit := CourseAudit.new(await _look())
 	var declarations := audit.declarations()
 	for loop in PLATEAU + 1:
 		var passes: Dictionary = await _all_legs(audit, loop)
@@ -844,8 +880,8 @@ func test_the_reach_laws_judge_the_kitchens_sideways_crossings() -> void:
 				)
 
 
-func test_the_kitchens_findings_match_its_pinned_baseline() -> void:
-	await _assert_findings_match_the_baseline(await _kitchen())
+func test_the_look_labs_findings_are_the_known_ones() -> void:
+	await _assert_findings(await _look(), LOOK_FINDINGS)
 
 
 ## Pins the derivation `CourseLaw`'s comment claims — 2x the ray-grid step. The purity split

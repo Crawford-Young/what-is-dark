@@ -126,14 +126,15 @@ The birthday card is on the fridge above it.
 **Fade.** The fridge magnets and the card's writing go first, then the cooker-hood bulb.
 At plateau only the fridge light is left: cold, blue and open.
 
-**The course as built (#23).** The hob run (Godot −x) and the sink run (+x) face each other
+**The look lab (#23, `just kitchen-look`).** The dressed 10× kitchen, no longer a place in the
+game: #26 rebuilds the place at 100×. The hob run (Godot −x) and the sink run (+x) face each other
 across the chasm, worktop top at 9 m. Each run is a fixed back slab (|x| 4.0–9.6, where the
 markers stand) and a front strip that erodes on x toward it, pinned at the seam. That makes
 the chasm **3.0 m at loop 0 and 7.5 m at plateau** (0.9 m a loop). Both crossings run
 straight across (z −24 and −34.5), so neither is ever longer than the chasm. Six gaps are
 **barriers**, built never to be crossed: a barrier must stay wider than the 26.8 m carried-speed
 reach (#26), and these (hob run 8.5 m and 12.5 m, the broken sink run 8.5 m; slab and strip
-each) are not — they were hopped at carried speed, so they are baselined until step 3. The 12.5 m one is
+each) are not — they were hopped at carried speed, so this room is a look lab. The 12.5 m one is
 crossed only by the cupboard-face wall ride off the microwave. Behind those three gaps the
 back wall is **open** from the floor to the cupboards' underside (each gap ±1.05 m), so no low
 wall ride crosses a barrier: a rider who flies in falls and resets. Markers stand 0 / 40.3 /

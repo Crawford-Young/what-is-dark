@@ -3,8 +3,8 @@ extends GutTest
 ## nothing is defaulted, and every defect is listed.
 
 const FIXTURE := "res://tests/fixtures/zone/sidecar_v2.json"
-const KITCHEN := "res://data/course/02-kitchen.json"
-const KITCHEN_ART := "res://assets/course/02-kitchen.glb"
+const LOOK := "res://data/course/02-kitchen-look.json"
+const LOOK_ART := "res://assets/course/02-kitchen-look.glb"
 const COMMON_KEYS := [
 	"name", "kind", "position", "energy0_w", "color", "light_r", "dominant",
 ]
@@ -255,13 +255,13 @@ func test_a_block_of_the_wrong_type_is_an_error() -> void:
 ## A record names its object as the glb does; Godot's import turns that into `validate_node_name()`
 ## (the burners' "." becomes "_"). Each must land on exactly one node, and an art mesh with no
 ## record would silently never fade.
-func test_every_kitchen_node_record_is_one_node_of_the_imported_glb() -> void:
-	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(KITCHEN))
+func test_every_look_lab_node_record_is_one_node_of_the_imported_glb() -> void:
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(LOOK))
 	var spec := _parse(raw)
 	assert_eq(spec.errors, [] as Array[String])
 	assert_eq(spec.nodes.size(), (raw["nodes"] as Array).size())
 	assert_gt(spec.nodes.size(), 0)
-	var art: Node = (load(KITCHEN_ART) as PackedScene).instantiate()
+	var art: Node = (load(LOOK_ART) as PackedScene).instantiate()
 	autofree(art)
 	var recorded := {}
 	var renamed: Array[String] = []

@@ -1,6 +1,6 @@
 extends GutTest
 ## `Course` drives the pace-leash void for EVERY course, so each wiring case runs on the slice and
-## on a zone (the kitchen). `Course._physics_process` is ticked by hand: nothing awaits in between,
+## on a zone (the kitchen look lab). `Course._physics_process` is ticked by hand: nothing awaits in between,
 ## so the player's own physics never moves the rider and each progress step is exactly the test's.
 ##
 ## This guards the MEANING of the `advance()` call, not its argument count: GDScript 4 narrows
@@ -8,7 +8,7 @@ extends GutTest
 ## gate green (#13).
 
 const DT := 1.0 / 120.0
-const COURSES: Array[String] = [Slice.SCENE_PATH, Kitchen.SCENE_PATH]
+const COURSES: Array[String] = [Slice.SCENE_PATH, KitchenLook.SCENE_PATH]
 
 
 func _course(scene_path: String) -> Course:

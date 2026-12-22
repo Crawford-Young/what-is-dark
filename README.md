@@ -56,9 +56,9 @@ The shipped course is audited against its own declared intent. `just audit` inst
 - `just run` — play
 - `just edit` — open the Godot editor
 - `just test` — headless GUT unit tests
-- `just kitchen` — run the kitchen zone (place 2, built from its Blender export)
+- `just kitchen-look` — run the look lab: the dressed 10× kitchen, kept to grade the materials against Blender, not a place in the game
 - `just export-course` — rebuild every Blender place from its builder and export its glb + sidecar (needs Blender; see the pipeline section of `CLAUDE.md`)
-- `just audit [course]` — course-law audit (default `slice`; also `kitchen`): walk the live course against its declared intent (see the harness section above)
+- `just audit [course]` — course-law audit (default `slice`): walk the live course against its declared intent (see the harness section above)
 - `just launch` — 600-frame headless launch smoke, fails on any error or warning (the same gate CI runs)
 - `just import` — import assets headlessly (after adding new assets, or after any `.tscn` edit)
 - `just momentum-lab` — run the momentum lab scene directly
