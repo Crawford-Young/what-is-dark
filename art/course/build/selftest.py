@@ -838,7 +838,36 @@ def rehome(where):
     return change
 
 
+def light_layer():
+    """LIGHT as the view layer sees it: excluded, a holdout and indirect-only are set here."""
+    return bpy.context.view_layer.layer_collection.children["LIGHT"]
+
+
+def hung(change):
+    """Parent the lamp to a mesh of nothing, then change that."""
+    def hang(ob):
+        ob.parent = bpy.data.objects.new("Bracket", bpy.data.meshes.new("Bracket"))
+        coll("LIGHT").objects.link(ob.parent)
+        change(ob.parent)
+    return hang
+
+
 for what, change, says in (
+        ("a lamp hidden by hand", lambda ob: setattr(ob, "hide_render", True), "hide_render"),
+        ("a lamp with a gone_at", put("gone_at", 3), "gone_at"),
+        ("a hidden LIGHT", lambda ob: setattr(coll("LIGHT"), "hide_render", True), "hide_render"),
+        ("an excluded LIGHT", lambda ob: setattr(light_layer(), "exclude", True), "exclude"),
+        ("a holdout LIGHT", lambda ob: setattr(light_layer(), "holdout", True), "holdout"),
+        ("an indirect LIGHT", lambda ob: setattr(light_layer(), "indirect_only", True), "indirect_only"),
+        ("an energy driver", lambda ob: ob.data.driver_add("energy"), "animat"),
+        ("an energy key", lambda ob: ob.data.keyframe_insert("energy", frame=1), "animat"),
+        ("a colour key", lambda ob: ob.data.keyframe_insert("color", frame=1), "animat"),
+        ("a location key", lambda ob: ob.keyframe_insert("location", frame=1), "animat"),
+        ("an animated parent", hung(lambda up: up.keyframe_insert("location", frame=1)), "animat"),
+        ("a constraint", lambda ob: ob.constraints.new("TRACK_TO"), "constraint"),
+        ("a constrained parent", hung(lambda up: up.constraints.new("TRACK_TO")), "constraint"),
+        ("an instancing parent", hung(lambda up: setattr(up, "instance_type", "VERTS")), "instance"),
+        ("a colour of 1.5", lambda ob: setattr(ob.data, "color", (1.5, 1.0, 1.0)), "color"),
         ("a sun", lambda ob: setattr(ob, "data", bpy.data.lights.new("S", "SUN")), "SUN"),
         ("a spot", lambda ob: setattr(ob, "data", bpy.data.lights.new("S", "SPOT")), "SPOT"),
         ("a disk area lamp", lambda ob: setattr(ob.data, "shape", "DISK"), "DISK"),
@@ -868,6 +897,17 @@ for what, change, says in (
     err = lamp_error(change)
     check(err is not None and "BadLamp" in err and says in err, f"{what} fails naming it and {says}, got {err}")
 
+# apply_loop hides a dead lamp itself: at the plateau the scene still exports, and a hand on it still shows
+place_scene(2)
+dies, lives = (area_lamp(n, (0, 0, 20), (1, 1), 10.0) for n in ("Dies", "Lives"))
+dies["light_r"], lives["light_r"] = 0.0, 1.0
+bpy.data.objects.remove(bpy.data.objects["Swap"])   # it erodes, and an eroded mesh exports at loop 0 only
+apply_loop(PLATEAU_LOOP)
+bpy.context.view_layer.update()
+check(dies.hide_render and sidecar_of()[2] is None, f"a lamp dead at the plateau exports, got {sidecar_of()[2]}")
+lives.hide_render = True
+err = sidecar_of()[2]
+check("Lives: hide_render" in (err or "") and "Dies" not in err, f"only the hand-hidden lamp fails, got {err}")
 # the ends of what is legal: a dead lamp may burn 0 W, and energy0 0 is a number, not a missing one
 place_scene(2)
 area_lamp("Off", (0, 0, 20), (1, 1), 0.0)

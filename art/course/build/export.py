@@ -420,6 +420,41 @@ def _setting_errors(ob):
     return errors
 
 
+def _layers_of(ob, layer=None):
+    """The view layer's collections on the way down to `ob`, LIGHT first; [] when it is not in there."""
+    layer = layer or bpy.context.view_layer.layer_collection.children["LIGHT"]
+    below = [found for child in layer.children if (found := _layers_of(ob, child))]
+    return [layer] + sum(below, []) if below or ob.name in layer.collection.objects else []
+
+
+def _unseen_errors(ob):
+    """What makes the lamp dark or other in the render than its record says, outside its own settings."""
+    errors = []
+    loop, roll = bpy.context.scene.get("wid_loop"), ob.get("light_r")
+    dead = loop is not None and isinstance(roll, (int, float)) and roll < DEAD[int(loop)]
+    if ob.hide_render and not dead:   # apply_loop hides a dead lamp itself, and loop 0 shows it again
+        errors.append(f"{ob.name}: hide_render, and the sidecar has every lamp lit")
+    if ob.get("gone_at") is not None:
+        errors.append(f"{ob.name}: gone_at, which a lamp's record has no key for")
+    for layer in _layers_of(ob):
+        off = [k for k in ("exclude", "holdout", "indirect_only") if getattr(layer, k)]
+        off += ["hide_render"] if layer.collection.hide_render else []
+        errors += [f"{ob.name}: its collection {layer.name} has {k} on" for k in off]
+    chain = [ob]
+    while chain[-1].parent:
+        chain.append(chain[-1].parent)
+    for owner in (*chain, ob.data, ob.data.node_tree):
+        data = owner and owner.animation_data
+        if data and (data.action or data.drivers or data.nla_tracks):
+            errors.append(f"{ob.name}: {owner.name} is animated, and the sidecar holds one moment")
+    errors += [f"{ob.name}: {o.name} has a constraint, and the sidecar holds one moment"
+               for o in chain if o.constraints]
+    errors += [f"{ob.name}: its parent {o.name} instances it" for o in chain[1:] if o.instance_type in ("VERTS", "FACES")]
+    if not all(0.0 <= c <= 1.0 for c in ob.data.color):
+        errors.append(f"{ob.name}: color {tuple(ob.data.color)}, and a channel must be in 0..1")
+    return errors
+
+
 def light_records(top):
     """(records, errors) for the lamps in LIGHT, at loop 0 whatever loop the scene is in."""
     home = set(bpy.data.collections["LIGHT"].all_objects)
@@ -427,7 +462,7 @@ def light_records(top):
     found, errors = [], [f"{o.name}: a lamp outside the LIGHT collection never reaches the sidecar"
                          for o in bpy.context.scene.objects if o.type == "LIGHT" and o not in home]
     for ob in sorted((o for o in home if o.type == "LIGHT"), key=lambda o: o.name):
-        lamp, bad = ob.data, _roll_errors(ob) + _flag_errors(ob, "dominant") + _setting_errors(ob)
+        lamp, bad = ob.data, _roll_errors(ob) + _flag_errors(ob, "dominant") + _setting_errors(ob) + _unseen_errors(ob)
         if ob in shipped:
             bad.append(f"{ob.name}: a lamp belongs to the LIGHT collection alone, not to an exported one too")
         kind = {"AREA": "area", "POINT": "point"}.get(lamp.type)
