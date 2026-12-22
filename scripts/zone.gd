@@ -84,6 +84,7 @@ func _init() -> void:
 func _ready() -> void:
 	if _fade:
 		_world_env.environment = _fade.own_environment(_world_env.environment)
+		_put_stand_in_lights_out()
 	super._ready()
 	# The spawn is no marker: progress stays unseeded, and the first frame seeds it from a search
 	# of the whole line at the spawn.
@@ -251,6 +252,15 @@ func _drawn_objects() -> Dictionary[String, Array]:
 		elif node == null:
 			push_error("%s: the fade names %s, which the art lacks" % [name, object])
 	return drawn
+
+
+## A place with lamps of its own is lit by them. The scene's sun stands in for lamps nobody exported,
+## and has no counterpart in Blender. Its ambient light stays, for the bounces Godot does not work out:
+## the kitchen's gives an unlit surface about what Cycles' bounces do.
+func _put_stand_in_lights_out() -> void:
+	if not _zone.fade.lights.is_empty():
+		for sun: DirectionalLight3D in find_children("*", "DirectionalLight3D", true, false):
+			sun.hide()
 
 
 ## Cuts the drawn faces an area lamp would otherwise light through (`MeshSplit`). A mesh that needs no
