@@ -401,6 +401,21 @@ func test_the_shipped_kitchen_and_school_sidecars_parse_clean() -> void:
 	assert_false(school.has_line)
 
 
+func test_the_shipped_kitchen_sidecar_is_v2_and_every_record_builds() -> void:
+	var path := "res://data/course/02-kitchen.json"
+	assert_eq(int(JSON.parse_string(FileAccess.get_file_as_string(path))["version"]), 2)
+	var spec := ZoneSpec.load_files(path, "res://data/course/02-kitchen.declarations.json")
+	assert_not_null(spec.materials)
+	if spec.materials == null:
+		return
+	assert_eq(spec.materials.errors, [] as Array[String])
+	assert_gt(spec.materials.materials.size(), 0)
+	for material_name in spec.materials.materials:
+		var built := PatternMaterial.build(spec.materials.materials[material_name], spec.materials)
+		assert_not_null(built.shader, material_name)
+		assert_not_null(built.get_shader_parameter("pattern_kind"), material_name)
+
+
 # --- sidecar v2: materials (issue #24) -------------------------------------------------------
 
 const V2_FIXTURE := "res://tests/fixtures/zone/sidecar_v2.json"
