@@ -155,6 +155,22 @@ func test_the_frame_is_lateral_to_the_legs_own_line() -> void:
 	assert_eq([framed["z_min"], framed["z_max"]], [10.0, 20.0])
 
 
+## A rounded turn (#26) hands over to the next leg halfway round its arc, off the straight line the
+## leg then runs along. Frame x = 0 is that straight line, or every law measured "off the leg's
+## line" (the shell sides, the marker ring, the spans' lanes) would be measured off the arc.
+func test_a_rounded_turn_leaves_the_frame_on_the_legs_straight_line() -> void:
+	var line: Array[Vector3] = [Vector3(0, 0, 0), Vector3(0, 0, -30)]
+	for i in range(1, 9):
+		var t := (PI * 0.5) * i / 8.0
+		line.append(Vector3(20.0 - 20.0 * cos(t), 0, -30.0 - 20.0 * sin(t)))
+	line.append(Vector3(80, 0, -50))
+	var legs := CourseLegs.derive(line)
+	assert_eq(legs.size(), 2)
+	assert_almost_eq((legs[1]["start"] as Vector3).x, 20.0 - 20.0 * sqrt(0.5), 0.001, "mid-arc")
+	assert_almost_eq(CourseLegs.frame_xz(legs[0], 0, -10)[0], 0.0, CourseLaw.EPS)
+	assert_almost_eq(CourseLegs.frame_xz(legs[1], 60, -50)[0], 0.0, CourseLaw.EPS)
+
+
 # --- membership ------------------------------------------------------------------------------
 
 

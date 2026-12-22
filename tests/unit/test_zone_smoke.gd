@@ -229,13 +229,13 @@ func _kitchen() -> Kitchen:
 	return kitchen
 
 
-## Stretch 1 of the 100x kitchen (#26 step 3): a plain-box greybox of 71 boxes on a v2 sidecar. The
+## Stretch 1 of the 100x kitchen (#26 step 3): a plain-box greybox of 82 boxes on a v2 sidecar. The
 ## two floor cracks are its only eroding boxes, so their art is stripped and redrawn; everything else
 ## keeps its glb mesh, drawn from its material record.
 func test_the_kitchen_scene_builds_from_its_sidecar() -> void:
 	var kitchen := await _kitchen()
 	assert_eq(kitchen.course_spec().validate(), [] as Array[String])
-	assert_eq(kitchen.get_node("PLAY").get_child_count(), 71)
+	assert_eq(kitchen.get_node("PLAY").get_child_count(), 82)
 	assert_eq(kitchen.erodable_count(), 2)
 	for cracked in ["Rug1", "FloorD"]:
 		assert_null(kitchen.get_node("Art").find_child(cracked, true, false), cracked)
@@ -250,22 +250,22 @@ func test_the_kitchen_scene_builds_from_its_sidecar() -> void:
 
 
 ## The stretch-1 route: three legs (floor along the counter, floor to the chair and up its stair,
-## seat up to the table), nine markers about 75 m apart, the door near the end of a ~730 m line.
+## seat up to the table), nine markers, the widest gap over the 76 m barrier, the
+## door near the end of a ~775 m line.
 func test_the_kitchen_route_is_stretch_one() -> void:
 	var kitchen := await _kitchen()
 	assert_eq(CourseAudit.new(kitchen).legs().size(), 3)
 	assert_eq(kitchen.marker_progresses.size(), 9)
 	for i in range(1, kitchen.marker_progresses.size()):
 		var gap := kitchen.marker_progresses[i] - kitchen.marker_progresses[i - 1]
-		assert_between(gap, 60.0, 115.0, "marker %d follows %d by %.1f m" % [i, i - 1, gap])
+		assert_between(gap, 60.0, 125.0, "marker %d follows %d by %.1f m" % [i, i - 1, gap])
 	var length := (kitchen.get_node("CoursePath") as Path3D).curve.get_baked_length()
-	assert_between(length, 650.0, 800.0)
+	assert_between(length, 750.0, 830.0)
 	assert_between(kitchen.door_progress, length - 15.0, length)
 
 
 ## #26 place control on the kitchen: the 6 m path-relative fall from its sidecar, its own fog
-## (0.0025 /m), and a sheet sized to the 100x room. Out of wall rides: the crack and barrier lips,
-## both stairs with what they stand on, and the blocks inside the two turns.
+## (0.0025 /m), and a sheet sized to the 100x room. Only the cupboard doors carry a wall ride.
 func test_the_kitchen_carries_its_place_control() -> void:
 	var kitchen := await _kitchen()
 	assert_eq(kitchen.course_spec().fall_depth, 6.0)
@@ -279,21 +279,12 @@ func test_the_kitchen_carries_its_place_control() -> void:
 	assert_almost_eq(env.fog_density, 0.0025, 0.0000001)
 	var sheet := kitchen.get_node("VoidWall/Sheet") as MeshInstance3D
 	assert_eq((sheet.mesh as BoxMesh).size, Vector3(1000, 480, 500))
-	var expected: Array[String] = [
-		"CerealBox_0", "FloorB_0", "FloorD_0", "FloorE_0", "PedalBin_0", "Rug1_0", "Rug2_0",
-		"RugEnd_0", "RugEnd_1", "StairABase_0", "StairBBase_0",
-	]
-	for step in 22:
-		expected.append("StairA_%d" % step)
-	for step in 15:
-		expected.append("StairB_%d" % step)
-	expected.sort()
-	var tagged: Array[String] = []
+	var rideable: Array[String] = []
 	for body in kitchen.get_node("PLAY").get_children():
-		if body.is_in_group(Player.NO_RIDE_GROUP):
-			tagged.append(String(body.name))
-	tagged.sort()
-	assert_eq(tagged, expected)
+		if not body.is_in_group(Player.NO_RIDE_GROUP):
+			rideable.append(String(body.name))
+	rideable.sort()
+	assert_eq(rideable, ["Doors_0", "Doors_1", "Doors_2", "Doors_3", "Doors_4", "Doors_5"])
 
 
 func test_the_kitchen_keeps_every_pinned_edge_bit_identical_at_every_loop() -> void:
