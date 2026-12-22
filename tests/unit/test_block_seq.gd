@@ -90,6 +90,52 @@ func test_default_size_and_gap_satisfy_every_law() -> void:
 	assert_true(BlockSeq.new(5, 3.0).is_valid(), str(BlockSeq.new(5, 3.0).defects()))
 
 
+# --- chain law: constant speed, a hop on every landing, best first take-off ---
+# Landing u past a block's near edge and hopping at once lands u + r - (gap + depth) on
+# the next; the first landing is free in [0, min(depth, r - gap)].
+
+
+func test_chain_window_is_gap_plus_n_over_n_plus_one_depths_to_pitch_plus_depth_over_n_minus_one() -> void:
+	var w := _seq(3, 6.0, 0.0, Vector3(3.0, 1.0, 8.0)).chain_window()
+	assert_almost_eq(w.x, 12.0, TOL, "6 + 8 * 3/4")
+	assert_almost_eq(w.y, 18.0, TOL, "14 + 8 / 2")
+
+
+func test_one_block_chain_has_no_upper_reach() -> void:
+	var w := _seq(1, 3.0, 0.0, Vector3(3.0, 1.0, 4.0)).chain_window()
+	assert_almost_eq(w.x, 5.0, TOL, "3 + 4 / 2")
+	assert_eq(w.y, INF)
+
+
+## Independent of the formula: try first landings 1 cm apart and hop every one.
+func _chain_crosses(seq: BlockSeq, reach: float) -> bool:
+	var depth := seq.block_size.z
+	var pitch := seq.gap + depth
+	var steps := int(floor(minf(depth, reach - seq.gap) * 100.0 + 0.5))
+	for step in steps + 1:
+		var u := step / 100.0
+		var ok := true
+		for i in range(1, seq.count):
+			u += reach - pitch
+			if u < -TOL or u > depth + TOL:
+				ok = false
+				break
+		if ok and u + reach - pitch >= -TOL:  # the last hop clears the far lip
+			return true
+	return false
+
+
+func test_chain_window_edges_match_a_hop_by_hop_walk() -> void:
+	var checked := 0
+	for spec in [[2, 4.0, 6.0], [3, 6.0, 8.0], [4, 3.0, 5.0], [5, 5.0, 6.0]]:
+		var seq := _seq(spec[0], spec[1], 0.0, Vector3(3.0, 1.0, spec[2]))
+		var w := seq.chain_window()
+		for probe in [[w.x + 0.05, true], [w.x - 0.05, false], [w.y - 0.05, true], [w.y + 0.05, false]]:
+			assert_eq(_chain_crosses(seq, probe[0]), probe[1], "%s reach %.3f" % [spec, probe[0]])
+			checked += 1
+	assert_eq(checked, 16, "probe sample count")
+
+
 # --- layout -------------------------------------------------------------------
 
 
