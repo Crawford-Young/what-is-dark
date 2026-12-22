@@ -76,3 +76,7 @@ mesh = SubResource("offcut_mesh")
 [node name="Haze" type="MeshInstance3D" parent="Scene Collection/DRESS"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 3, -12)
 mesh = SubResource("haze_mesh")
+
+[node name="Fringe" type="MeshInstance3D" parent="Scene Collection/DRESS/Rug"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2)
+mesh = SubResource("offcut_mesh")

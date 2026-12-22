@@ -6,11 +6,12 @@ extends Course
 ## stays identity.
 ##
 ## A v2 sidecar (issue #24) also states the materials: each art surface and each redrawn box wears
-## the pattern material of its record. A v1 place keeps the materials its glb imported.
+## the pattern material of its record; `ZoneFade` adds the lamps and plays the per-loop fade. A v1
+## place keeps the materials its glb imported and has neither.
 ##
 ## Built children: `Art` (the glb), `PLAY/<box name>` (one `StaticBody3D` per sidecar box, `Col`
 ## a `BoxShape3D`; eroding boxes carry the erodable-platform contract, lip boxes join
-## `Player.NO_RIDE_GROUP`) and `CoursePath`. The scene supplies the rest of the `Course` contract:
+## `Player.NO_RIDE_GROUP`), `CoursePath` and, on v2, `Lamps`. The scene supplies the rest of the `Course` contract:
 ## `Player`, `VoidWall`, `SwallowDirector`, `WorldEnvironment`. The door is a progress threshold on
 ## the line (`door_progress`), no box.
 ##
@@ -23,12 +24,15 @@ const PLAY_NODE := "PLAY"
 const PATH_NODE := "CoursePath"
 const COL_NODE := "Col"
 const MESH_NODE := "Mesh"
+const LAMPS_NODE := "Lamps"
 const UNDRAWN_SHADER := "res://shaders/undrawn.gdshader"
 
 ## Parsed ONCE, by `_parse_zone()` from the subclass's `_build_spec()` — which `Course` runs in a
 ## member initializer, before this class's own. So this member must carry NO initializer: GDScript
 ## would run it after `_build_spec()` and reset the parsed spec to null.
 var _zone: ZoneSpec
+## Null on a v1 place, and on a v2 one whose fade or materials are defective: `validate()` reports it.
+var _fade: ZoneFade
 
 
 ## The sidecar this place is built from (`data/course/0N-<place>.json`).
@@ -73,9 +77,13 @@ func _init() -> void:
 	var imported := _build_art(patterns)
 	_build_play(imported, patterns)
 	_build_path()
+	if _is_v2() and _zone.fade.errors.is_empty() and not patterns.is_empty():
+		_build_fade(patterns)
 
 
 func _ready() -> void:
+	if _fade:
+		_world_env.environment = _fade.own_environment(_world_env.environment)
 	super._ready()
 	# The spawn is no marker: progress stays unseeded, and the first frame seeds it from a search
 	# of the whole line at the spawn.
@@ -84,6 +92,13 @@ func _ready() -> void:
 
 func _is_v2() -> bool:
 	return _zone.version == 2
+
+
+## The loop's erosion and fog, then its fade.
+func apply_erosion() -> void:
+	super.apply_erosion()
+	if _fade:
+		_fade.apply(loop_logic.loop_count)
 
 
 ## Roles come from the sidecar, spans from the declarations file — `ZoneSpec` merges them.
@@ -201,3 +216,37 @@ func _build_path() -> void:
 		curve.add_point(point)
 	path.curve = curve
 	add_child(path)
+
+
+func _build_fade(patterns: Dictionary) -> void:
+	var room := AABB(_zone.boxes[0]["center"], Vector3.ZERO)
+	for box in _zone.boxes:
+		room = room.merge(AABB(box["center"] - box["size"] / 2.0, box["size"]))
+	_fade = ZoneFade.new(
+		_zone.fade, _zone.materials, patterns, _drawn_objects(), room.size.length()
+	)
+	_fade.name = LAMPS_NODE
+	add_child(_fade)
+
+
+## The meshes that draw each object the fade names: its art, or the boxes redrawn for a stripped one.
+## An empty (a door's pivot) draws nothing and needs none. An object the art lacks would sit out the
+## fade in silence, so it is reported.
+func _drawn_objects() -> Dictionary[String, Array]:
+	var boxes: Dictionary[String, Array] = {}
+	for box in _zone.boxes:
+		var mesh := get_node_or_null("%s/%s/%s" % [PLAY_NODE, box["name"], MESH_NODE])
+		if mesh:
+			boxes.get_or_add(box["object"], []).append(mesh)
+	var art := get_node_or_null(ART_NODE)
+	var drawn: Dictionary[String, Array] = {}
+	for record in _zone.fade.nodes:
+		var object: String = record["name"]
+		var node := art.find_child(object.validate_node_name(), true, false) if art else null
+		if boxes.has(object):
+			drawn[object] = boxes[object]
+		elif node is MeshInstance3D:
+			drawn[object] = [node]
+		elif node == null:
+			push_error("%s: the fade names %s, which the art lacks" % [name, object])
+	return drawn
