@@ -3,13 +3,13 @@
     "Rug1_0>Rug2_0": {"decl": "bare_run"},
     "RugEnd_0>FloorB_0": {
       "decl": "wall_ride",
-      "wall": ["Doors_1", "Doors_2"],
+      "wall": ["Doors_1", "Doors_2", "Doors_3", "Doors_4"],
       "entry_height": 2.508865,
       "along_speed": 11
     },
     "RugEnd_1>FloorB_0": {"decl": "barrier"},
     "FloorD_0>FloorE_0": {"decl": "bare_run"},
-    "FloorB_0": {"decl": "junction"},
+    "FloorB_1": {"decl": "junction"},
     "ChairSeat_0": {"decl": "junction"}
   }
 }

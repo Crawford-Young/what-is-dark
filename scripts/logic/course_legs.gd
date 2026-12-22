@@ -36,12 +36,13 @@ static func heading_turns(d: Vector3) -> int:
 ## One row per leg, in route order: `index`, `turns` (quarter turns carrying its heading onto
 ## −z), `from` / `to` (arc-length offsets along the line, the units `marker_progresses` use),
 ## `start` / `end` (its first and last vertex — `end` is the corner into the next leg), and
-## `lateral` (the start's frame x, subtracted so the leg's own line sits on frame x = 0).
+## `lateral` (the frame x of the leg's longest segment, subtracted so the leg's own line sits on
+## frame x = 0: a rounded turn starts a leg halfway round its arc, off that line).
 static func derive(points: Array[Vector3]) -> Array[Dictionary]:
 	var legs: Array[Dictionary] = []
 	if points.size() < 2:
 		var at := points[0] if points.size() == 1 else Vector3.ZERO
-		legs.append(_leg(0, 0, 0.0, 0.0, at, at))
+		legs.append(_leg(0, 0, 0.0, 0.0, at, at, at))
 		return legs
 
 	var turns: Array[int] = []
@@ -63,18 +64,27 @@ static func derive(points: Array[Vector3]) -> Array[Dictionary]:
 	var offset := 0.0
 	var leg_from := 0.0
 	var leg_start := 0
+	var straight := 0
+	var longest := -1.0
 	for i in turns.size():
-		offset += points[i].distance_to(points[i + 1])
+		var length := points[i].distance_to(points[i + 1])
+		offset += length
+		if length > longest:
+			longest = length
+			straight = i
 		if i + 1 < turns.size() and turns[i + 1] == turns[i]:
 			continue
-		legs.append(_leg(legs.size(), turns[i], leg_from, offset, points[leg_start], points[i + 1]))
+		legs.append(_leg(
+			legs.size(), turns[i], leg_from, offset, points[leg_start], points[i + 1], points[straight]
+		))
 		leg_from = offset
 		leg_start = i + 1
+		longest = -1.0
 	return legs
 
 
 static func _leg(
-	index: int, turns: int, from: float, to: float, start: Vector3, end: Vector3
+	index: int, turns: int, from: float, to: float, start: Vector3, end: Vector3, on_line: Vector3
 ) -> Dictionary:
 	return {
 		"index": index,
@@ -83,7 +93,7 @@ static func _leg(
 		"to": to,
 		"start": start,
 		"end": end,
-		"lateral": _rotate(float(start.x), float(start.z), turns)[0],
+		"lateral": _rotate(float(on_line.x), float(on_line.z), turns)[0],
 	}
 
 
