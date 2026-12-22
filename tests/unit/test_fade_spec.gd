@@ -233,6 +233,19 @@ func test_bad_fade_constants_are_listed() -> void:
 		assert_string_contains(_joined(noise), part, "one noise defect hides no other")
 
 
+## The bounced light is worked out from every lamp at every pixel: past the shader's array the export
+## has too many, and dropping one in silence would leave its corner dark.
+func test_more_lamps_than_the_shader_can_bounce_is_an_error() -> void:
+	var raw := _fixture()
+	var lamp: Dictionary = raw["lights"][1]
+	raw["lights"] = range(LoopFade.BOUNCE_MAX).map(func(i: int) -> Dictionary:
+		return lamp.merged({"name": "Bulb%d" % i}, true)
+	)
+	assert_eq(_parse(raw).errors, [] as Array[String])
+	(raw["lights"] as Array).append(lamp)
+	assert_string_contains(_joined(raw), "%d lights" % (LoopFade.BOUNCE_MAX + 1))
+
+
 func test_the_glare_is_typed_and_null_is_a_place_without_one() -> void:
 	var raw := _fixture()
 	assert_eq(_parse(raw).glare, {"threshold": 0.9, "strength": 0.4, "size": 0.6})

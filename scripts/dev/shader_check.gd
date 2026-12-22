@@ -3,10 +3,11 @@ extends SceneTree
 ## `loop_fade.gdshaderinc` and `blender_noise.gdshaderinc` at the points of
 ## `tests/fixtures/zone/fade_reference.json`, one pixel a point, and compares every output with what
 ## Cycles worked out from the node group itself; then compares the share of a wall under each loop's
-## hole threshold. Then the course shader itself (`PatternMaterial`'s): a glowing box's faces, drawn at
-## the plateau, must show the holes and the glow the checked fade gives those same points, and stay
-## whole where a rider can stand; and the look kitchen's window sill must have no hole in its top.
-## Exits 1 on any miss, and prints how much it looked at.
+## hole threshold, and `bounce.gdshaderinc` with light worked out by hand. Then the course shader
+## itself (`PatternMaterial`'s): a glowing box's faces, drawn at the plateau, must show the holes and
+## the glow the checked fade gives those same points, and stay whole where a rider can stand; and the
+## look kitchen's window sill must have no hole in its top. Exits 1 on any miss, and prints how much it
+## looked at.
 ##
 ## Needs a renderer (a display, or xvfb and a software Vulkan), so it is no part of `just test`.
 
@@ -72,6 +73,31 @@ void fragment() {
 }
 """
 
+const BOUNCE_CODE := """shader_type canvas_item;
+render_mode unshaded, blend_disabled;
+#include "res://shaders/bounce.gdshaderinc"
+uniform sampler2D points : filter_nearest;
+uniform vec3 facing;
+void fragment() {
+	vec3 p = texelFetch(points, ivec2(UV * vec2(textureSize(points, 0))), 0).xyz;
+	COLOR = vec4(bounced_light(p, facing), 1.0);
+}
+"""
+## Two lamps: 90 of light softened by 1 m^2 at 3 m up, and 40 by 4 m^2 off to the side.
+const BOUNCE_LAMPS := {
+	"bounce_count": 2,
+	"bounce_at": [Vector4(0, 3, 0, 1), Vector4(4, 0, 0, 4)],
+	"bounce_light": [Vector3(90, 9, 0), Vector3(0, 0, 40)],
+}
+## [point, facing, light]: worked by hand from light x (1 + cos) / 2 / (d^2 + softening).
+const BOUNCE_WANT := [
+	[Vector3.ZERO, Vector3.UP, Vector3(9.0, 0.9, 1.0)],
+	[Vector3.ZERO, Vector3.DOWN, Vector3(0.0, 0.0, 1.0)],
+	[Vector3.ZERO, Vector3.RIGHT, Vector3(4.5, 0.45, 2.0)],
+	[Vector3(4, 0, 0), Vector3.UP, Vector3(90.0 / 26.0 * 0.8, 9.0 / 26.0 * 0.8, 5.0)],
+	[Vector3(0, 6, 0), Vector3.UP, Vector3(0.0, 0.0, 40.0 / 56.0 * (0.5 - 3.0 / sqrt(52.0)))],
+]
+
 var _failures: Array[String] = []
 var _compared := 0
 
@@ -99,6 +125,7 @@ func _run() -> void:
 	await _check_cover(ref["cover"], spec)
 	await _check_course_shader()
 	await _check_sill()
+	await _check_bounce()
 	_finish()
 
 
@@ -122,6 +149,18 @@ func _check_surfaces(ref: Dictionary, spec: FadeSpec, points: PackedVector3Array
 					_compare(got[k], want[k], "loop %d, %s, point %d, %s" % [
 						loop, case, i, ["red", "green", "blue", "alpha", "emission"][k],
 					])
+
+
+func _check_bounce() -> void:
+	for want: Array in BOUNCE_WANT:
+		for count in [2, 0]:
+			var u := BOUNCE_LAMPS.merged({"facing": want[1], "bounce_count": count}, true)
+			var drawn := await _draw(_material(BOUNCE_CODE, PackedVector3Array([want[0]]), u), 1)
+			for k in 3:
+				var light: float = want[2][k] if count else 0.0
+				_compare(drawn[0][k], light, "bounce of %d lamps at %s facing %s, %s" % [
+					count, want[0], want[1], ["red", "green", "blue"][k],
+				])
 
 
 ## The share of a wall each loop's holes take, at the reference's own density.
@@ -343,7 +382,7 @@ static func _width(count: int) -> int:
 func _compare(got: float, want: float, what: String) -> void:
 	_compared += 1
 	if absf(got - want) > TOLERANCE:
-		_failures.append("%s: %.4f, Blender's %.4f" % [what, got, want])
+		_failures.append("%s: %.4f, not %.4f" % [what, got, want])
 
 
 func _finish() -> void:

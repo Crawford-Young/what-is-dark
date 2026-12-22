@@ -168,6 +168,73 @@ func test_the_glare_is_added_and_a_place_without_one_does_not_glow() -> void:
 		assert_has(known, key, "a property of Godot's Environment")
 
 
+# --- the bounced light ------------------------------------------------------------------------------
+
+
+const HALL := Vector3(20, 20, 80)
+
+
+func _lit(watts: float, change := {}) -> Dictionary:
+	return {
+		"name": "L", "kind": "point", "position": Vector3(1, 2, 3), "energy0_w": watts,
+		"color": Color(1.0, 0.5, 0.25), "light_r": 1.0, "dominant": false, "radius_m": 0.1,
+	}.merged(change, true)
+
+
+func test_each_living_lamp_bounces_and_a_dead_one_does_not() -> void:
+	for loop in ErosionLogic.PLATEAU_LOOP + 1:
+		var alive := _spec.lights.filter(
+			func(l: Dictionary) -> bool: return not LoopFade.is_dead(l, _spec.fade, loop)
+		)
+		var got := LoopFade.bounce(_spec.lights, _spec.fade, loop, HALL)
+		assert_eq(got["bounce_count"], alive.size(), "loop %d" % loop)
+		for i in alive.size():
+			var at: Vector4 = got["bounce_at"][i]
+			assert_almost_eq(Vector3(at.x, at.y, at.z), alive[i]["position"], Vector3.ONE * 1e-5)
+
+
+## The bounce is the lamps' own light coming back: their colour, and their watts at this loop.
+func test_the_bounce_has_the_lamps_colour_and_follows_their_watts() -> void:
+	var lamps: Array[Dictionary] = [_lit(1000.0, {"dominant": true}), _lit(500.0)]
+	for loop in ErosionLogic.PLATEAU_LOOP + 1:
+		var light: PackedVector3Array = LoopFade.bounce(lamps, _spec.fade, loop, HALL)["bounce_light"]
+		for i in 2:
+			var watts := LoopFade.lamp_watts(lamps[i], _spec.fade, loop)
+			var want := Vector3(1.0, 0.5, 0.25) * watts * LoopFade.BOUNCE
+			assert_almost_eq(light[i], want, Vector3.ONE * 1e-4, "loop %d, lamp %d" % [loop, i])
+
+
+## A lamp's bounce comes off as much of the room as it lights to white, and half of it at most.
+func test_a_strong_lamps_bounce_spreads_over_half_the_room_and_a_weak_ones_stays_by_it() -> void:
+	var strong: Array[Dictionary] = [_lit(1e6)]
+	assert_almost_eq(LoopFade.bounce(strong, _spec.fade, 0, HALL)["bounce_at"][0].w, 1600.0, 1e-3)
+	var weak: Array[Dictionary] = [_lit(4.0 * PI * PI * 25.0)]
+	for loop in [0, 5]: # its walls stay where they are while it dims
+		var spread: float = LoopFade.bounce(weak, _spec.fade, loop, HALL)["bounce_at"][0].w
+		assert_almost_eq(spread, 25.0, 1e-3, "white up to 5 m")
+
+
+## Watts grow with the square of a place's scale: the same place ten times the size looks the same.
+func test_the_bounce_is_the_same_picture_at_any_scale() -> void:
+	var small := LoopFade.bounce([_lit(400.0)] as Array[Dictionary], _spec.fade, 0, HALL)
+	var big := LoopFade.bounce(
+		[_lit(40000.0, {"position": Vector3(10, 20, 30)})] as Array[Dictionary],
+		_spec.fade, 0, 10.0 * HALL
+	)
+	assert_almost_eq(big["bounce_at"][0], 10.0 * small["bounce_at"][0] + Vector4(
+		0, 0, 0, 90.0 * small["bounce_at"][0].w
+	), Vector4.ONE * 1e-2)
+	assert_almost_eq(big["bounce_light"][0], 100.0 * small["bounce_light"][0], Vector3.ONE * 1e-3)
+
+
+## Mirrored by hand in `bounce.gdshaderinc`.
+func test_the_shader_holds_as_many_lamps_as_the_fade_allows() -> void:
+	var code := FileAccess.get_file_as_string("res://shaders/bounce.gdshaderinc")
+	assert_string_contains(code, "const int BOUNCE_MAX = %d;" % LoopFade.BOUNCE_MAX)
+	for array in ["bounce_at", "bounce_light"]:
+		assert_string_contains(code, "%s[%d]" % [array, LoopFade.BOUNCE_MAX])
+
+
 # --- Blender's watts as Godot's energy -------------------------------------------------------------
 
 

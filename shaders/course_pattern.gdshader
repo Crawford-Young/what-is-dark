@@ -99,6 +99,7 @@ varying vec3 local_pos;
 
 #include "blender_noise.gdshaderinc"
 #include "loop_fade.gdshaderinc"
+#include "bounce.gdshaderinc"
 
 float pingpong(float t, float s) {
 	return s != 0.0 ? abs(fract((t - s) / (s * 2.0)) * s * 2.0 - s) : 0.0;
@@ -300,4 +301,10 @@ void fragment() {
 	CLEARCOAT = coat;
 	CLEARCOAT_ROUGHNESS = coat_roughness;
 	EMISSION = emission_color * glow;
+	if (bounce_count > 0) { // in place of the scene's ambient light and of its reflected sky
+		vec3 out_n = (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz;
+		vec3 mirrored = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, n), 0.0)).xyz;
+		IRRADIANCE = vec4(bounced_light(world_pos, out_n), 1.0);
+		RADIANCE = vec4(bounced_light(world_pos, mirrored), 1.0);
+	}
 }

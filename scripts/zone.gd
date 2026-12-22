@@ -226,7 +226,7 @@ func _build_fade(patterns: Dictionary) -> void:
 		room = room.merge(bounds) if room.has_volume() else bounds
 	var drawn := _drawn_objects()
 	_keep_footing(drawn)
-	_fade = ZoneFade.new(_zone.fade, _zone.materials, patterns, drawn, room.size.length())
+	_fade = ZoneFade.new(_zone.fade, _zone.materials, patterns, drawn, room.size)
 	_fade.name = LAMPS_NODE
 	add_child(_fade)
 	_cut_for_shadows()
@@ -292,9 +292,7 @@ func _keep_footing(drawn: Dictionary[String, Array]) -> void:
 
 ## A place with lamps of its own is lit by them, at Blender's exposure and tone curve. The scene's
 ## sun stands in for lamps nobody exported, and has no counterpart in Blender: a place without lamps
-## keeps it, and the environment it was set up under. The ambient light stays either way, for the
-## bounces Godot does not work out: the look kitchen's gives an unlit surface about what Cycles'
-## bounces do.
+## keeps it, and the environment it was set up under, ambient light and all.
 func _light_by_own_lamps() -> void:
 	_world_env.environment = _fade.own_environment(_world_env.environment)
 	for sun: DirectionalLight3D in find_children("*", "DirectionalLight3D", true, false):

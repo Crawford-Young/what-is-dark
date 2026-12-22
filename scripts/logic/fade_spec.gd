@@ -65,6 +65,10 @@ static func parse(
 ) -> FadeSpec:
 	var spec := FadeSpec.new()
 	spec.lights = spec._parse_list(raw_lights, "light", _parse_light)
+	if raw_lights is Array and (raw_lights as Array).size() > LoopFade.BOUNCE_MAX:
+		spec.errors.append("%d lights, and the shader's bounced light holds %d" % [
+			(raw_lights as Array).size(), LoopFade.BOUNCE_MAX,
+		])
 	spec.nodes = spec._parse_list(raw_nodes, "node", _parse_node)
 	spec.fade = spec._parse_block(raw_fade, "fade", FADE_PARAMS)
 	if raw_glare != null:
