@@ -79,6 +79,10 @@ wall = box("Wall", (0, 0, 0), (1, 1, 1), mat, "PLAY", role="ride_wall", erode=(0
 check(any("may erode" in e for e in errors_of([wall])), "erode on a ride wall fails")
 up = box("Up", (0, 0, 0), (1, 1, 1), mat, "PLAY", role="floor", erode=(2, 0.5, 0))
 check(any("axis" in e for e in errors_of([up])), "erode on the vertical axis fails")
+pin = box("Pin", (0, 0, 0), (1, 1, 1), mat, "PLAY", role="floor", erode=(0, 0.5, 2))
+check(any("Pin_0" in e and "anchor 2" in e for e in errors_of([pin])), "an erode anchor off -1/0/+1 fails")
+sign = text("Sign", "x", (0, 0, 0), (0, 0, 0), 1.0, mat, "PLAY")
+check(any("Sign" in e and "FONT" in e for e in errors_of([sign])), "a non-mesh object in PLAY fails")
 rot = box("Rot", (0, 0, 0), (1, 1, 1), mat, "PLAY", role="prop")
 rot.rotation_euler = (0, 0, 0.5)
 bpy.context.view_layer.update()
@@ -326,15 +330,21 @@ def built(kind, cb):
     def axis(socket):
         return socket.links[0].from_socket.name
 
+    if kind in ("speckle", "mottled"):
+        got = val(node("ShaderNodeMapping"), "Scale")
+        check(same(got, [1.0, 1.0, 1.0]), f"{kind}: the noise samples world metres, got scale {got}")
     if kind == "tiles":
         br, uv = node("ShaderNodeTexBrick"), node("ShaderNodeCombineXYZ")
         scale = val(br, "Scale")
         check(same([val(br, "Brick Width"), val(br, "Row Height")], [1.0, 1.0]), "tiles: the brick is square")
+        check(br.offset == 0.0, f"tiles: rows line up, got offset {br.offset}")
         return {"plane": [axis(uv.inputs[0]), axis(uv.inputs[1])], "size_m": 1 / scale,
                 "mortar_m": val(br, "Mortar Size") / scale, "color_a": rgb(br, "Color1"),
                 "color_b": rgb(br, "Color2"), "grout": rgb(br, "Mortar")}
     if kind == "speckle":
-        fleck, base_ = node("ShaderNodeValToRGB").color_ramp.elements
+        ramp = node("ShaderNodeValToRGB").color_ramp
+        check(ramp.interpolation == "CONSTANT", f"speckle: flecks have hard edges, got {ramp.interpolation}")
+        fleck, base_ = ramp.elements
         return {"threshold": base_.position, "base": list(base_.color)[:3], "fleck": list(fleck.color)[:3]}
     if kind == "mottled":
         return dict(zip(("base", "dark"), mix_ab()))
@@ -363,6 +373,14 @@ for kind, (cb, _) in tags.items():
     said = {k: v for k, v in (tag_of(cb) or {}).items() if k not in ("kind", "mortar_smooth")}
     check(same(nodes, said), f"{kind}: nodes {nodes} differ from the wid_pattern tag {said}")
 
+# the tiles' height is 1 - the brick's mortar mask: the grout sits low
+h_mat = bpy.data.materials.new("Built_height")
+h_mat.use_nodes = True
+inv = t_height(h_mat.node_tree.nodes, h_mat.node_tree.links).node
+got = [inv.type, getattr(inv, "operation", None), inv.inputs[0].default_value,
+       [(k.from_node.type, k.from_socket.identifier) for k in inv.inputs[1].links]]
+check(got == ["MATH", "SUBTRACT", 1.0, [("TEX_BRICK", "Fac")]], f"tiles: height is 1 - brick Fac, got {got}")
+
 # material() stores the complete record
 RECORD_KEYS = {"pattern", "roughness", "roughness_pattern", "bump", "metallic", "coat", "coat_roughness",
                "transmission", "emission", "emission_color", "memory", "practical", "detail"}
@@ -374,8 +392,18 @@ want = {"pattern": {"kind": "plain", "color": [0.1, 0.2, 0.3]}, "roughness": 0.2
         "transmission": 0.7, "emission": 0.0, "emission_color": [0.1, 0.2, 0.3], "memory": False,
         "practical": False, "detail": None}
 check(same(r, want), f"material() with no texture records a complete plain record, got {r}")
-on_node = [node_input(flat, "ShaderNodeBsdfPrincipled", k) for k in ("Roughness", "Metallic")]
-check(same(on_node, [0.25, 0.6]), f"rough and metal reach the Principled node, got {on_node}")
+on_node = [node_input(flat, "ShaderNodeBsdfPrincipled", k) for k in
+           ("Roughness", "Metallic", "Transmission Weight", "Coat Weight")]
+check(same(on_node, [0.25, 0.6, 0.7, 0.4]), f"rough, metal, transmission, coat reach the Principled, got {on_node}")
+
+
+def fade_in(m):
+    """What material() feeds the WID_Fade group: colour, emission, memory."""
+    return [list(node_input(m, "ShaderNodeGroup", "Color"))] + [
+        node_input(m, "ShaderNodeGroup", k) for k in ("Emission", "Memory")]
+
+
+check(same(fade_in(flat), [[0.1, 0.2, 0.3, 1.0], 0.0, 0.0]), f"a flat colour reaches the fade, got {fade_in(flat)}")
 
 
 def smoother(N, L):
@@ -385,9 +413,37 @@ def smoother(N, L):
 
 
 smoother.wid_pattern = t_col.wid_pattern
+
+
+def retuned(cb, idname, values):
+    """cb, with sockets moved off their defaults on the first such node: the record must follow the node."""
+    def tex(N, L):
+        out = cb(N, L)
+        node = next(n for n in N if n.bl_idname == idname)
+        for k, v in values.items():
+            node.inputs[k].default_value = v
+        return out
+    tex.wid_pattern = cb.wid_pattern
+    return tex
+
+
+r = rec_of(material("P_retuned", C1, base_tex=retuned(t_col, "ShaderNodeBsdfPrincipled", {"Coat Roughness": 0.11}),
+                    bump=retuned(t_height, "ShaderNodeBump", {"Strength": 0.4, "Distance": 0.02})))
+got = [part(r, "coat_roughness"), part(r, "bump")]
+check(same(got, [0.11, {"strength": 0.4, "distance_m": 0.02}]),
+      f"coat_roughness and bump are read off their nodes, got {got}")
+want = {"Scale": 3.0, "Detail": 5.0, "Roughness": 0.6, "Lacunarity": 2.7, "Distortion": 1.5}
+r = rec_of(material("P_noise", C1, base_tex=retuned(tags["speckle"][0], "ShaderNodeTexNoise", want)))
+got = part(part(r, "pattern"), "noise")
+check(same(got, {k.lower(): v for k, v in want.items()}), f"every noise value is read off the node, got {got}")
 got = part(part(rec_of(material("P_smooth", C1, base_tex=smoother)), "pattern"), "mortar_smooth")
 check(same(got, 0.3), f"mortar_smooth is read off the node, not the tag's default, got {got}")
-r = rec_of(material("P_glow", C1, emission=3.0, emit_color=C2, memory=True, practical=True))
+glow = material("P_glow", C1, emission=3.0, emit_color=C2, memory=True, practical=True)
+check(same(fade_in(glow)[1:], [3.0, 1.0]), f"emission and memory reach the fade, got {fade_in(glow)}")
+for m, want in ((glow, C2), (material("P_self_lit", C1, emission=2.0), C1)):
+    got = list(node_input(m, "ShaderNodeBsdfPrincipled", "Emission Color"))
+    check(same(got, [*want, 1.0]), f"{m.name}: emit_color, else the base colour, reaches the Principled, got {got}")
+r = rec_of(glow)
 check([part(r, k) for k in ("emission", "emission_color", "memory", "practical")] == [3.0, list(C2), True, True],
       f"emission, emit_color, memory and practical are recorded, got {r}")
 r = rec_of(material("P_dark_emitter", C1, emit_color=C2))
@@ -479,7 +535,7 @@ def place_scene(version):
     leaf = boxes_object("Leaf", [((-8, 0, 9), (2, 2, 2), 0)], [m["LeafM"]], "PLAY")
     explicit_colliders(leaf, [((-8, 0, 9), (1, 1, 1))], "prop")
     box("Veil", (0, 0, 20), (1, 1, 1), m["NoneM"], "PLAY", role="none")
-    box("Deco", (0, 0, 15), (1, 1, 1), m["DressM"], "DRESS")
+    box("Deco", (0, 0, 15), (1, 1, 1), m["DressM"], "DRESS", 0.05)   # bevelled: the glb reads its evaluated copy
     box("Keep", (0, 0, 16), (1, 1, 1), m["MemM"], "MEMORY")
     text("Note", "x", (0, 0, 17), (0, 0, 0), 1.0, m["TextM"], "DRESS")
     smoke = bpy.data.materials.new("Smoke")
@@ -537,6 +593,9 @@ written = side.get("materials") or {}
 for name, m in mats.items():
     check(name in written and written[name] == rec_of(m), f"materials holds {name}'s record, got {written.get(name)}")
 check("materials" in side and "Smoke" not in written, "materials has no Smoke record")
+check(NO_RECORD == ("Smoke",), f"the Smoke alone needs no record, got {NO_RECORD}")
+check(list(written) == ["A", "B", "DressM", "LeafM", "MemM", "NoneM", "TextM"],
+      f"materials are sorted by name, got {list(written)}")
 
 # an exported surface without a record fails the export, naming material and object
 for where in ("PLAY", "DRESS", "MEMORY", "text", "explicit"):
@@ -597,6 +656,49 @@ two.data.polygons[0].material_index = 1
 _, _, err = sidecar_of()
 check(err is not None and "TwoTone_0" in err and "single material" in err,
       f"a box with two materials fails, got {err}")
+
+
+# a place on a racing line: its path, markers and door, and every refusal of a misplaced COURSE point
+def line_course(moved_points):
+    """place_scene plus two marker_floor slabs, then a plain floor, under a straight LINE; moved_points
+    overrides where a COURSE object stands (None: it is missing)."""
+    place_scene(None)
+    bpy.context.scene["wid_line"] = True
+    boxes_object("Pads", [((20, 0, 8.8), (4, 4, 0.4), 0), ((20, -10, 8.8), (4, 4, 0.4), 0),
+                          ((20, -20, 8.8), (4, 4, 0.4), 0, {"role": "floor"})],
+                 [material("PadM", C1)], "PLAY", role="marker_floor")
+    cu = bpy.data.curves.new("LINE", "CURVE")
+    cu.dimensions = "3D"
+    sp = cu.splines.new("POLY")
+    sp.points.add(2)
+    for p, c in zip(sp.points, ((20, 0, 9, 1), (20, -10, 9, 1), (20, -30, 9, 1))):
+        p.co = c
+    points = {"SPAWN": (0, 0, 10), "LINE": (0, 0, 0), "MARKER_0": (20, -1, 9), "MARKER_1": (20.3, -11, 9),
+              "DOOR": (20, -25, 9), **moved_points}
+    bpy.data.objects.remove(bpy.data.objects["SPAWN"])
+    for name, loc in points.items():
+        if loc is not None:
+            ob = bpy.data.objects.new(name, cu if name == "LINE" else None)
+            ob.location = loc
+            coll("COURSE").objects.link(ob)
+    bpy.context.view_layer.update()
+    return sidecar_of()
+
+
+_, side, err = line_course({})
+got = err or [side.get(k) for k in ("path", "markers", "door_progress")]
+check(got == [[[-20.0, 0.0, 0.0], [-20.0, 0.0, -10.0], [-20.0, 0.0, -30.0]], [1.0, 11.0], 25.0],
+      f"a line course exports its path, markers and door, got {got}")
+for moved_points, says in (
+        ({"SPAWN": None}, "no SPAWN"), ({"SPAWN": (50, 0, 10)}, "stands over no PLAY box"),
+        ({"LINE": None}, "no single-spline LINE"),
+        ({"MARKER_1": (20.8, -11, 9)}, "MARKER_1 sits 0.80 m off the LINE"),
+        ({"MARKER_1": (20, -20, 9)}, "MARKER_1: its respawn point (20.0, -20.0, 9.0) stands on no marker_floor"),
+        ({"MARKER_0": (20, -11, 9), "MARKER_1": (20, -1, 9)}, "MARKER_1 at progress 1.00 does not come after"),
+        ({"MARKER_1": (20, -1, 9)}, "MARKER_1 at progress 1.00 does not come after"),
+        ({"MARKER_0": None, "MARKER_1": None}, "no MARKER_0"), ({"DOOR": None}, "no DOOR")):
+    _, _, err = line_course(moved_points)
+    check(err is not None and says in err and "\n" not in err, f"{moved_points} fails with '{says}' alone, got {err}")
 
 for version in (0, 3):
     place_scene(version)
