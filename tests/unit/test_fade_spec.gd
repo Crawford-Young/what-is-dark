@@ -79,6 +79,25 @@ func test_the_fade_is_typed() -> void:
 	})
 
 
+func test_a_fade_at_100_times_the_school_keeps_its_own_metres() -> void:
+	var raw := _fixture()
+	raw["fade"].merge({
+		"edge_m": [0.0, 100.0, 300.0, 600.0, 1000.0, 1500.0], "core_y_m": [-4000.0, 1200.0],
+		"edge_noise_depth_m": 400.0, "edge_slope": 0.03, "edge_dark_m": 400.0,
+	}, true)
+	raw["fade"]["edge_noise"]["scale"] = 0.0045
+	raw["fade"]["hole_noise"]["scale"] = 0.0055
+	var spec := _parse(raw)
+	assert_eq("\n".join(spec.errors), "")
+	assert_eq(spec.fade["edge_m"], [0.0, 100.0, 300.0, 600.0, 1000.0, 1500.0] as Array[float])
+	assert_eq(spec.fade["core_y_m"], Vector2(-4000, 1200))
+	assert_eq(spec.fade["edge_noise_depth_m"], 400.0)
+	assert_eq(spec.fade["edge_slope"], 0.03)
+	assert_eq(spec.fade["edge_dark_m"], 400.0)
+	assert_eq(spec.fade["edge_noise"]["scale"], 0.0045)
+	assert_eq(spec.fade["hole_noise"]["scale"], 0.0055)
+
+
 func test_a_missing_key_is_an_error_not_a_default() -> void:
 	for index in 2:
 		var own: Array = ["size_m", "direction", "up"] if index == 0 else ["radius_m"]

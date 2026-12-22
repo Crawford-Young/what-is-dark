@@ -12,6 +12,8 @@ extends RefCounted
 ## strictly; and `gone_at` hides that object's own mesh only, never its children.
 ##
 ## What the fade's numbers mean where the name does not say:
+## - Every length (`*_m`) and per-metre rate (`edge_slope`, the noises' `scale`) is in the place's own
+##   metres: the export has applied the builder's place scale, so nothing here multiplies by it.
 ## - `edge_dark` is a share of brightness LOST at `edge_dark_m` past the core; `rim_floor` is the
 ##   share KEPT at a hole's lip.
 ## - `edge_slope` is alpha per metre; `hole_slope` and `rim_slope` are per unit of noise.
