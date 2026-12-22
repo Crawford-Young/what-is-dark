@@ -24,6 +24,13 @@ object's `wid_boxes` custom prop (a JSON list, one entry per box, in mesh order)
 erosion_logic.gd's formula, so a render at loop n shows the course Godot builds at loop n.
 export.py turns the records into the Godot sidecar. They are the collider source: the mesh is
 only read to check the records against it.
+
+Materials travel as records too, never as nodes (#24, sidecar v2). A texture callback states its
+pattern in a `wid_pattern` attribute (kind and literals, in Blender's world metres), and material()
+stores the material's full record as JSON in its `wid_material` custom prop. A look the schema
+cannot say (an untagged callback, a bump on anything but its own tiles) leaves no record: the place
+still builds and renders, but only as a v1 sidecar. A builder whose exported surfaces all carry
+records opts in to v2 with the scene prop `wid_sidecar` = 2 (absent = 1).
 """
 import json
 import math
@@ -271,12 +278,34 @@ def _fade_group():
     return ng
 
 
+def _node_value(node, socket):
+    return round(node.inputs[socket].default_value, 6)  # sockets hold float32: 0.1 reads 0.10000000149
+
+
+def _textured(tex, N, L):
+    """Run a texture callback: its output socket and its pattern record, None when it has no
+    wid_pattern tag. Noise and mortar smooth are read off the nodes it made, defaults included."""
+    first = len(N)
+    out = tex(N, L)
+    if not hasattr(tex, "wid_pattern"):
+        return out, None
+    rec = dict(tex.wid_pattern)
+    for n in N[first:]:
+        if n.type == "TEX_NOISE":
+            rec["noise"] = {s.lower(): _node_value(n, s)
+                            for s in ("Scale", "Detail", "Roughness", "Lacunarity", "Distortion")}
+        elif n.type == "TEX_BRICK":
+            rec["mortar_smooth"] = _node_value(n, "Mortar Smooth")
+    return out, rec
+
+
 def material(name, color, rough=0.5, metal=0.0, emission=0.0, emit_color=None,
              memory=False, transmission=0.0, coat=0.0, base_tex=None, rough_tex=None, bump=None,
              practical=False):
     """Principled material routed through WID_Fade. base_tex/rough_tex/bump are callbacks
     (nodes, links) -> output socket, for procedural detail. A practical glow (a lit window,
-    a screen) is a light with no lamp: its emission fails with the loop's dead fraction."""
+    a screen) is a light with no lamp: its emission fails with the loop's dead fraction.
+    Leaves the material's sidecar record in wid_material, when the schema can say it."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
@@ -288,8 +317,11 @@ def material(name, color, rough=0.5, metal=0.0, emission=0.0, emit_color=None,
     p.inputs["Coat Weight"].default_value = coat
     g = N.new("ShaderNodeGroup")
     g.node_tree = _fade_group()
+    pattern = {"kind": "plain", "color": list(color)}
+    rough_pattern = bump_rec = None
     if base_tex:
-        L.new(base_tex(N, L), g.inputs["Color"])
+        out, pattern = _textured(base_tex, N, L)
+        L.new(out, g.inputs["Color"])
     else:
         g.inputs["Color"].default_value = (*color, 1)
     g.inputs["Emission"].default_value = emission
@@ -301,12 +333,22 @@ def material(name, color, rough=0.5, metal=0.0, emission=0.0, emit_color=None,
         p.inputs["Emission Color"].default_value = (*ec, 1)
         L.new(g.outputs["Emission"], p.inputs["Emission Strength"])
     if rough_tex:
-        L.new(rough_tex(N, L), p.inputs["Roughness"])
+        out, rough_pattern = _textured(rough_tex, N, L)
+        L.new(out, p.inputs["Roughness"])
     if bump:
         b = N.new("ShaderNodeBump")
         b.inputs["Strength"].default_value = 0.25
         L.new(bump(N, L), b.inputs["Height"])
         L.new(b.outputs["Normal"], p.inputs["Normal"])
+        # the schema's bump height is the base pattern's own, and only tiles have one
+        if pattern and pattern["kind"] == "tiles" and getattr(bump, "wid_pattern", None) == base_tex.wid_pattern:
+            bump_rec = {"strength": _node_value(b, "Strength"), "distance_m": _node_value(b, "Distance")}
+    if pattern and bool(rough_tex) == bool(rough_pattern) and bool(bump) == bool(bump_rec):
+        m["wid_material"] = json.dumps({
+            "pattern": pattern, "roughness": rough, "roughness_pattern": rough_pattern, "bump": bump_rec,
+            "metallic": metal, "coat": coat, "coat_roughness": _node_value(p, "Coat Roughness"),
+            "transmission": transmission, "emission": emission, "emission_color": list(emit_color or color),
+            "memory": memory, "practical": practical, "detail": None})
     m["wid_memory"] = memory
     if practical:
         m["wid_emission0"] = emission

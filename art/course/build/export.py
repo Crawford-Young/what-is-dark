@@ -6,7 +6,16 @@ export_all.sh does both places, after selftest.py. Writes:
     assets/course/0N-<place>.glb   PLAY, DRESS and MEMORY; modifiers applied, custom props as
                                    extras, collections as nodes, no lights or cameras
     data/course/0N-<place>.json    sidecar v1: boxes (role, centre, size, solid, erode), path,
-                                   spawn, markers, door_progress, fall_y
+                                   spawn, markers, door_progress, fall_y; v2 adds boxes[].material,
+                                   pattern_frame and materials
+
+Sidecar version (#24). The scene prop wid_sidecar picks it: 2 for a place whose exported surfaces
+all carry a material record (wid_common.material()), absent or 1 otherwise (the school, whose
+patterns the schema cannot say yet). v2's materials holds the record of every material on a PLAY,
+DRESS or MEMORY surface, and a surface without one fails the export; the Smoke volumetric alone is
+exempt. boxes[].material is the material on the box's own mesh island, null for an explicit
+collider (nothing draws it). The patterns keep the builder's literals in Blender's world frame, and
+pattern_frame maps a Godot point back into it.
 
 Frame. Godot = (-bx, bz - top, by), with top = the top of the PLAY box the SPAWN stands on. That
 is a turn of 180 degrees about the vertical plus a drop, not a mirror, so the glb gets the same
@@ -42,6 +51,8 @@ FALL_Y = -6.0         # Godot y, 6 m under the spawn surface: below it the rider
 SPAWN_UP = 1.0        # the SPAWN empty stands this far over its surface, as respawns do
 MARKER_FOOTING = 0.1  # metres: a marker's respawn point sits on its slab, never above it
 EXPORTED = ("PLAY", "DRESS", "MEMORY")
+PATTERN_AXES = ["-x", "z", "y"]   # the signed Godot axis behind Blender x, y, z: to_godot, inverted
+NO_RECORD = ("Smoke",)            # volumetric haze: not a surface, so it has no material record
 
 
 class ExportError(Exception):
@@ -62,7 +73,7 @@ def read_roles(path):
 
 def _islands(ob):
     """The object's own mesh (no modifiers) split by edge connectivity: per island its world-space
-    vertices and the corner count of each of its faces."""
+    vertices, the corner count of each of its faces, and the material slots its faces use."""
     me = ob.data
     parent = list(range(len(me.vertices)))
 
@@ -75,13 +86,15 @@ def _islands(ob):
         a, b = find(e.vertices[0]), find(e.vertices[1])
         if a != b:
             parent[a] = b
-    groups, faces = {}, {}
+    groups, faces, slots = {}, {}, {}
     for i in range(len(me.vertices)):
         groups.setdefault(find(i), []).append(i)
     for p in me.polygons:
         faces.setdefault(find(p.vertices[0]), []).append(len(p.vertices))
+        slots.setdefault(find(p.vertices[0]), set()).add(p.material_index)
     mw = ob.matrix_world
-    return [([tuple(mw @ me.vertices[i].co) for i in g], faces.get(k, [])) for k, g in groups.items()]
+    return [([tuple(mw @ me.vertices[i].co) for i in g], faces.get(k, []), slots.get(k, set()))
+            for k, g in groups.items()]
 
 
 def _aabb(pts):
@@ -117,6 +130,21 @@ def _record_aabb(r):
     return [c[k] - s[k] / 2 for k in range(3)], [c[k] + s[k] / 2 for k in range(3)]
 
 
+def _match_islands(recs, islands):
+    """Per record, the index of the mesh island with its bounds (None if there is none), and the
+    islands left over. Each island answers one record."""
+    bounds = [_aabb(i[0]) for i in islands]
+    free = list(range(len(islands)))
+    hits = []
+    for r in recs:
+        want = _record_aabb(r)
+        k = next((k for k in free if _same(bounds[k], want)), None)
+        if k is not None:
+            free.remove(k)
+        hits.append(k)
+    return hits, free
+
+
 def validate_play(objs, roles, erod_role):
     """Every error in the PLAY objects' box records, as a list; empty means exportable."""
     errors = []
@@ -139,19 +167,14 @@ def validate_play(objs, roles, erod_role):
         if ob.get("wid_explicit"):
             errors += _explicit_errors(ob, recs, islands)
             continue
-        bounds = [_aabb(p) for p, _ in islands]
-        free = list(range(len(islands)))
-        for name, r in recs:
-            want = _record_aabb(r)
-            k = next((k for k in free if _same(bounds[k], want)), None)
+        hits, free = _match_islands([r for _, r in recs], islands)
+        for (name, r), k in zip(recs, hits):
             if k is None:
                 errors.append(f"{name}: record (centre {r['center']}, size {r['size']}) matches no mesh island")
-                continue
-            free.remove(k)
-            if not _is_box(*islands[k]):
+            elif not _is_box(*islands[k][:2]):
                 errors.append(f"{name}: its mesh island is not an axis-aligned box")
         for k in free:
-            errors.append(f"{ob.name}: mesh island {k} (bounds {bounds[k]}) has no box record")
+            errors.append(f"{ob.name}: mesh island {k} (bounds {_aabb(islands[k][0])}) has no box record")
     return errors
 
 
@@ -175,7 +198,7 @@ def _explicit_errors(ob, recs, islands):
     """Hand-laid colliders on a non-box mesh (wid_explicit): exempt from island matching, so each
     must lie inside the mesh's world bounds, and none may erode (nothing redraws the mesh)."""
     errors = []
-    lo, hi = _aabb([p for pts, _ in islands for p in pts])
+    lo, hi = _aabb([p for i in islands for p in i[0]])
     for name, r in recs:
         if r.get("erode"):
             errors.append(f"{name}: an explicit collider erodes; explicit colliders never erode")
@@ -247,6 +270,51 @@ def _box_under(p, records, roles=None, max_above=None):
     return best
 
 
+# ---------------------------------------------------------------- materials (sidecar v2)
+
+def material_records():
+    """Material name -> its wid_material record, for every material on an exported surface."""
+    found, errors = {}, []
+    for ob in {o: None for c in EXPORTED for o in bpy.data.collections[c].all_objects}:
+        if ob.type == "EMPTY":
+            continue
+        for m in [s.material for s in ob.material_slots] or [None]:
+            if m is None:
+                errors.append(f"{ob.name}: an exported surface with no material")
+            elif m.name in NO_RECORD:
+                continue
+            elif "wid_material" not in m:
+                errors.append(f"{ob.name}: material {m.name} has no wid_material record (its textures"
+                              " are untagged, or it was not made by material())")
+            else:
+                found[m.name] = json.loads(m["wid_material"])
+    if errors:
+        raise ExportError("\n  ".join(errors))
+    return dict(sorted(found.items()))
+
+
+def box_materials(play):
+    """Box name -> the material on its mesh island's faces; None for an explicit collider."""
+    names, errors = {}, []
+    for ob in play.values():
+        if "wid_boxes" not in ob:
+            continue
+        recs = json.loads(ob["wid_boxes"])
+        if ob.get("wid_explicit"):
+            names.update({f"{ob.name}_{i}": None for i in range(len(recs))})
+            continue
+        islands = _islands(ob)
+        for i, k in enumerate(_match_islands(recs, islands)[0]):
+            slots = islands[k][2] if k is not None else set()
+            if len(slots) != 1:
+                errors.append(f"{ob.name}_{i}: no single material on its mesh island (slots {sorted(slots)})")
+                continue
+            names[f"{ob.name}_{i}"] = ob.material_slots[min(slots)].material.name
+    if errors:
+        raise ExportError("\n  ".join(errors))
+    return names
+
+
 # ---------------------------------------------------------------- the place
 
 def _course(name):
@@ -255,6 +323,9 @@ def _course(name):
 
 def build_sidecar(place, play, records):
     sc = bpy.context.scene
+    version = sc.get("wid_sidecar", 1)
+    if version not in (1, 2):
+        raise ExportError(f"scene prop wid_sidecar is {version}, and only sidecar 1 or 2 exists")
     spawn = _course("SPAWN")
     if spawn is None:
         raise ExportError("no SPAWN empty in COURSE")
@@ -293,6 +364,9 @@ def build_sidecar(place, play, records):
             door_progress = _r(polyline_offset(pts, tuple(door.matrix_world.translation)))
     if errors:
         raise ExportError("\n  ".join(errors))
+    if version == 2:
+        materials = material_records()
+        box_material = box_materials(play)
     boxes = []
     for name, r in records:
         rec = {"name": name, "object": name.rsplit("_", 1)[0], "role": r["role"],
@@ -300,12 +374,17 @@ def build_sidecar(place, play, records):
                "solid": bool(play[name.rsplit("_", 1)[0]].get("solid", 0))}
         if r.get("erode"):
             rec["erode"] = erode_to_godot(r["erode"])
+        if version == 2:
+            rec["material"] = box_material[name]
         boxes.append(rec)
-    sidecar = {"version": 1, "place": place, "frame": "godot", "boxes": boxes, "path": path,
+    sidecar = {"version": version, "place": place, "frame": "godot", "boxes": boxes, "path": path,
                "spawn": to_godot(sp, top), "markers": markers}
     if door_progress is not None:   # absent, not null, for a place with no line
         sidecar["door_progress"] = door_progress
     sidecar["fall_y"] = FALL_Y
+    if version == 2:
+        sidecar["pattern_frame"] = {"origin": to_godot((0, 0, 0), top), "axes": PATTERN_AXES}
+        sidecar["materials"] = materials
     return top, sidecar
 
 
@@ -322,6 +401,11 @@ def export_glb(path, top):
         for key in ("wid_boxes", "wid_origin", "wid_explicit"):   # Blender-frame records: the sidecar has them
             if key in o:
                 del o[key]
+    for block in (bpy.context.scene, *bpy.data.materials):   # as are the material records
+        for key in ("wid_sidecar", "wid_material"):
+            if key in block:
+                del block[key]
+        block.update_tag()   # the glb reads evaluated copies, and dropping a prop does not refresh them
     for o in bpy.context.scene.objects:
         if o.parent is None:
             o.matrix_world = turn @ o.matrix_world
