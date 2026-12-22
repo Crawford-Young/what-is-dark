@@ -55,10 +55,9 @@ const BASELINE_FINDINGS: Array[String] = [
 	# Director ruling (#26): real edge at loop 5 on the 10× kitchen's −x leg (an eroding strip
 	# under the marker's tangent offsets); 10× kitchen retired in step 3, the 100× builder keeps
 	# marker floors non-eroding. Marker 2 (x −4.5) stands on the −x leg, so its offsets run along
-	# x. Loops 1 and 3 are a float32 sliver at the WorktopR1_0 | WorktopR1_1 seam (R1_0 x_max
-	# −4.000000238 vs R1_1 x_min −3.999999881) under the +0.5 m offset at x −4.0 (seam bug #29,
-	# filed separately). At loop 5 WorktopR1_1 has eroded to x [−4, −3.75], so the +1.0 m offset at
-	# x −3.5 is real void.
+	# x. Only loop 5 reports it: WorktopR1_1 has eroded to x [−4, −3.75] by then, so the +1.0 m
+	# offset at x −3.5 is real void. (Loops 1 and 3 used to report a float32 sliver at the
+	# WorktopR1_0 | WorktopR1_1 seam as well; #29 closed it.)
 	"marker_standable:marker 2",
 ]
 
