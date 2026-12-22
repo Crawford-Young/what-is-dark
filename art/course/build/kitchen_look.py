@@ -578,20 +578,25 @@ def worktop(name, sx, ya, yb, cut=None, marker=False, lips=(False, False)):
 
 def base_units(name, sx, ya, yb, skip=()):
     """Carcass, plinth, doors and drawers facing the chasm, a bar handle on each front. Every
-    door's handle sits on the same side, so no pair of them reads as eyes."""
+    door's handle sits on the same side, so no pair of them reads as eyes. No two faces lie on one
+    plane facing the same way, which flickers: the carcass and the plinth end inside the end panels,
+    IN short of their back, top and foot, and the panels stand IN behind the door faces."""
     L_ = ya - yb
-    bx = [((sx * (XD + 0.2 + XB) / 2, (ya + yb) / 2, (1.5 + WT - WT_TH) / 2), (XB - XD - 0.2, L_, WT - WT_TH - 1.5), 1),
-          ((sx * (XD + 0.6 + XB) / 2, (ya + yb) / 2, 0.75), (XB - XD - 0.6, L_, 1.5), 2)]
+    IN = 0.02
+    L_in = L_ - 0.2           # the panels are 0.2 m thick: both ends stop halfway into them
+    top, back = WT - WT_TH - IN, XB - IN
+    bx = [((sx * (XD + 0.2 + back) / 2, (ya + yb) / 2, (1.5 + top) / 2), (back - XD - 0.2, L_in, top - 1.5), 1),
+          ((sx * (XD + 0.6 + back) / 2, (ya + yb) / 2, (IN + 1.5) / 2), (back - XD - 0.6, L_in, 1.5 - IN), 2)]
     for y in (ya, yb):  # end panels where the run stops over the void
-        bx.append(((sx * (XD + XB) / 2, y - 0.1 if y == ya else y + 0.1, (WT - WT_TH) / 2),
-                   (XB - XD, 0.2, WT - WT_TH), 0))
+        bx.append(((sx * (XD + IN + XB) / 2, y - 0.1 if y == ya else y + 0.1, (WT - WT_TH) / 2),
+                   (XB - XD - IN, 0.2, WT - WT_TH), 0))
     n, w = doors(L_, 5.0)
     for k in range(n):
         y0 = ya - k * w
         cy = y0 - w / 2
         if any(s0 >= cy >= s1 for s0, s1 in skip):
             continue
-        bx.append(((sx * (XD + 0.1), cy, 7.95), (0.2, w - 0.08, 1.1), 0))
+        bx.append(((sx * (XD + 0.1), cy, 8.015), (0.2, w - 0.08, 0.97), 0))   # a 0.08 m gap over the door
         bx.append(((sx * (XD + 0.1), cy, 4.5), (0.2, w - 0.08, 5.9), 0))
         bx.append(((sx * (XD - 0.12), cy, 8.0), (0.12, 1.6, 0.12), 3))
         bx.append(((sx * (XD - 0.05), cy - 0.75, 8.0), (0.1, 0.08, 0.08), 3))

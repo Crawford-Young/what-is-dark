@@ -286,6 +286,28 @@ kit = dict(globals())
 exec(next(ln for ln in kitchen_src.splitlines() if ln.startswith("AMBER = ")), kit)
 exec(between(kitchen_src, "# " + "-" * 64 + " materials", "# " + "-" * 64 + " local geometry helpers"), kit)
 
+# the look kitchen's base units: no two faces of one run lie on one plane facing the same way (they
+# flicker in Godot). A stand-in for the room: the counter's own constants and one 24 m run.
+exec(between(kitchen_src, "WT = ", "SINK_RUNS = "), kit)
+exec(between(kitchen_src, "def base_units(", "for i, (ya, yb) in enumerate(SINK_RUNS)"), kit)
+
+
+def flush_pairs(ob):
+    """Same-facing face pairs of `ob`'s axis-aligned boxes that share a plane and overlap on it."""
+    faces = []
+    for p in ob.data.polygons:
+        axis = max(range(3), key=lambda i: abs(p.normal[i]))
+        vs = [ob.data.vertices[i].co for i in p.vertices]
+        lo, hi = ([f(v[i] for v in vs) for i in range(3)] for f in (min, max))
+        faces.append((axis, p.normal[axis] > 0, lo, hi))
+    return sum(1 for i, (ax, up, lo, hi) in enumerate(faces) for ax2, up2, lo2, hi2 in faces[i + 1:]
+               if (ax, up) == (ax2, up2) and abs(lo[ax] - lo2[ax]) < 1e-3
+               and all(min(hi[k], hi2[k]) - max(lo[k], lo2[k]) > 1e-3 for k in range(3) if k != ax))
+
+
+units = kit["base_units"]("SelfTestBase", 1, 8.0, -16.0)
+check(flush_pairs(units) == 0, f"base_units: {flush_pairs(units)} same-facing coincident face pairs in one run")
+
 # every helper tags what it returns with the builder's literals (distinct args: nothing hardcoded)
 C1, C2, C3 = (0.11, 0.12, 0.13), (0.21, 0.22, 0.23), (0.31, 0.32, 0.33)
 t_col, t_height = kit["tiles"]("XZ", 2.0, C1, C2, C3, mortar=0.05)
