@@ -10,6 +10,8 @@ const DECLARATIONS := "res://tests/fixtures/zone/declarations.json"
 const PER_OBJECT := ["solid", "dead", "gain"]
 const LOOK_KITCHEN := "res://scenes/kitchen_look.tscn"
 const GREYBOX := "res://scenes/kitchen.tscn"
+## What the fixture's boxes span.
+const ROOM := Vector3(5.2, 6, 24)
 
 
 func after_each() -> void:
@@ -240,6 +242,30 @@ func test_the_exposure_lifts_and_the_tone_curve_is_blenders() -> void:
 	assert_almost_eq(env.tonemap_agx_white, 8.0, 1e-5)
 
 
+## Blender's bounced light comes from its lamps, so the scene's one flat ambient goes out and every
+## surface is told this loop's lamps instead.
+func test_every_surface_gets_the_loops_bounced_light() -> void:
+	var zone := await _zone()
+	var env := (zone.get_node("WorldEnvironment") as WorldEnvironment).environment
+	assert_eq(env.ambient_light_source, Environment.AMBIENT_SOURCE_DISABLED)
+	assert_eq(env.reflected_light_source, Environment.REFLECTION_SOURCE_DISABLED)
+	var spec := _spec()
+	var counts := {}
+	for loop in ErosionLogic.PLATEAU_LOOP + 1:
+		_at_loop(zone, loop)
+		var want := LoopFade.bounce(spec.lights, spec.fade, loop, ROOM)
+		counts[want["bounce_count"]] = true
+		var materials := _materials(zone)
+		assert_gt(materials.size(), 1)
+		for material_name in materials:
+			for key in want:
+				assert_eq(
+					materials[material_name].get_shader_parameter(key), want[key],
+					"%s, %s, loop %d" % [material_name, key, loop]
+				)
+	assert_gt(counts.size(), 1, "a lamp of the fixture dies on the way")
+
+
 func _glow(env: Environment, like: Dictionary) -> Dictionary:
 	var got := {}
 	for key in like:
@@ -308,6 +334,7 @@ func test_a_v1_zone_has_no_lamps_and_keeps_its_environment() -> void:
 		_at_loop(zone, loop)
 		var env := (zone.get_node("WorldEnvironment") as WorldEnvironment).environment
 		assert_eq(env, shipped, "the scene's own")
+		assert_eq(env.ambient_light_source, Environment.AMBIENT_SOURCE_COLOR)
 		assert_eq(env.tonemap_mode, Environment.TONE_MAPPER_LINEAR)
 		assert_eq(env.tonemap_exposure, 1.0)
 
@@ -430,7 +457,7 @@ func _slab_mesh(zone: Zone) -> BoxMesh:
 
 ## A scene may leave its WorldEnvironment empty.
 func test_a_scene_with_no_environment_gets_one() -> void:
-	var bare := ZoneFade.new(FadeSpec.new(), null, {}, {}, 1.0)
+	var bare := ZoneFade.new(FadeSpec.new(), null, {}, {}, Vector3.ONE)
 	var made := bare.own_environment(null)
 	assert_not_null(made)
 	assert_eq(made.tonemap_mode, Environment.TONE_MAPPER_AGX)

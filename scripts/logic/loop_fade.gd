@@ -16,6 +16,11 @@ const ROOMS_REACHED := 3.0
 const GLOW_LEVELS := 7
 ## The brightest a pixel may be, in scene-linear light, before the glow spreads it.
 const GLOW_CAP := 200.0
+## The bounced light of a lamp, per watt over the square of the distance: one number for every lamp,
+## place and loop, fitted on three frames of the kitchen's loop 0 against Blender's.
+const BOUNCE := 0.003
+## `bounce.gdshaderinc`'s arrays. The school, the place with the most, has 43 lamps.
+const BOUNCE_MAX := 64
 
 
 static func loop_index(loop: int) -> int:
@@ -49,6 +54,27 @@ static func energy(kind: String, watts: float) -> float:
 ## Godot's lamps end at a range, Blender's never. `room` is the place's length corner to corner.
 static func lamp_range(light_energy: float, room: float) -> float:
 	return clampf(sqrt(light_energy / FAINT), 1.0, maxf(room * ROOMS_REACHED, 1.0))
+
+
+## The lamps' light come back off the room, as `bounce.gdshaderinc` uniforms: where it comes from, how
+## far it spreads and how much there is, for each lamp that burns at this loop. `room` is the place's
+## size. A lamp's bounce comes off as much of the room as the lamp lights to white at loop 0 (energy /
+## d^2 = 1), and at most off half its length.
+static func bounce(
+	lights: Array[Dictionary], fade: Dictionary, loop: int, room: Vector3
+) -> Dictionary:
+	var half := room[room.max_axis_index()] / 2.0
+	var at := PackedVector4Array()
+	var light := PackedVector3Array()
+	for lamp in lights:
+		if is_dead(lamp, fade, loop):
+			continue
+		var from: Vector3 = lamp["position"]
+		var spread := minf(energy(lamp["kind"], lamp["energy0_w"]), half * half)
+		at.append(Vector4(from.x, from.y, from.z, spread))
+		var color: Color = lamp["color"]
+		light.append(Vector3(color.r, color.g, color.b) * lamp_watts(lamp, fade, loop) * BOUNCE)
+	return {"bounce_count": at.size(), "bounce_at": at, "bounce_light": light}
 
 
 ## What the fade does to one exported object: `hidden` is its own mesh only, never its children;

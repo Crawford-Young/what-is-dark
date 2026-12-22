@@ -39,13 +39,15 @@ func test_the_shader_compiles_and_declares_the_detail_slot() -> void:
 		assert_true(declared.has(name), name)
 
 
-## Two mappings write the shader: the material's record, and the zone's fade (`LoopFade`).
+## Two mappings write the shader: the material's record, and the zone's fade and bounced light
+## (`LoopFade`).
 func test_every_mapped_uniform_is_declared_by_the_shader_and_vice_versa() -> void:
 	var declared := _shader_uniforms()
 	var spec := _spec()
 	var fade := _fade()
 	var faded := LoopFade.place_uniforms(fade, false)
 	faded.merge(LoopFade.loop_uniforms(fade, 0, false, false))
+	faded.merge(LoopFade.bounce([], fade, 0, Vector3.ONE))
 	for material_name in spec.materials:
 		var mapped := PatternMaterial.uniforms(spec.materials[material_name], spec)
 		for name in faded:

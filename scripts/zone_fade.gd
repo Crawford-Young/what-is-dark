@@ -21,37 +21,42 @@ var _patterns: Dictionary
 var _drawn: Dictionary[String, Array] = {}
 ## The layers each mesh of a `gone_at` object ships on, to put it back on.
 var _layers: Dictionary[MeshInstance3D, int] = {}
+var _room: Vector3
 var _environment: Environment
 
 
-## `room` is the place's length corner to corner, `patterns` the material by record name.
+## `room` is the place's size, `patterns` the material by record name.
 func _init(
 	fade: FadeSpec, materials: MaterialSpec, patterns: Dictionary, drawn: Dictionary[String, Array],
-	room: float
+	room: Vector3
 ) -> void:
 	_spec = fade
 	_materials = materials
 	_patterns = patterns
 	_drawn = drawn
+	_room = room
 	for node in fade.nodes:
 		if node["gone_at"] != null:
 			for mesh: MeshInstance3D in drawn.get(node["name"], []):
 				_layers[mesh] = mesh.layers
 	for light in fade.lights:
-		add_child(_lamp(light, room))
+		add_child(_lamp(light, room.length()))
 	for material_name in patterns:
 		var record: Dictionary = materials.materials[material_name]
 		_set_uniforms(material_name, LoopFade.place_uniforms(fade.fade, record["memory"]))
 
 
 ## Takes a copy of the scene's environment, which other instances of the scene share, and gives it
-## Blender's tone curve; from now on the loops set its exposure. The caller puts the copy in the
-## scene. `shared` is null where the scene has none.
+## Blender's tone curve; from now on the loops set its exposure and its glow. The surfaces' own
+## bounced light takes the place of its flat ambient and of the background it would reflect: neither
+## would follow the lamps. The caller puts the copy in the scene. `shared` is null where it has none.
 func own_environment(shared: Environment) -> Environment:
 	_environment = shared.duplicate() as Environment if shared else Environment.new()
 	_environment.tonemap_mode = Environment.TONE_MAPPER_AGX
 	_environment.tonemap_agx_contrast = AGX_CONTRAST
 	_environment.tonemap_agx_white = AGX_WHITE
+	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+	_environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	return _environment
 
 
@@ -70,11 +75,13 @@ func apply(loop: int) -> void:
 		lamp.light_energy = _energy(light, loop)
 	for node in _spec.nodes:
 		_apply_state(node, LoopFade.node_state(node, _spec.fade, loop))
+	var bounce := LoopFade.bounce(_spec.lights, _spec.fade, loop, _room)
 	for material_name in _patterns:
 		var record: Dictionary = _materials.materials[material_name]
 		_set_uniforms(material_name, LoopFade.loop_uniforms(
 			_spec.fade, loop, record["practical"], record["memory"]
 		))
+		_set_uniforms(material_name, bounce)
 	if _environment:
 		_environment.tonemap_exposure = LoopFade.exposure(_spec.fade, loop)
 	_apply_glare()
