@@ -179,7 +179,8 @@ func _physics_process(delta: float) -> void:
 		return
 	var dir_to_void := _horizontal_dir(_void_wall.global_position - _player.global_position)
 	var posture := Posture.evaluate(_player.camera_forward(), dir_to_void, _player.glancing)
-	void_logic.advance(posture, delta, loop_logic.loop_count)
+	# GDScript narrows float -> int silently: a mis-ordered call here still compiles and runs.
+	void_logic.advance(progress, posture, delta, loop_logic.loop_count)
 	sync_void_wall()
 	if catch_armed and void_logic.has_caught(progress):
 		catch_armed = false

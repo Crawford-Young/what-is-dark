@@ -88,6 +88,7 @@ func _loop_respawn(course: Course, player: Player) -> void:
 	course.reseed_progress(course.marker_progresses[0])
 	course.loop_logic.advance_loop()
 	course.apply_erosion()
+	# No sample reset needed: the jump back to marker 0 reads as a stall, one CATCH_RATE tick.
 	course.void_logic.progress = course.void_start
 	course.sync_void_wall()
 

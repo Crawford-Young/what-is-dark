@@ -52,3 +52,7 @@ gate-lab:
 # run the obstacle lab (T11 speed-cost + hard-stop rows)
 obstacle-lab:
     "{{godot}}" --path . scenes/obstacle_lab.tscn
+
+# run the pursuit lab (T14 pace-leash void straight)
+pursuit-lab:
+    "{{godot}}" --path . scenes/pursuit_lab.tscn
