@@ -31,6 +31,8 @@ const V2_KEYS: Array[String] = ["pattern_frame", "materials", "lights", "nodes",
 ## v2 box key: a material name, or null for a box never drawn from its record.
 const MATERIAL_KEY := "material"
 
+## The sidecar's version, 0 when it states none this script knows.
+var version := 0
 var place := ""
 ## `{name, object, role, center: Vector3, size: Vector3, solid: bool, erode, ride: bool}` — `erode`
 ## is `{}` for a box that never erodes, else `{axis: int, min: float, anchor: float}`; `ride` is
@@ -126,12 +128,14 @@ func course_spec() -> CourseSpec:
 
 
 func _parse_sidecar(sidecar: Dictionary) -> void:
-	var version: Variant = sidecar.get("version")
-	if not _is_number(version) or float(version) != int(version) or int(version) not in VERSIONS:
+	var stated: Variant = sidecar.get("version")
+	if not _is_number(stated) or float(stated) != int(stated) or int(stated) not in VERSIONS:
 		errors.append(
-			"sidecar version must be one of %s, got %s" % [str(VERSIONS), str(version)]
+			"sidecar version must be one of %s, got %s" % [str(VERSIONS), str(stated)]
 		)
-	var v2 := _is_number(version) and float(version) == 2.0
+	else:
+		version = int(stated)
+	var v2 := version == 2
 	if str(sidecar.get("frame", "")) != FRAME:
 		errors.append("sidecar frame must be \"%s\", got %s" % [FRAME, str(sidecar.get("frame"))])
 	for key in SIDECAR_KEYS:
@@ -211,13 +215,11 @@ func _parse_v2_blocks(sidecar: Dictionary, v2: bool) -> void:
 			errors.append("v2 sidecar is missing \"%s\" — no key is defaulted" % key)
 		elif not v2 and sidecar.has(key):
 			errors.append("\"%s\" on a v1 sidecar — it arrived in v2 (issue #24)" % key)
-	if v2 and sidecar.has("materials"):
-		# A missing frame reaches MaterialSpec as null, so its error is listed beside the
-		# materials' own defects instead of hiding them.
-		materials = MaterialSpec.parse(sidecar["materials"], sidecar.get("pattern_frame"))
-		errors.append_array(materials.errors)
 	if v2:
-		# As above: a missing block reaches FadeSpec as null, and the other two are still checked.
+		# A missing block reaches its parser as null, so its error is listed beside the other
+		# blocks' own defects instead of hiding them.
+		materials = MaterialSpec.parse(sidecar.get("materials"), sidecar.get("pattern_frame"))
+		errors.append_array(materials.errors)
 		fade = FadeSpec.parse(sidecar.get("lights"), sidecar.get("nodes"), sidecar.get("fade"))
 		errors.append_array(fade.errors)
 
@@ -241,6 +243,20 @@ func _parse_boxes(raw: Variant, v2: bool) -> void:
 		if box_errors.is_empty():
 			seen[box["name"]] = true
 			boxes.append(box)
+	if v2:
+		_check_redrawn_materials()
+
+
+## Issue #24: a stripped object's non-eroding boxes are redrawn too, so none may lack a material.
+## An eroding box's own null is `_check_material`'s to report.
+func _check_redrawn_materials() -> void:
+	var stripped := eroding_objects()
+	for box in boxes:
+		if box[MATERIAL_KEY] == null and stripped.has(str(box["object"])):
+			errors.append(
+				"%s: material cannot be null: %s erodes, so Godot redraws every box of it"
+				% [box["name"], box["object"]]
+			)
 
 
 func _parse_box(entry: Variant, box_errors: Array[String], v2: bool) -> Dictionary:

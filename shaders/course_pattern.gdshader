@@ -7,7 +7,8 @@
 //
 // Pattern space is Blender's world frame: P = rows(frame_x, frame_y, frame_z) * (p - frame_origin),
 // so every length below is the builder's literal, in metres. Colours are scene-linear, set
-// as Vector3: Godot converts a Color parameter from sRGB even without a source_color hint.
+// as Vector3: Godot converts a Color parameter from sRGB even without a source_color hint. That
+// holds for Forward+ (this project's renderer) and Mobile; Compatibility is untested here.
 //
 // Blender's maths, re-implemented from Cycles (svm_brick, svm_checker, svm_wave, the Perlin
 // noise with its Jenkins lookup3 hash, noise_fbm) as recalled - not yet checked against a render.

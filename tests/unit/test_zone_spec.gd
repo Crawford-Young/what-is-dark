@@ -589,3 +589,29 @@ func test_a_missing_fade_block_hides_no_defect_in_the_others() -> void:
 		for block in defects:
 			if block != absent:
 				assert_string_contains(joined, defects[block], "without %s" % absent)
+
+
+# --- review minors of the materials half (issue #24) ----------------------------------------------
+
+
+func test_the_version_is_kept_for_the_zone_to_branch_on() -> void:
+	assert_eq(ZoneSpec.parse(_sidecar(), {}).version, 1)
+	assert_eq(ZoneSpec.parse(_v2(), {}).version, 2)
+
+
+func test_a_missing_materials_block_hides_no_frame_defect() -> void:
+	var sidecar := _v2()
+	sidecar.erase("materials")
+	sidecar["pattern_frame"]["axes"] = ["-x", "-x", "y"]
+	var errors := ZoneSpec.parse(sidecar, {}).errors
+	assert_true(errors.any(func(e: String) -> bool: return e.contains("pattern_frame axes")), str(errors))
+
+
+## `Slab` erodes, so its mesh is stripped and EVERY box of it is redrawn, `Slab_0` included.
+func test_a_null_material_on_a_non_eroding_box_of_a_stripped_object_is_a_defect() -> void:
+	var sidecar := _v2()
+	_v2_box(sidecar, "Slab_0")["material"] = null
+	var spec := ZoneSpec.parse(sidecar, {})
+	assert_eq(spec.errors.size(), 1, str(spec.errors))
+	assert_true(str(spec.errors).contains("Slab_0"), str(spec.errors))
+	assert_true(str(spec.errors).contains("material cannot be null"), str(spec.errors))

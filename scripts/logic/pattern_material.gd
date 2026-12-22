@@ -133,7 +133,8 @@ static func _colors(u: Dictionary, pattern: Dictionary, keys: Array[String]) -> 
 
 
 ## A scene-linear colour as the shader must receive it. Godot converts a `Color` parameter from sRGB,
-## with or without a `source_color` hint, which would darken every record.
+## with or without a `source_color` hint, which would darken every record. True of the renderers that
+## shade in linear space, Forward+ (this project's) and Mobile; Compatibility is untested here.
 static func _linear(color: Color) -> Vector3:
 	return Vector3(color.r, color.g, color.b)
 
