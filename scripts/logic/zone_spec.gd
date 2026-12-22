@@ -13,7 +13,8 @@ extends RefCounted
 ##
 ## v2 (issue #24) adds `pattern_frame` + `materials` (parsed by `MaterialSpec`) and a `material`
 ## on every box: the Blender material on its faces, or `null` for a box never drawn from its record
-## (an explicit collider). A v1 sidecar loads exactly as before and may carry none of them.
+## (an explicit collider), plus `lights`, `nodes` and `fade` (parsed by `FadeSpec`). A v1 sidecar
+## loads exactly as before and may carry none of them.
 
 const VERSIONS: Array[int] = [1, 2]
 const FRAME := "godot"
@@ -26,7 +27,7 @@ const SIDECAR_KEYS: Array[String] = [
 ]
 const DECLARATION_KEYS: Array[String] = ["spans", "surfaces", "floors", "landing_bands"]
 ## Top-level keys v2 adds; every v2 sidecar states them and no v1 sidecar may.
-const V2_KEYS: Array[String] = ["pattern_frame", "materials"]
+const V2_KEYS: Array[String] = ["pattern_frame", "materials", "lights", "nodes", "fade"]
 ## v2 box key: a material name, or null for a box never drawn from its record.
 const MATERIAL_KEY := "material"
 
@@ -49,6 +50,8 @@ var fall_depth := 0.0
 var has_line := false
 ## v2 only; null for a v1 sidecar, which has no materials block.
 var materials: MaterialSpec = null
+## v2 only: the lamps, the per-node fade props and the fade's numbers.
+var fade: FadeSpec = null
 var errors: Array[String] = []
 
 var _declarations := {"spans": {}, "surfaces": {}, "floors": {}, "landing_bands": []}
@@ -135,7 +138,7 @@ func _parse_sidecar(sidecar: Dictionary) -> void:
 		if not sidecar.has(key):
 			errors.append("sidecar is missing \"%s\" — no key is defaulted" % key)
 	place = str(sidecar.get("place", ""))
-	_parse_materials(sidecar, v2)
+	_parse_v2_blocks(sidecar, v2)
 
 	if sidecar.has("boxes"):
 		_parse_boxes(sidecar["boxes"], v2)
@@ -200,19 +203,22 @@ func _parse_line(sidecar: Dictionary) -> void:
 		door_progress = float(sidecar["door_progress"])
 
 
-## v2 parses the materials block (each defect names its material and joins `errors`); v1 must
-## not carry it.
-func _parse_materials(sidecar: Dictionary, v2: bool) -> void:
+## v2 parses its materials and fade blocks (each defect names its record and joins `errors`); v1
+## must carry neither.
+func _parse_v2_blocks(sidecar: Dictionary, v2: bool) -> void:
 	for key in V2_KEYS:
 		if v2 and not sidecar.has(key):
 			errors.append("v2 sidecar is missing \"%s\" — no key is defaulted" % key)
 		elif not v2 and sidecar.has(key):
-			errors.append("\"%s\" on a v1 sidecar — materials arrived in v2 (issue #24)" % key)
+			errors.append("\"%s\" on a v1 sidecar — it arrived in v2 (issue #24)" % key)
 	if v2 and sidecar.has("materials"):
 		# A missing frame reaches MaterialSpec as null, so its error is listed beside the
 		# materials' own defects instead of hiding them.
 		materials = MaterialSpec.parse(sidecar["materials"], sidecar.get("pattern_frame"))
 		errors.append_array(materials.errors)
+	if v2 and sidecar.has("lights") and sidecar.has("nodes") and sidecar.has("fade"):
+		fade = FadeSpec.parse(sidecar["lights"], sidecar["nodes"], sidecar["fade"])
+		errors.append_array(fade.errors)
 
 
 func _parse_boxes(raw: Variant, v2: bool) -> void:

@@ -3534,5 +3534,1160 @@
    "practical": false,
    "detail": null
   }
+ },
+ "lights": [
+  {
+   "name": "FridgeLight",
+   "kind": "area",
+   "position": [
+    0.0,
+    3.9,
+    -69.599998
+   ],
+   "energy0_w": 200000.0,
+   "color": [
+    0.56,
+    0.77,
+    1.0
+   ],
+   "light_r": 1.0,
+   "dominant": true,
+   "size_m": [
+    4.6,
+    10.0
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ]
+  },
+  {
+   "name": "HoodLight",
+   "kind": "point",
+   "position": [
+    -5.75,
+    6.2,
+    -16.0
+   ],
+   "energy0_w": 4500.0,
+   "color": [
+    1.0,
+    0.5,
+    0.15
+   ],
+   "light_r": 0.4,
+   "dominant": false,
+   "radius_m": 0.35
+  }
+ ],
+ "nodes": [
+  {
+   "name": "Architrave",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "BaseL0",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "BaseL1",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "BaseL2",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "BaseR0",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "BaseR1",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "BaseR2",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Book0",
+   "gone_at": 4,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Book1",
+   "gone_at": 4,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Book2",
+   "gone_at": 4,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Book3",
+   "gone_at": 4,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "BookTitle0",
+   "gone_at": 2,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "BookTitle1",
+   "gone_at": 2,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "BookTitle2",
+   "gone_at": 2,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "BookTitle3",
+   "gone_at": 2,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "BreadBin",
+   "gone_at": null,
+   "solid": true,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "BreadBinLid",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Burner5.7_-14.6",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Burner5.7_-17.4",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Burner7.7_-14.6",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Burner7.7_-17.4",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "BurnerCap5.7_-14.6",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "BurnerCap5.7_-17.4",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "BurnerCap7.7_-14.6",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "BurnerCap7.7_-17.4",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Butter",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "CalendarGrid",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "CalendarLines",
+   "gone_at": 2,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "CalendarMonth",
+   "gone_at": 2,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "CalendarNail",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "CalendarPhoto",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "CalendarRing0",
+   "gone_at": 2,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "CalendarRing1",
+   "gone_at": 2,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Card",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "CardCake",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "CardWord0",
+   "gone_at": 2,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "CardWord1",
+   "gone_at": 2,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "CardWord2",
+   "gone_at": 2,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Ceiling",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "CeilingShade",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "ChoppingBoard",
+   "gone_at": 4,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Dishcloth",
+   "gone_at": 3,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "DoorBottle",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "DoorBottle2",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Drip0",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Drip1",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Drip2",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Drip3",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Floor",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Fridge",
+   "gone_at": null,
+   "solid": true,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "FridgeDoor",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "FridgeDoorLeaf",
+   "gone_at": null,
+   "solid": true,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "FridgeGlow",
+   "gone_at": null,
+   "solid": true,
+   "light_r": 1.0,
+   "dominant": true
+  },
+  {
+   "name": "FridgeShelves",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "FridgeTrims",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Hall",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "HallDoor",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "HallDoorPivot",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "HobGrates",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "HobPlate",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "HoodBulb",
+   "gone_at": null,
+   "solid": false,
+   "light_r": 0.4,
+   "dominant": false
+  },
+  {
+   "name": "HoodButtons",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "HoodCanopy",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "HoodChimney",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "HoodFilters",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "HoodLED",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "HoodVisor",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Jar",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "JarLid",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Kettle",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "KettleBase",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "KettleCord",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "KettleHandle",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "KettleKnob",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "KettleSpout",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "LightRocker",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "LightSwitch",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "ListWord0",
+   "gone_at": 1,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "ListWord1",
+   "gone_at": 1,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "ListWord2",
+   "gone_at": 1,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "ListWord3",
+   "gone_at": 1,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Magnet0",
+   "gone_at": 1,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Magnet1",
+   "gone_at": 1,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Magnet2",
+   "gone_at": 1,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Magnet3",
+   "gone_at": 1,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Magnet4",
+   "gone_at": 1,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Microwave",
+   "gone_at": null,
+   "solid": true,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "MicrowaveFront",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Milk",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "MilkCap",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "NightOutside",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Oven",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "OvenClock",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Pan",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "PanHandle",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Plate",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "PlateFoil",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "PlugRing",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Plughole",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Rack",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "RackTray",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "ShoppingList",
+   "gone_at": 1,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Sink",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Smoke",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "SocketKettle",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Splashback",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "SplashbackEnd",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "TapBase",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "TapLever",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "TapNeck",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "TapSplash",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "TapStream",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "TeaTowel",
+   "gone_at": 4,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "Toaster",
+   "gone_at": 4,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "ToasterCord",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "ToasterLever",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "TowelUnderRack",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "UpperL0",
+   "gone_at": null,
+   "solid": true,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "UpperL0_knobs",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "UpperL1",
+   "gone_at": null,
+   "solid": true,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "UpperL1_knobs",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "UpperL2",
+   "gone_at": null,
+   "solid": true,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "UpperL2_knobs",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "UpperR0",
+   "gone_at": null,
+   "solid": true,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "UpperR0_knobs",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "UpperR1",
+   "gone_at": null,
+   "solid": true,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "UpperR1_knobs",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "UpperR2",
+   "gone_at": null,
+   "solid": true,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "UpperR2_knobs",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "UpperR3",
+   "gone_at": null,
+   "solid": true,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "UpperR3_knobs",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "WallEnd",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "WallL",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "WallNear",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "WallR",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "WashingUp",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "WashingUpCap",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "WindowFrame",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "WindowGlass",
+   "gone_at": null,
+   "solid": false,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "WorktopL0",
+   "gone_at": null,
+   "solid": true,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "WorktopL1",
+   "gone_at": null,
+   "solid": true,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "WorktopL2",
+   "gone_at": null,
+   "solid": true,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "WorktopR0",
+   "gone_at": null,
+   "solid": true,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "WorktopR1",
+   "gone_at": null,
+   "solid": true,
+   "light_r": null,
+   "dominant": false
+  },
+  {
+   "name": "WorktopR2",
+   "gone_at": null,
+   "solid": true,
+   "light_r": null,
+   "dominant": false
+  }
+ ],
+ "fade": {
+  "desat": [
+   0.0,
+   0.2,
+   0.45,
+   0.65,
+   0.8,
+   0.9
+  ],
+  "mem_desat": [
+   0.0,
+   0.0,
+   0.0,
+   0.15,
+   0.3,
+   0.35
+  ],
+  "edge_m": [
+   0.0,
+   1.0,
+   3.0,
+   6.0,
+   10.0,
+   15.0
+  ],
+  "dead": [
+   0.0,
+   0.16666666666666666,
+   0.3333333333333333,
+   0.5,
+   0.8,
+   0.9
+  ],
+  "holes": [
+   0.0,
+   0.0,
+   0.3,
+   0.37,
+   0.42,
+   0.46
+  ],
+  "dominant_gain": [
+   1.0,
+   1.1,
+   1.3,
+   1.7,
+   2.2,
+   2.8
+  ],
+  "exposure_lift": [
+   0.0,
+   0.05,
+   0.15,
+   0.3,
+   0.45,
+   0.6
+  ],
+  "exposure0": -0.6,
+  "core_y_m": [
+   -95.0,
+   30.0
+  ],
+  "lamp_dim": 0.3,
+  "value_dim": 0.35,
+  "emission_dim": 0.4,
+  "edge_noise": {
+   "scale": 0.45,
+   "detail": 6.0,
+   "roughness": 0.65,
+   "lacunarity": 2.0,
+   "distortion": 0.0
+  },
+  "edge_noise_m": 4.0,
+  "edge_slope": 3.0,
+  "edge_dark_m": 4.0,
+  "edge_dark": 0.85,
+  "hole_noise": {
+   "scale": 0.55,
+   "detail": 8.0,
+   "roughness": 0.6,
+   "lacunarity": 2.0,
+   "distortion": 0.0
+  },
+  "hole_slope": 25.0,
+  "rim_slope": 6.0,
+  "rim_floor": 0.25
  }
 }
