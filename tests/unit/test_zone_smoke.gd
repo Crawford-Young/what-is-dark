@@ -321,6 +321,7 @@ const HAZE := "Smoke"
 
 func after_each() -> void:
 	FixtureZoneV2.art = FixtureZoneV2.ART
+	FixtureZoneV2.sidecar = FixtureZoneV2.SIDECAR_V2_PATH
 
 
 func _v2_zone() -> Zone:
@@ -444,6 +445,33 @@ func test_a_v2_zone_does_not_draw_the_haze_and_reports_no_error_for_it() -> void
 	assert_push_error_count(0)
 
 
+## A mesh that wears the haze on one surface keeps its other surfaces drawn.
+func test_a_v2_zone_hides_only_the_haze_surface_of_a_mixed_mesh() -> void:
+	FixtureZoneV2.art = FixtureZoneV2.MIXED_HAZE_ART
+	var zone := await _v2_zone()
+	var mesh := _art_mesh(zone, "PLAY/Wall")
+	assert_true(mesh.is_visible_in_tree() and mesh.layers != 0, "the mesh is still drawn")
+	_assert_wears(mesh.get_active_material(0), _v2_materials(), "WallTile", "its other surface")
+	var undrawn := mesh.get_active_material(1) as ShaderMaterial
+	assert_not_null(undrawn)
+	if undrawn != null:
+		assert_eq(undrawn.shader.resource_path, "res://shaders/undrawn.gdshader")
+	assert_push_error_count(0)
+
+
+## A defective frame maps no record. The zone says so once, through `validate()`, keeps what the
+## glb imported, and is still a v2 zone: the haze stays undrawn.
+func test_a_v2_zone_with_defective_axes_reports_the_frame_and_keeps_its_imported_materials() -> void:
+	FixtureZoneV2.sidecar = FixtureZoneV2.BAD_AXES_PATH
+	var zone := await _v2_zone()
+	var frame := get_errors().filter(func(e: Variant) -> bool: return e.contains_text("axes"))
+	assert_eq(frame.size(), 1, "the frame's defect is reported")
+	assert_push_error_count(1, "and not one more per surface")
+	_assert_imported(_art_mesh(zone, "PLAY/Wall").get_active_material(0), "WallTile", "the wall")
+	_assert_imported(_box_material(zone, "Slab_1"), "WallPaint", "a redrawn box")
+	assert_false(_art_mesh(zone, "DRESS/Haze").is_visible_in_tree(), "the haze is not drawn")
+
+
 func test_a_v2_zone_leaves_the_imported_art_resource_unmodified() -> void:
 	# Held across the build, so the zone and the second instance read the same cached resource.
 	var packed := load(FixtureZoneV2.ART) as PackedScene
@@ -466,7 +494,11 @@ func test_a_v2_zone_leaves_the_imported_art_resource_unmodified() -> void:
 	fresh.free()
 
 
+## Built inside the test: GUT reads only the errors raised after `before_each`.
 func test_a_v1_zone_keeps_its_imported_materials() -> void:
+	_zone = load(FIXTURE).instantiate() as Zone
+	add_child_autofree(_zone)
+	await wait_physics_frames(2)
 	_assert_imported(
 		_art_mesh(_zone, "PLAY/Wall").get_active_material(0), "WallMat", "the wall's art"
 	)

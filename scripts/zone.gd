@@ -10,9 +10,9 @@ extends Course
 ##
 ## Built children: `Art` (the glb), `PLAY/<box name>` (one `StaticBody3D` per sidecar box, `Col`
 ## a `BoxShape3D`; eroding boxes carry the erodable-platform contract, lip boxes join
-## `Player.NO_RIDE_GROUP`) and `CoursePath`. The scene
-## supplies the rest of the `Course` contract: `Player`, `VoidWall`, `SwallowDirector`,
-## `WorldEnvironment`. The door is a progress threshold on the line (`door_progress`), no box.
+## `Player.NO_RIDE_GROUP`) and `CoursePath`. The scene supplies the rest of the `Course` contract:
+## `Player`, `VoidWall`, `SwallowDirector`, `WorldEnvironment`. The door is a progress threshold on
+## the line (`door_progress`), no box.
 ##
 ## Everything is built in `_init`: `Course` resolves `$CoursePath` before any `_ready` body runs,
 ## and a place's identity is its subclass's constants because `_spec` is built before any
@@ -23,6 +23,7 @@ const PLAY_NODE := "PLAY"
 const PATH_NODE := "CoursePath"
 const COL_NODE := "Col"
 const MESH_NODE := "Mesh"
+const UNDRAWN_SHADER := "res://shaders/undrawn.gdshader"
 
 ## Parsed ONCE, by `_parse_zone()` from the subclass's `_build_spec()` — which `Course` runs in a
 ## member initializer, before this class's own. So this member must carry NO initializer: GDScript
@@ -64,9 +65,10 @@ func _init() -> void:
 			"%s: _build_spec() must parse through _parse_zone()" % get_script().resource_path
 		)
 		_parse_zone(_spec.declarations_path)
-	# Empty for a v1 sidecar, and for a v2 one with a defective frame, which `validate()` reports.
+	# Empty on a v2 sidecar with a defective frame: `validate()` reports it, and the place keeps the
+	# materials its glb imported.
 	var patterns := {}
-	if _zone.materials != null:
+	if _is_v2():
 		patterns = PatternMaterial.build_all(_zone.materials)
 	var imported := _build_art(patterns)
 	_build_play(imported, patterns)
@@ -78,6 +80,10 @@ func _ready() -> void:
 	# The spawn is no marker: progress stays unseeded, and the first frame seeds it from a search
 	# of the whole line at the spawn.
 	_player.teleport(_zone.spawn, course_direction_at(0.0))
+
+
+func _is_v2() -> bool:
+	return _zone.version == 2
 
 
 ## Roles come from the sidecar, spans from the declarations file — `ZoneSpec` merges them.
@@ -105,26 +111,36 @@ func _build_art(patterns: Dictionary) -> Dictionary:
 			continue
 		imported[object] = mesh.get_active_material(0)
 		mesh.free()
-	if not patterns.is_empty():
+	if _is_v2():
 		_dress_art(art, patterns)
 	return imported
 
 
 ## Puts the pattern material named by each surface's imported material over that surface, per node,
 ## because the imported mesh is a cached resource other instances share. A surface it cannot match
-## keeps what it imported; a `NO_RECORD` mesh is hidden.
+## keeps what it imported; a `NO_RECORD` surface is not drawn.
 func _dress_art(art: Node, patterns: Dictionary) -> void:
 	for node in art.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
+		var undrawn := 0
 		for i in mesh.get_surface_override_material_count():
 			var material := mesh.get_active_material(i)
 			var material_name := material.resource_name if material else ""
 			if MaterialSpec.NO_RECORD.has(material_name):
-				mesh.hide()
-			else:
+				undrawn += 1
+				mesh.set_surface_override_material(i, _undrawn_material())
+			elif not patterns.is_empty():
 				mesh.set_surface_override_material(
 					i, _pattern_for(material_name, mesh.name, patterns)
 				)
+		if undrawn > 0 and undrawn == mesh.get_surface_override_material_count():
+			mesh.hide()
+
+
+static func _undrawn_material() -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = load(UNDRAWN_SHADER) as Shader
+	return material
 
 
 ## The pattern material called `material_name`, or null once reported: `wearer` would otherwise be
@@ -160,7 +176,7 @@ func _build_play(imported: Dictionary, patterns: Dictionary) -> void:
 			mesh_node.name = MESH_NODE
 			var mesh := BoxMesh.new()
 			mesh.size = box["size"]
-			if patterns.is_empty():
+			if not _is_v2() or patterns.is_empty():
 				mesh.material = imported.get(box["object"])
 			else:
 				mesh.material = _pattern_for(box[ZoneSpec.MATERIAL_KEY], box["name"], patterns)
