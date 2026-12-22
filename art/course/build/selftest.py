@@ -819,6 +819,15 @@ def put_nodes(key, value):
     return lambda ob: setattr(ob.data.node_tree.nodes["Emission"].inputs[key], "default_value", value)
 
 
+def mute_glow(ob):
+    ob.data.node_tree.nodes["Emission"].mute = True
+
+
+def nowhere(ob):
+    """Light-link the lamp to an empty collection: it lights nothing else."""
+    ob.light_linking.receiver_collection = bpy.data.collections.new("Linked")
+
+
 def rehome(where):
     """Take the lamp out of LIGHT, into another collection (None: the scene's own root)."""
     def change(ob):
@@ -839,11 +848,35 @@ for what, change, says in (
         ("energy0 -5", put("energy0", -5.0), "energy0"), ("energy0 text", put("energy0", "5"), "energy0"),
         ("a lamp's own node strength", put_nodes("Strength", 2.0), "nodes"),
         ("a lamp's own node colour", put_nodes("Color", (1.0, 0.0, 0.0, 1.0)), "nodes"),
+        ("a muted lamp node", mute_glow, "nodes"),
+        ("a lamp node wired to nothing", lambda ob: ob.data.node_tree.links.clear(), "nodes"),
+        ("a portal", lambda ob: setattr(ob.data.cycles, "is_portal", True), "is_portal"),
+        ("a lamp hidden from reflections", lambda ob: setattr(ob, "visible_glossy", False), "visible_glossy"),
+        ("a lamp hidden from surfaces", lambda ob: setattr(ob, "visible_diffuse", False), "visible_diffuse"),
+        ("a lamp hidden from glass", lambda ob: setattr(ob, "visible_transmission", False), "visible_transmission"),
+        ("a lamp hidden from haze", lambda ob: setattr(ob, "visible_volume_scatter", False), "visible_volume_scatter"),
+        ("a light-linked lamp", nowhere, "light linking"),
+        ("dominant text", put("dominant", "false"), "dominant"), ("dominant 0.5", put("dominant", 0.5), "dominant"),
+        ("a lamp of no width", lambda ob: setattr(ob.data, "size", 0.0), "size"),
+        ("a lamp of no height", lambda ob: setattr(ob.data, "size_y", 0.0), "size"),
+        ("a lamp also in DRESS", lambda ob: coll("DRESS").objects.link(ob), "LIGHT collection alone"),
         ("an extra lamp node", lambda ob: ob.data.node_tree.nodes.new("ShaderNodeBlackbody"), "nodes"),
         ("a lamp in DRESS", rehome("DRESS"), "LIGHT collection"),
         ("a lamp at the scene root", rehome(None), "LIGHT collection")):
     err = lamp_error(change)
     check(err is not None and "BadLamp" in err and says in err, f"{what} fails naming it and {says}, got {err}")
+
+# the ends of what is legal: a dead lamp may burn 0 W, and energy0 0 is a number, not a missing one
+place_scene(2)
+area_lamp("Off", (0, 0, 20), (1, 1), 0.0)
+_, side, err = sidecar_of()
+check(((side or {}).get("lights") or [{}])[0].get("energy0_w") == 0.0, f"a lamp of 0 W exports, got {err}")
+# Godot's import turns "." into "_": two names it would make one fail here, not in the game
+place_scene(2)
+for name in ("Twin.b", "Twin_b"):
+    area_lamp(name, (0, 0, 20), (1, 1), 10.0)
+_, _, err = sidecar_of()
+check(err is not None and "Twin.b" in err and "Twin_b" in err, f"two lamps that import alike fail, got {err}")
 
 # a lamp setting the schema has no key for fails the export by name, instead of vanishing from it
 for key, bad in (("spread", 0.5), ("exposure", 2.0), ("use_temperature", True), ("normalize", False),
@@ -883,7 +916,25 @@ for name, change in (("Floor", {}), ("Hinge", {}), ("Note", {}), ("Deco", {"gone
     want = dict(blank, name=name, **change)
     check(nodes.get(name) == want, f"{name}'s node record, light_r unrounded, got {nodes.get(name)}")
 
-for key, bad in (("gone_at", 2.5), ("gone_at", -1), ("gone_at", PLATEAU_LOOP + 1), ("gone_at", True),
+place_scene(2)
+bpy.data.objects["Deco"]["gone_at"] = PLATEAU_LOOP
+bpy.data.objects["Keep"]["solid"] = 0
+bpy.data.objects["Veil"]["solid"] = True
+bpy.data.objects["Veil"]["dominant"] = 1.0
+_, side, err = sidecar_of()
+nodes = by_name((side or {}).get("nodes") or [])
+got = [nodes.get("Deco", {}).get("gone_at"), nodes.get("Keep", {}).get("solid"), nodes.get("Veil", {}).get("solid"),
+       nodes.get("Veil", {}).get("dominant")]
+check(got == [PLATEAU_LOOP, False, True, True], f"the last loop and 0 / 1 / true flags export, got {err or got}")
+
+place_scene(2)
+for name in ("Twin.b", "Twin_b"):
+    coll("DRESS").objects.link(bpy.data.objects.new(name, None))
+_, _, err = sidecar_of()
+check(err is not None and "Twin.b" in err and "Twin_b" in err, f"two nodes that import alike fail, got {err}")
+
+for key, bad in (("solid", 0.5), ("solid", "no"), ("solid", math.nan), ("solid", 2), ("dominant", "false"),
+                 ("dominant", math.nan), ("gone_at", 2.5), ("gone_at", -1), ("gone_at", PLATEAU_LOOP + 1), ("gone_at", True),
                  ("gone_at", "4"), ("light_r", 1.5), ("light_r", "x")):
     place_scene(2)
     bpy.data.objects["Deco"][key] = bad
@@ -1085,7 +1136,8 @@ for name, (key, v) in RETUNED.items():
     check(same(fade_100.get(key), v), f"{name} retuned, S=100: the sidecar's {key} is {v}, got {fade_100.get(key)}")
 
 for what, ends in (("no core", {}), ("half a core", {"wid_core_min": -40.0}),
-                   ("a backwards core", {"wid_core_min": 5.0, "wid_core_max": -5.0})):
+                   ("a backwards core", {"wid_core_min": 5.0, "wid_core_max": -5.0}),
+                   ("a core of no length", {"wid_core_min": 5.0, "wid_core_max": 5.0})):
     place_scene(2)
     sc = bpy.context.scene
     for key in ("wid_core_min", "wid_core_max"):
