@@ -28,9 +28,10 @@ v2 also carries the per-loop fade: `lights` (every lamp in LIGHT, at its loop-0 
 (the fade's props of every exported object, by glb node name) and `fade` (wid_common's tables and
 constants, its lengths and per-metre rates at the place's scale, like the lamps' watts and bulb
 radii: the scene's real values, so Godot never needs the scale). It fails the export on a lamp the
-schema cannot say (only rectangle area and point lamps, unscaled, with every LAMP_SETTINGS entry
-and the lamp's own nodes at Blender's default), a lamp outside LIGHT, a lamp with no light_r or
-energy0, an energy0 that is negative or not finite, a light_r outside 0..1, a gone_at that is no
+schema cannot say (only rectangle area and point lamps, unscaled and of some size, with every
+LAMP_SETTINGS, LAMP_CYCLES and LAMP_RAYS entry, light linking and the lamp's own nodes at Blender's
+default), a lamp outside LIGHT or in an exported collection too, a lamp with no light_r or energy0, a
+solid or dominant that is no true/false, two names Godot's import would make one, an energy0 that is negative or not finite, a light_r outside 0..1, a gone_at that is no
 loop number, or a scene with no core range or exposure0. light_r and the tables are written
 unrounded, because a lamp dies on a strict light_r < dead.
 
@@ -74,9 +75,14 @@ MARKER_FOOTING = 0.1  # metres: a marker's respawn point sits on its slab, never
 EXPORTED = ("PLAY", "DRESS", "MEMORY")
 PATTERN_AXES = ["-x", "z", "y"]   # the signed Godot axis behind Blender x, y, z: to_godot, inverted
 NO_RECORD = ("Smoke",)            # volumetric haze: not a surface, so it has no material record
-# What a lamp can be set to that the sidecar has no key for: it must stay at Blender's default.
+# What a lamp can be set to that changes its light and that the sidecar has no key for: each must stay
+# at Blender's default, as must its nodes and light linking. Not checked, because Cycles ignores them or
+# they only cost noise: shadow_* and cutoff_distance (EEVEE's; use_custom_distance is refused), the other
+# cycles.* settings (sampling, caustics, max_bounces), visible_camera and visible_shadow.
 LAMP_SETTINGS = ("spread", "exposure", "use_temperature", "normalize", "use_shadow", "diffuse_factor",
                  "specular_factor", "transmission_factor", "volume_factor", "use_custom_distance", "use_soft_falloff")
+LAMP_CYCLES = ("is_portal",)
+LAMP_RAYS = ("visible_diffuse", "visible_glossy", "visible_transmission", "visible_volume_scatter")
 
 
 class ExportError(Exception):
@@ -375,16 +381,39 @@ def _roll_errors(ob):
     return []
 
 
+def _flag_errors(ob, *keys):
+    """A flag is true, false, 0 or 1: bool() would turn 0.5, nan or "no" into true."""
+    return [f"{ob.name}: {key} {ob[key]!r} is not true or false" for key in keys
+            if key in ob and not (type(ob[key]) in (bool, int, float) and ob[key] in (0, 1))]
+
+
+def _import_name_errors(names):
+    """Godot's import replaces these characters in a node name (String.validate_node_name)."""
+    seen, errors = {}, []
+    for name in names:
+        other = seen.setdefault(re.sub(r'[.:@/"%]', "_", name), name)
+        if other != name:
+            errors.append(f"{name}: Godot's import gives it the same name as {other}")
+    return errors
+
+
 def _setting_errors(ob):
     """What the lamp is set to beyond its record: a setting off its default, or nodes of its own."""
     lamp, errors = ob.data, []
-    for key in LAMP_SETTINGS:   # not every lamp type has every setting
-        prop = lamp.bl_rna.properties.get(key)
-        if prop is not None and getattr(lamp, key) != prop.default:
-            errors.append(f"{ob.name}: {key} {getattr(lamp, key)}, and the sidecar can only say {prop.default}")
+    for owner, keys in ((lamp, LAMP_SETTINGS), (lamp.cycles, LAMP_CYCLES)):
+        for key in keys:   # not every lamp type has every setting
+            prop = owner.bl_rna.properties.get(key)
+            if prop is not None and getattr(owner, key) != prop.default:
+                errors.append(f"{ob.name}: {key} {getattr(owner, key)}, and the sidecar can only say {prop.default}")
+    errors += [f"{ob.name}: {key} False, and the sidecar can only say True"
+               for key in LAMP_RAYS if not getattr(ob, key)]
+    if ob.light_linking.receiver_collection or ob.light_linking.blocker_collection:
+        errors.append(f"{ob.name}: light linking, and the sidecar's lamps light everything")
     nodes = sorted(lamp.node_tree.nodes, key=lambda n: n.bl_idname)
+    links = lamp.node_tree.links
     glow = nodes[0] if nodes else None
     if ([n.bl_idname for n in nodes] != ["ShaderNodeEmission", "ShaderNodeOutputLight"]
+            or any(n.mute for n in nodes) or len(links) != 1 or links[0].is_muted
             or [*glow.inputs["Color"].default_value, glow.inputs["Strength"].default_value] != [1.0] * 5):
         errors.append(f"{ob.name}: the lamp's nodes are edited; colour and energy belong on the lamp")
     return errors
@@ -393,15 +422,20 @@ def _setting_errors(ob):
 def light_records(top):
     """(records, errors) for the lamps in LIGHT, at loop 0 whatever loop the scene is in."""
     home = set(bpy.data.collections["LIGHT"].all_objects)
+    shipped = {o for c in EXPORTED for o in bpy.data.collections[c].all_objects}
     found, errors = [], [f"{o.name}: a lamp outside the LIGHT collection never reaches the sidecar"
                          for o in bpy.context.scene.objects if o.type == "LIGHT" and o not in home]
     for ob in sorted((o for o in home if o.type == "LIGHT"), key=lambda o: o.name):
-        lamp, bad = ob.data, _roll_errors(ob) + _setting_errors(ob)
+        lamp, bad = ob.data, _roll_errors(ob) + _flag_errors(ob, "dominant") + _setting_errors(ob)
+        if ob in shipped:
+            bad.append(f"{ob.name}: a lamp belongs to the LIGHT collection alone, not to an exported one too")
         kind = {"AREA": "area", "POINT": "point"}.get(lamp.type)
         if kind is None:
             bad.append(f"{ob.name}: a {lamp.type} lamp; only AREA and POINT export")
         elif kind == "area" and lamp.shape != "RECTANGLE":
             bad.append(f"{ob.name}: a {lamp.shape} area lamp; only RECTANGLE exports")
+        elif kind == "area" and min(_r(lamp.size), _r(lamp.size_y)) <= 0:
+            bad.append(f"{ob.name}: its size {lamp.size} x {lamp.size_y} m has no area")
         if "energy0" not in ob:
             bad.append(f"{ob.name}: no energy0 (make lamps with area_lamp() or point_lamp())")
         elif not _is_number(ob["energy0"]) or ob["energy0"] < 0:
@@ -421,7 +455,7 @@ def light_records(top):
         else:
             rec["radius_m"] = _r(lamp.shadow_soft_size)
         found.append(rec)
-    return found, errors
+    return found, errors + _import_name_errors(r["name"] for r in found)
 
 
 def node_records():
@@ -433,9 +467,10 @@ def node_records():
             errors.append(f"{ob.name}: gone_at {gone!r} is not a loop number 0..{PLATEAU_LOOP}")
         if "light_r" in ob:
             errors += _roll_errors(ob)
+        errors += _flag_errors(ob, "solid", "dominant")
         found.append({"name": ob.name, "gone_at": gone, "solid": bool(ob.get("solid")),
                       "light_r": ob.get("light_r"), "dominant": bool(ob.get("dominant"))})
-    return found, errors
+    return found, errors + _import_name_errors(r["name"] for r in found)
 
 
 def fade_record():

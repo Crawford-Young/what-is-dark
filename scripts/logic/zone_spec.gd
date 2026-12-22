@@ -478,8 +478,9 @@ static func _vector(raw: Variant) -> Variant:
 
 
 ## JSON numbers parse as float; GDScript literals in tests are int. Both are numbers.
+## A finite one: JSON's 1e999 parses to infinity.
 static func _is_number(v: Variant) -> bool:
-	return v is float or v is int
+	return v is int or (v is float and is_finite(v))
 
 
 static func _read_json(file_path: String, load_errors: Array[String]) -> Variant:

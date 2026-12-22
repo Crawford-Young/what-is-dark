@@ -303,3 +303,60 @@ func test_the_kitchens_fade_is_the_look_labs_at_100_times_the_scale() -> void:
 	scaled.erase("core_y_m")
 	for key: String in scaled:
 		assert_eq(str(kitchen[key]), str(scaled[key]), key)
+
+
+# --- the ends of each range -----------------------------------------------------------------------
+
+
+func test_the_last_loop_is_a_legal_gone_at() -> void:
+	var raw := _fixture()
+	raw["nodes"][0]["gone_at"] = 5
+	assert_eq(_joined(raw), "")
+	raw["nodes"][0]["gone_at"] = 6
+	assert_string_contains(_joined(raw), "gone_at")
+
+
+## The export rounds an axis to 6 decimals: that much off unit is legal, a visible lean is not.
+func test_an_axis_may_be_off_by_the_exports_rounding_only() -> void:
+	var raw := _fixture()
+	raw["lights"][0]["direction"] = [0, 0, 1.00005]
+	raw["lights"][0]["up"] = [0, 1, 0.00005]
+	assert_eq(_joined(raw), "")
+	raw["lights"][0]["direction"] = [0, 0, 1.0005]
+	assert_string_contains(_joined(raw), "direction must be a unit")
+	raw = _fixture()
+	raw["lights"][0]["up"] = [0, 0.9999999, 0.0005]
+	assert_string_contains(_joined(raw), "square to direction")
+
+
+func test_a_table_past_the_plateau_or_a_share_above_1_is_an_error() -> void:
+	var raw := _fixture()
+	(raw["fade"]["edge_m"] as Array).append(20.0)
+	assert_string_contains(_joined(raw), "fade edge_m must be 6 numbers")
+	raw = _fixture()
+	raw["fade"]["dead"][5] = 1.01
+	assert_string_contains(_joined(raw), "fade dead")
+	raw["fade"]["dead"][5] = 1.0
+	assert_eq(_joined(raw), "")
+
+
+func test_a_defective_fade_key_is_absent_and_the_others_stay() -> void:
+	var raw := _fixture()
+	raw["fade"]["dead"][2] = "x"
+	raw["fade"]["rim_floor"] = 7
+	var fade := _parse(raw).fade
+	assert_false(fade.has("dead"))
+	assert_false(fade.has("rim_floor"))
+	assert_eq(fade.size(), FadeSpec.FADE_PARAMS.size() - 2)
+
+
+## JSON's 1e999 parses to infinity, which passes every `>= 0`.
+func test_a_number_that_overflows_is_an_error() -> void:
+	var huge := INF
+	for key: String in ["energy0_w", "position"]:
+		var raw := _fixture()
+		raw["lights"][0][key] = huge if key == "energy0_w" else [0, huge, 0]
+		assert_string_contains(_joined(raw), key)
+	var faded := _fixture()
+	faded["fade"]["edge_m"][5] = huge
+	assert_string_contains(_joined(faded), "fade edge_m")
