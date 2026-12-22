@@ -11,9 +11,9 @@ extends Course
 ##
 ## Built children: `Art` (the glb), `PLAY/<box name>` (one `StaticBody3D` per sidecar box, `Col`
 ## a `BoxShape3D`; eroding boxes carry the erodable-platform contract, lip boxes join
-## `Player.NO_RIDE_GROUP`), `CoursePath` and, on v2, `Lamps`. The scene supplies the rest of the `Course` contract:
-## `Player`, `VoidWall`, `SwallowDirector`, `WorldEnvironment`. The door is a progress threshold on
-## the line (`door_progress`), no box.
+## `Player.NO_RIDE_GROUP`), `CoursePath` and, on v2, `Lamps`. The scene supplies the rest of the
+## `Course` contract: `Player`, `VoidWall`, `SwallowDirector`, `WorldEnvironment`. The door is a
+## progress threshold on the line (`door_progress`), no box.
 ##
 ## Everything is built in `_init`: `Course` resolves `$CoursePath` before any `_ready` body runs,
 ## and a place's identity is its subclass's constants because `_spec` is built before any

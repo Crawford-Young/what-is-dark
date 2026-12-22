@@ -289,6 +289,28 @@ func test_an_object_the_art_lacks_is_reported() -> void:
 	zone.free()
 
 
+## Blender numbers its copies `Rug.001`; a Godot node name has no dot, so the import calls it `Rug_001`.
+func test_blenders_dotted_names_find_their_nodes() -> void:
+	var sidecar := FileAccess.get_file_as_string(FixtureZoneV2.SIDECAR_V2_PATH)
+	var art := FileAccess.get_file_as_string(FixtureZoneV2.ART)
+	FixtureZoneV2.sidecar = _written("user://dotted.json",
+		sidecar.replace('"Rug"', '"Rug.001"').replace('"Bulb"', '"Bulb.001"'))
+	FixtureZoneV2.art = _written("user://dotted.tscn", art.replace('Rug"', 'Rug_001"'))
+	var zone := await _zone()
+	_at_loop(zone, 5)
+	assert_not_null(_lamp(zone, "Bulb_001"))
+	assert_eq(_art(zone, "Rug_001").layers, 0, "gone by the plateau")
+	DirAccess.remove_absolute(FixtureZoneV2.sidecar)
+	DirAccess.remove_absolute(FixtureZoneV2.art)
+
+
+func _written(path: String, text: String) -> String:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(text)
+	file.close()
+	return path
+
+
 ## A place whose fade is defective must not play half of it: validate() reports the defect.
 func test_a_defective_fade_builds_no_lamps_and_fades_nothing() -> void:
 	var raw: Dictionary = JSON.parse_string(
