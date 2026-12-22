@@ -6,7 +6,7 @@
   {
    "name": "WallNear_0",
    "object": "WallNear",
-   "role": "ride_wall",
+   "role": "prop",
    "center": [
     0.0,
     3.0,
@@ -18,12 +18,13 @@
     0.4
    ],
    "solid": false,
+   "ride": false,
    "material": "WallPaint"
   },
   {
    "name": "WallEnd_0",
    "object": "WallEnd",
-   "role": "ride_wall",
+   "role": "prop",
    "center": [
     0.0,
     3.0,
@@ -35,12 +36,13 @@
     0.4
    ],
    "solid": false,
+   "ride": false,
    "material": "WallPaint"
   },
   {
    "name": "WallR_0",
    "object": "WallR",
-   "role": "ride_wall",
+   "role": "prop",
    "center": [
     -9.8,
     3.0,
@@ -52,12 +54,13 @@
     31.45
    ],
    "solid": false,
+   "ride": false,
    "material": "WallPaint"
   },
   {
    "name": "WallR_1",
    "object": "WallR",
-   "role": "ride_wall",
+   "role": "prop",
    "center": [
     -9.8,
     9.75,
@@ -69,12 +72,13 @@
     10.6
    ],
    "solid": false,
+   "ride": false,
    "material": "WallPaint"
   },
   {
    "name": "WallR_2",
    "object": "WallR",
-   "role": "ride_wall",
+   "role": "prop",
    "center": [
     -9.8,
     3.0,
@@ -86,12 +90,13 @@
     9.9
    ],
    "solid": false,
+   "ride": false,
    "material": "WallPaint"
   },
   {
    "name": "WallR_3",
    "object": "WallR",
-   "role": "ride_wall",
+   "role": "prop",
    "center": [
     -9.8,
     9.75,
@@ -103,12 +108,13 @@
     14.6
    ],
    "solid": false,
+   "ride": false,
    "material": "WallPaint"
   },
   {
    "name": "WallR_4",
    "object": "WallR",
-   "role": "ride_wall",
+   "role": "prop",
    "center": [
     -9.8,
     3.0,
@@ -120,12 +126,13 @@
     11.95
    ],
    "solid": false,
+   "ride": false,
    "material": "WallPaint"
   },
   {
    "name": "WallL_0",
    "object": "WallL",
-   "role": "ride_wall",
+   "role": "prop",
    "center": [
     9.8,
     3.0,
@@ -137,12 +144,13 @@
     24.5
    ],
    "solid": false,
+   "ride": false,
    "material": "WallPaint"
   },
   {
    "name": "WallL_1",
    "object": "WallL",
-   "role": "ride_wall",
+   "role": "prop",
    "center": [
     9.8,
     13.25,
@@ -154,12 +162,13 @@
     6.3
    ],
    "solid": false,
+   "ride": false,
    "material": "WallPaint"
   },
   {
    "name": "WallL_2",
    "object": "WallL",
-   "role": "ride_wall",
+   "role": "prop",
    "center": [
     9.8,
     3.0,
@@ -171,12 +180,13 @@
     7.2
    ],
    "solid": false,
+   "ride": false,
    "material": "WallPaint"
   },
   {
    "name": "WallL_3",
    "object": "WallL",
-   "role": "ride_wall",
+   "role": "prop",
    "center": [
     9.8,
     -3.5,
@@ -188,12 +198,13 @@
     13.0
    ],
    "solid": false,
+   "ride": false,
    "material": "WallPaint"
   },
   {
    "name": "WallL_4",
    "object": "WallL",
-   "role": "ride_wall",
+   "role": "prop",
    "center": [
     9.8,
     13.25,
@@ -205,12 +216,13 @@
     13.0
    ],
    "solid": false,
+   "ride": false,
    "material": "WallPaint"
   },
   {
    "name": "WallL_5",
    "object": "WallL",
-   "role": "ride_wall",
+   "role": "prop",
    "center": [
     9.8,
     3.0,
@@ -222,12 +234,13 @@
     2.95
    ],
    "solid": false,
+   "ride": false,
    "material": "WallPaint"
   },
   {
    "name": "WallL_6",
    "object": "WallL",
-   "role": "ride_wall",
+   "role": "prop",
    "center": [
     9.8,
     9.75,
@@ -239,12 +252,13 @@
     10.6
    ],
    "solid": false,
+   "ride": false,
    "material": "WallPaint"
   },
   {
    "name": "WallL_7",
    "object": "WallL",
-   "role": "ride_wall",
+   "role": "prop",
    "center": [
     9.8,
     3.0,
@@ -256,6 +270,7 @@
     13.95
    ],
    "solid": false,
+   "ride": false,
    "material": "WallPaint"
   },
   {

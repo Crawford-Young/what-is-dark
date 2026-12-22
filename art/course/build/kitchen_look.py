@@ -484,8 +484,9 @@ FACE_Y = (math.radians(90), 0, math.radians(180))   # facing +y, back up the gal
 
 box("Floor", (0, (Y0 + Y1) / 2, -0.1), (2 * XB + 0.8, Y0 - Y1, 0.2), M["floor"], "DRESS")
 box("Ceiling", (0, (Y0 + Y1) / 2, CEIL + 0.15), (2 * XB + 0.8, Y0 - Y1, 0.3), M["ceil"], "DRESS")
-box("WallNear", (0, Y0 + 0.2, CEIL / 2), (2 * XB + 0.8, 0.4, CEIL), M["paint"], "PLAY", role="ride_wall")
-box("WallEnd", (0, Y1 - 0.2, CEIL / 2), (2 * XB + 0.8, 0.4, CEIL), M["paint"], "PLAY", role="ride_wall")
+# The room walls are scenery: the void opens holes in them at loops 3 to 5, so nothing may ride them.
+box("WallNear", (0, Y0 + 0.2, CEIL / 2), (2 * XB + 0.8, 0.4, CEIL), M["paint"], "PLAY", role="prop", ride=False)
+box("WallEnd", (0, Y1 - 0.2, CEIL / 2), (2 * XB + 0.8, 0.4, CEIL), M["paint"], "PLAY", role="prop", ride=False)
 
 
 def open_spans(spans, openings):
@@ -507,7 +508,7 @@ def open_spans(spans, openings):
 
 def wall(name, sx, spans):
     bx = [((sx * (XB + 0.2), (ya + yb) / 2, (za + zb) / 2), (0.4, ya - yb, zb - za), 0) for ya, yb, za, zb in spans]
-    return boxes_object(name, bx, [M["paint"]], "PLAY", role="ride_wall")
+    return boxes_object(name, bx, [M["paint"]], "PLAY", role="prop", ride=False)
 
 
 wall("WallR", 1, open_spans([(Y0, Y1, 0.0, CEIL)], HOB_OPENINGS))
