@@ -239,10 +239,12 @@ vec3 stripes(vec3 p) {
 	return pingpong(p[stripe_axis], stripe_period * 0.5) < stripe_width ? color_b : color_a;
 }
 
-// kitchen.pan_base, on Blender object coordinates: wave rings, a heat ring, a scorch noise.
+// kitchen.pan_base, on Blender object coordinates: wave rings about x, a heat ring, a scorch noise.
 vec3 pan_base(vec3 o) {
 	vec3 wp = (o * rings_scale + 0.000001) * 0.999999;
-	float n = length(wp) * 20.0;
+	// The builder leaves the Wave node's rings direction at its default, X: rings about the x axis,
+	// which cross the pan's face as straight bands.
+	float n = length(wp.yz) * 20.0;
 	if (rings_distortion != 0.0) {
 		n += rings_distortion * (fbm(wp, 2.0, 0.5, 2.0) * 2.0 - 1.0);
 	}
