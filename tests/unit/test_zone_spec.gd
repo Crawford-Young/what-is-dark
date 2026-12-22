@@ -401,13 +401,22 @@ func test_the_shipped_kitchen_and_school_sidecars_parse_clean() -> void:
 	assert_false(school.has_line)
 
 
-## The kitchen's materials with a pattern; every other record is a plain colour.
-const KITCHEN_MATERIALS := 73
+## The kitchen's 73 materials: 9 with a pattern, 64 plain colours.
 const KITCHEN_PATTERNS := {
 	"Worktop": "speckle", "WallTile": "tiles", "WallTileEnd": "tiles", "WallPaint": "mottled",
 	"FloorVinyl": "checker", "CalendarPhoto": "stripes", "TeaTowel": "stripes",
 	"TeaTowelFlat": "stripes", "PanBase": "pan_base",
 }
+const KITCHEN_PLAIN := (
+	"BlackPlastic BoardWood Book0 Book1 Book2 Book3 BreadBinEnamel Brushed BurnerBrass "
+	+ "Carcass Card CardCake CardFlame CardIcing CardInk CastIron Ceiling Crisper DarkGlass "
+	+ "Dishcloth Fascia Foil FridgeEnamel FridgeGlow FridgeLiner Gasket GreaseFilter Grille "
+	+ "HallDark HallDoor Handle HoodBulb HoodLED JarRed JuiceCarton LightShade ListPaper "
+	+ "Magnet0 Magnet1 Magnet2 Magnet3 Magnet4 MilkBottle NightOutside OvenClockLED PanHandle "
+	+ "PanNonstick PanOutside Pencil Plinth RackTray RackWire RedPen ShelfGlass Skirting "
+	+ "SpineInk Stainless ToasterRed UnitDoor WashingUp Water WhitePlastic WindowFrame "
+	+ "WindowPane"
+)
 
 
 func test_the_shipped_kitchen_sidecar_is_v2_and_every_record_builds() -> void:
@@ -418,9 +427,12 @@ func test_the_shipped_kitchen_sidecar_is_v2_and_every_record_builds() -> void:
 	if spec.materials == null:
 		return
 	assert_eq(spec.materials.errors, [] as Array[String])
-	assert_eq(spec.materials.materials.size(), KITCHEN_MATERIALS)
-	for material_name in KITCHEN_PATTERNS:
-		assert_true(spec.materials.has(material_name), material_name)
+	var expected := KITCHEN_PATTERNS.keys() + Array(KITCHEN_PLAIN.split(" "))
+	var names := spec.materials.materials.keys()
+	expected.sort()
+	names.sort()
+	assert_eq(expected.size(), 73)
+	assert_eq(names, expected)
 	for material_name in spec.materials.materials:
 		var built := PatternMaterial.build(spec.materials.materials[material_name], spec.materials)
 		assert_not_null(built.shader, material_name)
