@@ -804,7 +804,7 @@ func _traversable(row: Dictionary) -> bool:
 ## that `CourseLegs.successor_allowed` lets answer this leg (#26): its own, the next leg's, and a
 ## later same-heading leg's no higher than a jump, so the floor straight on past a corner — level
 ## or a drop (#30) — is found, and a parallel return, a leg stacked above or a deck beneath
-## never is.
+## never is (`_successor` settles a deck that runs beneath a later leg).
 ## One candidate per surface keeps `sample_count` loop-invariant even though erosion changes
 ## which candidates survive the filters.
 func _spans(
@@ -863,7 +863,9 @@ func _spans(
 ## - abuts/overlaps WITHOUT height abutment → stacked geometry (a catch ledge below, a raised
 ##   lip above): neither an endpoint nor a terminator — skip and keep searching, or the real
 ##   span past the ledge is silently deleted (cold-review finding 1);
-## - clear z gap → the span.
+## - clear z gap → the span, unless the candidate is a deep drop (`CourseLegs.is_deep_drop`):
+##   the nearest of those is the span only when no other floor answers (#30). Where the deck lies
+##   must not decide: tiles or erosion would then hide the level gap, some loops only.
 func _successor(floor_boxes: Array[Dictionary], near: Dictionary) -> Dictionary:
 	var index := -1
 	for j in floor_boxes.size():
@@ -872,6 +874,7 @@ func _successor(floor_boxes: Array[Dictionary], near: Dictionary) -> Dictionary:
 			break
 	if index < 0:
 		return {}
+	var drop := {}
 	for j in range(index + 1, floor_boxes.size()):
 		var far: Dictionary = floor_boxes[j]
 		if not _overlaps(near, far, "x_min", "x_max"):
@@ -885,8 +888,14 @@ func _successor(floor_boxes: Array[Dictionary], near: Dictionary) -> Dictionary:
 			if _faces_meet(near, far):
 				return {}
 			continue
+		if CourseLegs.is_deep_drop(
+			_leg_index, _legs_of(far), float(near["top"]), float(far["top"])
+		):
+			if drop.is_empty():
+				drop = far
+			continue
 		return far
-	return {}
+	return drop
 
 
 ## Face heights are linear in x at fixed z, so the interval over the x overlap is spanned by

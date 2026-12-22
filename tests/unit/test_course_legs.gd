@@ -300,6 +300,16 @@ func test_a_drop_answers_only_from_past_the_corner() -> void:
 	assert_false(_allowed(0, 4, 20.0, 0.0, -31.0), "a drop onto the return leg")
 
 
+func test_only_a_floor_off_the_launch_and_next_legs_is_a_deep_drop() -> void:
+	assert_true(CourseLegs.is_deep_drop(0, [2] as Array[int], 20.0, 0.0))
+	assert_false(CourseLegs.is_deep_drop(0, [0] as Array[int], 20.0, 0.0), "own")
+	assert_false(CourseLegs.is_deep_drop(0, [1, 2] as Array[int], 20.0, 0.0), "next leg")
+	assert_false(
+		CourseLegs.is_deep_drop(0, [2] as Array[int], CourseLaw.JUMP_APEX, 0.0), "a jump's height"
+	)
+	assert_false(CourseLegs.is_deep_drop(0, [2] as Array[int], 0.0, 20.0), "above")
+
+
 const SUCCESSOR_LINE: Array[Vector3] = [
 	Vector3(0, 0, 0), Vector3(0, 0, -30), Vector3(10, 0, -30), Vector3(10, 0, -60),
 	Vector3(20, 0, -60), Vector3(20, 0, 0)

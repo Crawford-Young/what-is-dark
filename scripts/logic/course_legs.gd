@@ -232,7 +232,9 @@ static func corner_surface(rows: Array[Dictionary], at: Vector3) -> String:
 ## the far floor starts (`far_z_max`, its near edge in `leg`'s frame). Past the corner that ends
 ## `leg`, the route has turned away and nothing of the leg is overhead: a drop. Before that corner
 ## the deck lies under the leg, sorts ahead of the leg's own next floor and would replace it. A
-## deck that starts beneath the leg and runs on past the corner counts as beneath.
+## deck that starts beneath the leg and runs on past the corner counts as beneath. A deck past the
+## corner can still run beneath the LATER leg that carries the floor straight on: `is_deep_drop`
+## marks such floors, and the collector lets any other floor win over them.
 static func successor_allowed(
 	legs: Array[Dictionary], leg: int, far_legs: Array[int], near_top: float, far_top: float,
 	far_z_max: float
@@ -241,7 +243,7 @@ static func successor_allowed(
 		return true
 	if far_top - near_top > CourseLaw.JUMP_APEX:
 		return false
-	if near_top - far_top > CourseLaw.JUMP_APEX:
+	if is_deep_drop(leg, far_legs, near_top, far_top):
 		var corner: Vector3 = legs[leg]["end"]
 		if far_z_max > frame_xz(legs[leg], corner.x, corner.z)[1] + CourseLaw.EPS:
 			return false
@@ -250,6 +252,16 @@ static func successor_allowed(
 		if j > leg and int(legs[j]["turns"]) == turns:
 			return true
 	return false
+
+
+## A floor of neither the launch leg nor the next, more than `JUMP_APEX` below the launch: a drop
+## off the route, or a deck running beneath it.
+static func is_deep_drop(
+	leg: int, far_legs: Array[int], near_top: float, far_top: float
+) -> bool:
+	if far_legs.has(leg) or far_legs.has(leg + 1):
+		return false
+	return near_top - far_top > CourseLaw.JUMP_APEX
 
 
 static func _rotate(x: float, z: float, turns: int) -> Array[float]:

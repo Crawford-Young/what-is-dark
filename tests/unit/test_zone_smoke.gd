@@ -758,14 +758,16 @@ func _assert_no_far_end(spans: Dictionary, far: String) -> void:
 
 
 ## Straight on past the corner lies a deck of leg 2, 60 m lower: a drop the player can take, so
-## it is a span. The deck is on leg 2 alone — on leg 0 or 1 it would answer without the rule.
+## it is a span, and the nearest deck answers. Both decks are on leg 2 alone — on leg 0 or 1 they
+## would answer without the rule.
 func test_a_drop_past_a_corner_onto_a_same_heading_deck_is_a_span() -> void:
 	_line([
 		Vector3(3000, 60, 0), Vector3(3000, 60, -50), Vector3(3040, 60, -50),
-		Vector3(3040, 0, -50), Vector3(3040, 0, -90)
+		Vector3(3040, 0, -50), Vector3(3040, 0, -130)
 	])
 	_slab("D_A", Vector2(2995, 3005), Vector2(-55, 0), 60.0)
 	_slab("D_C", Vector2(2990, 3050), Vector2(-90, -70))
+	_slab("D_D", Vector2(2990, 3050), Vector2(-130, -100))
 	var audit := CourseAudit.new(_zone)
 	assert_eq(audit.legs().size(), 3)
 	var spans := await _spans_under_both_methods(audit)
@@ -787,6 +789,66 @@ func test_a_later_leg_running_beneath_never_answers_the_leg_above() -> void:
 	var spans := await _spans_under_both_methods(audit)
 	assert_almost_eq(float(spans.get("B_A>B_B", -1.0)), 10.0, 0.001, str(spans))
 	_assert_no_far_end(spans, "B_L")
+
+
+## Straight on past leg 0's corner: `J_N`, level, on leg 2, from `near_z` back to -120, and a deck
+## 60 m lower on leg 6, one box per entry of `deck_z`. All of them may answer `J_A`; one does.
+func _two_floors_past_a_corner(near_z: float, deck_z: Array[Vector2]) -> CourseAudit:
+	_line([
+		Vector3(3000, 60, 0), Vector3(3000, 60, -30), Vector3(3020, 60, -30),
+		Vector3(3020, 60, -130), Vector3(3060, 60, -130), Vector3(3060, 0, -130),
+		Vector3(3060, 0, 20), Vector3(3020, 0, 20), Vector3(3020, 0, -150)
+	])
+	_slab("J_A", Vector2(2995, 3005), Vector2(-35, 0), 60.0)
+	_slab("J_N", Vector2(3004, 3036), Vector2(-120, near_z), 60.0)
+	for i in deck_z.size():
+		_slab("J_L%d" % i, Vector2(3004, 3036), deck_z[i])
+	var audit := CourseAudit.new(_zone)
+	assert_eq(audit.legs().size(), 7)
+	return audit
+
+
+## The level gap is `J_A`'s span wherever the deck lies: running on under `J_N`, cut into tiles
+## (long floors are built that way), or ending before `J_N` starts.
+func test_a_deck_below_never_hides_the_level_floor_past_the_corner() -> void:
+	var layouts: Array[Array] = [
+		[Vector2(-140, -40)], [Vector2(-50, -40), Vector2(-140, -50)], [Vector2(-50, -40)]
+	]
+	for layout in layouts:
+		for slab in _zone.get_children():
+			if str(slab.name).begins_with("J_"):
+				_zone.remove_child(slab)
+				slab.free()
+		var deck_z: Array[Vector2] = []
+		deck_z.assign(layout)
+		var spans := await _spans_under_both_methods(_two_floors_past_a_corner(-54.0, deck_z))
+		assert_almost_eq(float(spans.get("J_A>J_N", -1.0)), 19.0, 0.001, str(spans))
+		for id in spans:
+			assert_false(str(id).begins_with("J_A>J_L"), "%s %s" % [layout, id])
+
+
+## `J_N` starts over the deck and erodes back past its end. The answer must not switch to the deck
+## between loops: the plateau's gap, the widest one, would go unmeasured.
+func test_erosion_never_switches_the_span_to_the_deck_below() -> void:
+	var audit := _two_floors_past_a_corner(-41.0, [Vector2(-42, -36)] as Array[Vector2])
+	var body := _zone.get_node("J_N") as StaticBody3D
+	var mesh := MeshInstance3D.new()
+	mesh.name = "Mesh"
+	var box := BoxMesh.new()
+	box.size = ((body.get_node("Col") as CollisionShape3D).shape as BoxShape3D).size
+	mesh.mesh = box
+	body.add_child(mesh)
+	body.set_meta("erode_axis", 2)
+	body.set_meta("erode_min", 72.0)
+	body.set_meta("erode_anchor", -1)
+	body.add_to_group("erodable")
+	_zone._cache_erodable()
+	for loop in ErosionLogic.PLATEAU_LOOP + 1:
+		var spans := {}
+		for row in audit.survey_boxes(loop, 0)["spans"] as Array:
+			spans[str(row["id"])] = float(row["span"])
+		var want := 6.0 + 7.0 * ErosionLogic.world_scale(loop)
+		assert_almost_eq(float(spans.get("J_A>J_N", -1.0)), want, 0.001, "loop %d %s" % [loop, spans])
 
 
 ## The drop's mirror: the deck past the corner is 60 m UP, out of any jump's reach.
