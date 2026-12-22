@@ -31,7 +31,7 @@ func test_the_fixture_parses_clean() -> void:
 	var spec := _parse(_fixture())
 	assert_eq(spec.errors, [] as Array[String])
 	assert_eq(spec.lights.size(), 2)
-	assert_eq(spec.nodes.size(), 3)
+	assert_eq(spec.nodes.size(), 4)
 
 
 func test_lamps_are_typed() -> void:
@@ -112,7 +112,7 @@ func test_a_missing_key_is_an_error_not_a_default() -> void:
 		var raw := _fixture()
 		(raw["nodes"][0] as Dictionary).erase(key)
 		assert_string_contains(_joined(raw), "missing \"%s\"" % key)
-		assert_eq(_parse(raw).nodes.size(), 2, "the node is dropped AND reported")
+		assert_eq(_parse(raw).nodes.size(), 3, "the node is dropped AND reported")
 	for key in _fixture()["fade"]:
 		var raw := _fixture()
 		(raw["fade"] as Dictionary).erase(key)
@@ -175,7 +175,7 @@ func test_bad_node_values_are_listed() -> void:
 		var raw := _fixture()
 		raw["nodes"][0][case[0]] = case[1]
 		assert_string_contains(_joined(raw), case[0], "%s = %s" % case)
-		assert_eq(_parse(raw).nodes.size(), 2, "%s = %s" % case)
+		assert_eq(_parse(raw).nodes.size(), 3, "%s = %s" % case)
 
 
 func test_a_duplicate_name_is_an_error() -> void:

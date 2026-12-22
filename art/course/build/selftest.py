@@ -578,6 +578,8 @@ def place_scene(version, scale=1):
     box("Smoke", (0, 0, 22), (2, 2, 2), smoke, "DRESS")
     bpy.data.materials.new("Unused")
     box("Lamp", (0, 0, 30), (1, 1, 1), bpy.data.materials.new("LightM"), "LIGHT")
+    for name in ("Floor", "Swap", "Leaf"):   # a rider can use them, so on v2 they must be solid
+        bpy.data.objects[name]["solid"] = 1.0
     bpy.context.view_layer.update()
     return m
 
@@ -910,7 +912,7 @@ NODE_NAMES = ["Deco", "Floor", "Hinge", "Keep", "Leaf", "Note", "Smoke", "Swap",
 check([r["name"] for r in side.get("nodes", [])] == NODE_NAMES,
       f"a node record per exported object, and none for LIGHT or COURSE, got {err or sorted(nodes)}")
 blank = {"gone_at": None, "solid": False, "light_r": None, "dominant": False}
-for name, change in (("Floor", {}), ("Hinge", {}), ("Note", {}), ("Deco", {"gone_at": 4}),
+for name, change in (("Floor", {"solid": True}), ("Hinge", {}), ("Note", {}), ("Deco", {"gone_at": 4}),
                      ("Smoke", {"gone_at": 0}), ("Keep", {"solid": True, "light_r": ROLL}),
                      ("Veil", {"light_r": 1.0, "dominant": True})):
     want = dict(blank, name=name, **change)
@@ -1155,6 +1157,28 @@ for key, bad in (("wid_core_min", "x"), ("wid_core_max", "x"), ("wid_core_min", 
     _, _, err = sidecar_of()
     check(err is not None and key in err, f"{key} {bad!r} fails the export by name, got {err}")
 
+# a rider never stands on what the fade can open: only a prop or a ceiling with ride=False may be non-solid
+def open_error(role, ride=None, version=2, **props):
+    place_scene(version)
+    kw = {} if ride is None else {"ride": ride}
+    ob = box("Culprit", (0, 0, 25), (1, 1, 1), material("OpenM", C1), "PLAY", role=role, **kw)
+    for key, v in props.items():
+        ob[key] = v
+    bpy.context.view_layer.update()
+    return sidecar_of()[2]
+
+
+for role in sorted(ROLES_TEST | {"ceiling"}):
+    for ride in ((None,) if role == "ride_wall" else (None, False)):
+        free = role in ("prop", "ceiling") and ride is False
+        err = open_error(role, ride)
+        check((err is None) if free else "Culprit_0: must be solid" in (err or ""), f"{role}, ride {ride}: got {err}")
+        err = open_error(role, ride, solid=1.0, gone_at=3)
+        check((err is None) if free else "Culprit_0: must be solid, but Culprit has a gone_at" in (err or ""),
+              f"{role}, ride {ride}, gone at 3: got {err}")
+        check(open_error(role, ride, solid=1.0) is None, f"a solid {role}, ride {ride}, exports")
+        check(open_error(role, ride, version=1) is None, f"v1 draws no fade: a non-solid {role} exports")
+
 # one refusal lists every defect, whichever block it is in
 line_course({"DOOR": None})
 sc = bpy.context.scene
@@ -1224,6 +1248,8 @@ def lopsided_place(version=1, scale=1):
     crate.rotation_euler = (0, 0, math.pi / 2)   # a quarter turn: 1 x 3 on the mesh, 3 x 1 in the world
     crate["wid_boxes"] = json.dumps([{"role": "prop", "center": [-7.0, -2.0, 4.0], "size": [3.0, 1.0, 2.0]}])
     crate["solid"] = 1.0
+    if version == 2:
+        bpy.data.objects["Pad"]["solid"] = bpy.data.objects["Ledge"]["solid"] = 1.0
     board = box("Board", (5.0, 3.0, 6.0), (10.0, 5.0, 1.0), m, "DRESS")
     board.rotation_euler = (0, 0, math.atan2(4, 3))   # cos 0.6, sin 0.8
     board["gone_at"], board["light_r"], board["dominant"] = 3, 0.7, True
@@ -1264,7 +1290,7 @@ LOPSIDED_SIDECAR = {
 # keep them; a lamp's watts go x 4 and its bulb x 2; the fade's lengths x 2, its rates per metre / 2
 LOPSIDED_V2 = {
     "version": 2,
-    "boxes": [dict(b, material="LopsidedM") for b in LOPSIDED_SIDECAR["boxes"]],
+    "boxes": [dict(b, material="LopsidedM", solid=True) for b in LOPSIDED_SIDECAR["boxes"]],
     "pattern_frame": {"origin": [0.0, -2.5, 0.0], "axes": ["-x", "z", "y"]},
     "materials": {"LopsidedM": {   # material()'s defaults on C1
         "pattern": {"kind": "plain", "color": [0.11, 0.12, 0.13]}, "roughness": 0.5, "roughness_pattern": None,
@@ -1279,8 +1305,8 @@ LOPSIDED_V2 = {
     "nodes": [
         {"name": "Board", "gone_at": 3, "solid": False, "light_r": 0.7, "dominant": True},
         {"name": "Crate", "gone_at": None, "solid": True, "light_r": None, "dominant": False},
-        {"name": "Ledge", "gone_at": None, "solid": False, "light_r": None, "dominant": False},
-        {"name": "Pad", "gone_at": None, "solid": False, "light_r": None, "dominant": False}],
+        {"name": "Ledge", "gone_at": None, "solid": True, "light_r": None, "dominant": False},
+        {"name": "Pad", "gone_at": None, "solid": True, "light_r": None, "dominant": False}],
     "fade": dict(WANT_FADE, core_y_m=[-30.0, 8.0], edge_m=[0.0, 2.0, 6.0, 12.0, 20.0, 30.0],
                  edge_noise=dict(WANT_FADE["edge_noise"], scale=0.225), edge_noise_depth_m=8.0, edge_slope=1.5,
                  edge_dark_m=8.0, hole_noise=dict(WANT_FADE["hole_noise"], scale=0.275)),

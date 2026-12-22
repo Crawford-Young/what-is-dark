@@ -120,3 +120,17 @@ func test_a_box_is_cut_into_enough_steps_on_each_axis() -> void:
 		assert_lte(box.size[k] / (cuts[k] + 1), MeshSplit.WIDEST * near / sqrt(2.0) + 1e-5, "axis %d" % k)
 	assert_eq(cuts.y, 0, "half a metre is small enough")
 	assert_eq(MeshSplit.box_cuts(box, [] as Array[Vector3]), Vector3i.ZERO)
+
+
+## Halfway between two unit normals lies a shorter vector: shaded with, it would dim the cut wall.
+func test_a_cut_normal_is_still_a_unit_vector() -> void:
+	var arrays := _wall()
+	arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array(
+		[Vector3.LEFT, Vector3.RIGHT, Vector3.BACK, Vector3.BACK]
+	)
+	arrays[Mesh.ARRAY_NORMAL][0] = Vector3(-1, 0, 1).normalized()
+	arrays[Mesh.ARRAY_NORMAL][1] = Vector3(1, 0, 1).normalized()
+	var normals: PackedVector3Array = _split(arrays)[Mesh.ARRAY_NORMAL]
+	assert_gt(normals.size(), 4)
+	for normal in normals:
+		assert_almost_eq(normal.length(), 1.0, 1e-5)

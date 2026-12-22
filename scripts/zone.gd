@@ -220,9 +220,10 @@ func _build_path() -> void:
 
 
 func _build_fade(patterns: Dictionary) -> void:
-	var room := AABB(_zone.boxes[0]["center"], Vector3.ZERO)
+	var room := AABB()
 	for box in _zone.boxes:
-		room = room.merge(AABB(box["center"] - box["size"] / 2.0, box["size"]))
+		var bounds := AABB(box["center"] - box["size"] / 2.0, box["size"])
+		room = room.merge(bounds) if room.has_volume() else bounds
 	_fade = ZoneFade.new(
 		_zone.fade, _zone.materials, patterns, _drawn_objects(), room.size.length()
 	)
@@ -232,8 +233,8 @@ func _build_fade(patterns: Dictionary) -> void:
 
 
 ## The meshes that draw each object the fade names: its art, or the boxes redrawn for a stripped one.
-## An empty (a door's pivot) draws nothing and needs none. An object the art lacks would sit out the
-## fade in silence, so it is reported.
+## An empty (a door's pivot) draws nothing and needs none, if its record asks nothing of it. An object
+## the art lacks, has twice, or has as no mesh would sit out the fade in silence, so it is reported.
 func _drawn_objects() -> Dictionary[String, Array]:
 	var boxes: Dictionary[String, Array] = {}
 	for box in _zone.boxes:
@@ -244,13 +245,24 @@ func _drawn_objects() -> Dictionary[String, Array]:
 	var drawn: Dictionary[String, Array] = {}
 	for record in _zone.fade.nodes:
 		var object: String = record["name"]
-		var node := art.find_child(object.validate_node_name(), true, false) if art else null
+		var found: Array[Node] = []
+		if art:
+			found = art.find_children(object.validate_node_name(), "", true, false)
 		if boxes.has(object):
 			drawn[object] = boxes[object]
-		elif node is MeshInstance3D:
-			drawn[object] = [node]
-		elif node == null:
+		elif found.is_empty():
 			push_error("%s: the fade names %s, which the art lacks" % [name, object])
+		elif found.size() > 1:
+			push_error(
+				"%s: the fade names %s, which the art has %d of" % [name, object, found.size()]
+			)
+		elif found[0] is MeshInstance3D:
+			drawn[object] = found
+		elif record["dominant"] or record["gone_at"] != null or record["light_r"] != null:
+			push_error(
+				"%s: the fade names %s, which the art has as a %s"
+				% [name, object, found[0].get_class()]
+			)
 	return drawn
 
 
@@ -270,7 +282,9 @@ func _cut_for_shadows() -> void:
 	for light in _zone.fade.lights:
 		if light["kind"] == "area":
 			lamps.append(light["position"])
-	for node in get_node(ART_NODE).find_children("*", "MeshInstance3D", true, false):
+	var art := get_node_or_null(ART_NODE)
+	var meshes := art.find_children("*", "MeshInstance3D", true, false) if art else []
+	for node in meshes:
 		var drawn := node as MeshInstance3D
 		if drawn.visible:
 			drawn.mesh = _cut_mesh(drawn.mesh, _place_of(drawn), lamps)

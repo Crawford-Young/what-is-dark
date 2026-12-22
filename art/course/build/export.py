@@ -31,7 +31,8 @@ radii: the scene's real values, so Godot never needs the scale). It fails the ex
 schema cannot say (only rectangle area and point lamps, unscaled and of some size, with every
 LAMP_SETTINGS, LAMP_CYCLES and LAMP_RAYS entry, light linking and the lamp's own nodes at Blender's
 default), a lamp outside LIGHT or in an exported collection too, a lamp with no light_r or energy0, a
-solid or dominant that is no true/false, two names Godot's import would make one, an energy0 that is negative or not finite, a light_r outside 0..1, a gone_at that is no
+solid or dominant that is no true/false, two names Godot's import would make one, an energy0 that is negative
+or not finite, a light_r outside 0..1, a gone_at that is no
 loop number, or a scene with no core range or exposure0. light_r and the tables are written
 unrounded, because a lamp dies on a strict light_r < dead.
 
@@ -458,6 +459,23 @@ def light_records(top):
     return found, errors + _import_name_errors(r["name"] for r in found)
 
 
+def _open_errors(records, play):
+    """The fade opens see-through holes in whatever is not solid, and a gone_at takes the object away: a box
+    a rider can stand on or ride may have neither. Only a prop or a ceiling with ride=False may. Godot's
+    ZoneSpec holds the same rule; there a box and its node could also disagree, here both read one prop."""
+    errors = []
+    for name, r in records:
+        ob = play[name.rsplit("_", 1)[0]]
+        if r.get("ride") is False and r.get("role") in NOT_RIDDEN:
+            continue
+        if not ob.get("solid"):
+            errors.append(f"{name}: must be solid: a rider can use a {r.get('role')}, and the fade would open "
+                          f"holes in it (a prop or ceiling with ride=False may)")
+        if ob.get("gone_at") is not None:
+            errors.append(f"{name}: must be solid, but {ob.name} has a gone_at")
+    return errors
+
+
 def node_records():
     """(records, errors): what apply_loop reads off each exported object, by its glb node name."""
     found, errors = [], []
@@ -550,6 +568,8 @@ def build_sidecar(place, play, records):
         nodes, node_errors = node_records()
         fade, fade_errors = fade_record()
         errors += material_errors + box_errors + light_errors + node_errors + fade_errors
+    if version == 2:
+        errors += _open_errors(records, play)
     if errors:
         raise ExportError("\n  ".join(errors))
     boxes = []
