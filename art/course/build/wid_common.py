@@ -67,7 +67,8 @@ EXPOSURE_LIFT = [0.0, 0.05, 0.15, 0.3, 0.45, 0.6]
 EXPOSURE0 = -0.6           # the shipped exposure, in stops
 
 # The fade's fixed numbers. _fade_group and apply_loop run on them and export.py writes them to
-# sidecar v2's `fade` (#24), so Godot never retypes one.
+# sidecar v2's `fade` (#24), so Godot never retypes one. Metres and per-metre rates (these and EDGE) are
+# the school's: fade_lengths() brings them to the place's scale. Shares, stops and noise units never scale.
 LAMP_DIM = 0.3             # share of a lamp's energy lost at full desat
 VALUE_DIM = 0.35           # share of a surface's value lost at full desat
 EMISSION_DIM = 0.4         # share of an emission lost at full desat
@@ -192,6 +193,18 @@ def place_scale():
     return bpy.context.scene.get("wid_scale", 1.0)
 
 
+def fade_lengths():
+    """The fade's lengths and per-metre rates at the place's scale, in the room's metres, by their
+    sidecar `fade` key: what _fade_group and apply_loop run on, and what export.py writes."""
+    S = place_scale()
+    return {"edge_m": [e * S for e in EDGE],
+            "edge_noise": dict(EDGE_NOISE, scale=EDGE_NOISE["scale"] / S),
+            "edge_noise_depth_m": EDGE_NOISE_DEPTH * S,
+            "edge_slope": EDGE_SLOPE / S,
+            "edge_dark_m": EDGE_DARK_DEPTH * S,
+            "hole_noise": dict(HOLE_NOISE, scale=HOLE_NOISE["scale"] / S)}
+
+
 def doors(length, pitch):
     """Door (or drawer) fronts along a run of `length` m, `pitch` school-scale metres apart:
     (count, width), at least one."""
@@ -236,7 +249,7 @@ def _fade_group():
     io.new_socket("Alpha", in_out="OUTPUT", socket_type="NodeSocketFloat")
     io.new_socket("Emission", in_out="OUTPUT", socket_type="NodeSocketFloat")
     N, L = ng.nodes, ng.links
-    S = place_scale()   # the void bite, its noise and its scorch are in the room's metres
+    at = fade_lengths()   # the void bite, its noise and its scorch are in the room's metres
     gi = N.new("NodeGroupInput")
     go = N.new("NodeGroupOutput")
 
@@ -289,16 +302,15 @@ def _fade_group():
     lo = math("ADD", attr("wid_core_min"), e)
     hi = math("SUBTRACT", attr("wid_core_max"), e)
     past = math("MAXIMUM", math("MAXIMUM", math("SUBTRACT", lo, y), math("SUBTRACT", y, hi)), 0.0)
-    v = math("SUBTRACT", past, math("MULTIPLY", noise_fac(dict(EDGE_NOISE, scale=EDGE_NOISE["scale"] / S)),
-                                      EDGE_NOISE_DEPTH * S))
-    edge_alpha = math("SUBTRACT", 1.0, math("MULTIPLY", v, EDGE_SLOPE / S, clamp=True))
+    v = math("SUBTRACT", past, math("MULTIPLY", noise_fac(at["edge_noise"]), at["edge_noise_depth_m"]))
+    edge_alpha = math("SUBTRACT", 1.0, math("MULTIPLY", v, at["edge_slope"], clamp=True))
     # holes: a second, finer noise under a per-loop threshold; memory objects keep whole
-    above = math("SUBTRACT", noise_fac(dict(HOLE_NOISE, scale=HOLE_NOISE["scale"] / S)), attr("wid_holes"))
+    above = math("SUBTRACT", noise_fac(at["hole_noise"]), attr("wid_holes"))
     hole_alpha = math("MAXIMUM", math("MULTIPLY", above, HOLE_SLOPE, clamp=True), gi.outputs["Memory"])
     rim = math("ADD", RIM_FLOOR, math("MULTIPLY", math("MULTIPLY", above, RIM_SLOPE, clamp=True), 1.0 - RIM_FLOOR))
     rim = math("MAXIMUM", math("MAXIMUM", rim, gi.outputs["Memory"]), solid)  # no scorch on what you ride
     alpha = math("MAXIMUM", math("MULTIPLY", edge_alpha, hole_alpha), solid)
-    darken = math("SUBTRACT", 1.0, math("MULTIPLY", math("DIVIDE", past, EDGE_DARK_DEPTH * S, clamp=True), EDGE_DARK))
+    darken = math("SUBTRACT", 1.0, math("MULTIPLY", math("DIVIDE", past, at["edge_dark_m"], clamp=True), EDGE_DARK))
     darken = math("MULTIPLY", darken, rim)
     col = N.new("ShaderNodeMix")
     col.data_type = "RGBA"
@@ -625,7 +637,7 @@ def apply_loop(n):
     sc["wid_desat"] = DESAT[n]
     sc["wid_mem_desat"] = MEM_DESAT[n]
     S = place_scale()
-    sc["wid_edge"] = EDGE[n] * S   # metres the void bites in from the core's ends
+    sc["wid_edge"] = fade_lengths()["edge_m"][n]   # metres the void bites in from the core's ends
     sc["wid_holes"] = HOLES[n]
     haze = sc.get("wid_haze", 1.0)  # places that never call set_haze keep the tables as tuned
     sc.world.node_tree.nodes["Fog"].inputs["Density"].default_value = SCATTER[n] * haze / S

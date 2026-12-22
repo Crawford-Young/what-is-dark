@@ -232,14 +232,15 @@ section("scale reset", lambda: check("wid_scale" not in reset_scene("SelfTestBac
 
 # ---- sidecar v2 materials (#24): pattern tags, material() records, build_sidecar v2
 def same(a, b):
-    """Equal JSON values, numbers to float32 precision (node sockets store floats)."""
+    """Equal JSON values, numbers to float32 precision (node sockets store floats): six digits of b,
+    so a small number is held as tightly as a large one."""
     if isinstance(b, dict):
         return isinstance(a, dict) and set(a) == set(b) and all(same(a[k], b[k]) for k in b)
     if isinstance(b, (list, tuple)):
         return isinstance(a, (list, tuple)) and len(a) == len(b) and all(map(same, a, b))
     if isinstance(b, bool) or b is None or isinstance(b, str):
         return type(a) is type(b) and a == b
-    return type(a) in (int, float) and abs(a - b) <= 1e-6
+    return type(a) in (int, float) and abs(a - b) <= 1e-6 * max(abs(b), 1e-3)
 
 
 def rec_of(m):
@@ -524,12 +525,13 @@ check(SETS_V2.search(kitchen_src) is not None, 'kitchen.py sets the scene prop w
 check(SETS_V2.search(source("school.py")) is None, "school.py stays on sidecar v1")
 
 
-def place_scene(version):
+def place_scene(version, scale=1):
     """Floor (two materials), the same with records listed against mesh order, an explicit collider,
-    DRESS and MEMORY surfaces (mesh and text), the hand-built Smoke, and record-less bystanders."""
-    sc = reset_scene("SelfTestPlace")
+    DRESS and MEMORY surfaces (mesh and text), the hand-built Smoke, and record-less bystanders. The core grows with the
+    scale, the boxes keep their metres."""
+    sc = reset_scene("SelfTestPlace", scale=scale)
     sc["wid_line"] = False
-    set_core(-40.0, 12.0)
+    set_core(-40.0 * scale, 12.0 * scale)
     if "wid_sidecar" in sc:
         del sc["wid_sidecar"]
     if version is not None:
@@ -724,9 +726,9 @@ def by_name(records):
     return {r["name"]: r for r in records or []}
 
 
-def fixed_place():
+def fixed_place(scale=1):
     """place_scene without Swap: apply_loop re-erodes it by record order, which its shuffled records break."""
-    place_scene(2)
+    place_scene(2, scale)
     bpy.data.objects.remove(bpy.data.objects["Swap"])
 
 
@@ -881,6 +883,18 @@ WANT_FADE = {
 }
 fade = (side or {}).get("fade")
 check(same(fade, WANT_FADE), f"the fade record, got {err or fade}")
+# the same at 100 times the school (#26): room metres x 100, per metre / 100, ratios and stops as they were
+FADE_AT_100 = {
+    "edge_m": [0.0, 100.0, 300.0, 600.0, 1000.0, 1500.0], "core_y_m": [-4000.0, 1200.0],
+    "edge_noise": dict(WANT_FADE["edge_noise"], scale=0.0045), "hole_noise": dict(WANT_FADE["hole_noise"], scale=0.0055),
+    "edge_noise_depth_m": 400.0, "edge_slope": 0.03, "edge_dark_m": 400.0,
+}
+place_scene(2, 100)
+_, side, err = sidecar_of()
+got = (side or {}).get("fade") or {}
+for key, want in {**WANT_FADE, **FADE_AT_100}.items():
+    check(same(got.get(key), want), f"S=100: the fade's {key} is {want}, got {err or got.get(key)}")
+place_scene(2)
 check((fade or {}).get("dead") == WANT_FADE["dead"], "dead is exported unrounded: light_r < dead is strict")
 bpy.context.scene["wid_exposure0"] = -1.25
 got = ((sidecar_of()[1] or {}).get("fade") or {}).get("exposure0")
@@ -903,11 +917,18 @@ RETUNED = {
     "HOLE_NOISE": ("hole_noise", {"scale": 1.7, "detail": 4.0, "roughness": 0.3, "lacunarity": 1.6, "distortion": 0.4}),
     "HOLE_SLOPE": ("hole_slope", 5.0), "RIM_SLOPE": ("rim_slope", 1.9), "RIM_FLOOR": ("rim_floor", 0.35),
 }
+# the retune at 100 times the school, worked out by hand; what is missing here is the same at any scale
+RETUNED_AT_100 = {
+    "edge_m": [50.0, 150.0, 250.0, 450.0, 800.0, 1200.0],
+    "edge_noise": {"scale": 0.007, "detail": 3.0, "roughness": 0.2, "lacunarity": 2.5, "distortion": 0.9},
+    "edge_noise_depth_m": 300.0, "edge_slope": 0.004, "edge_dark_m": 900.0,
+    "hole_noise": {"scale": 0.017, "detail": 4.0, "roughness": 0.3, "lacunarity": 1.6, "distortion": 0.4},
+}
 NOISE_SOCKETS = ("Scale", "Detail", "Roughness", "Lacunarity", "Distortion")
 
 
 def noise_key(values):
-    return tuple(round(v, 5) for v in values)
+    return tuple(f"{v:.5g}" for v in values)   # digits, not decimals: a scale of 0.0045 keeps its own
 
 
 def drawn(ob, y, noises, memory, emission):
@@ -964,10 +985,11 @@ def said(f, rec, n, y, edge_noise, hole_noise, memory, emission):
             (not dead) * emission * (1 - desat * f["emission_dim"]) * gain * dark]
 
 
-def check_fade(what):
-    """Build a place on wid_common's current numbers: at every loop, what apply_loop and WID_Fade do in
-    Blender is what the sidecar says. Returns the sidecar's fade."""
-    fixed_place()
+def check_fade(what, scale=1, watts900=900.0, bulb_m=0.1):
+    """Build a place on wid_common's current numbers, at `scale`: at every loop, what apply_loop and
+    WID_Fade do in Blender is what the sidecar says. watts900 and bulb_m are a 900 W lamp and a 0.1 m
+    bulb at that scale. Returns the sidecar's fade."""
+    fixed_place(scale)
     sc = bpy.context.scene
     sc["wid_exposure0"] = -1.25
     glow_ = material("Practical", C1, emission=3.0, practical=True)
@@ -986,17 +1008,24 @@ def check_fade(what):
     if err is not None:
         check(False, f"{what}: the place exports, got {err}")
         return {}
-    f, nodes = side["fade"], by_name(side["nodes"])
+    f, nodes, lights = side["fade"], by_name(side["nodes"]), by_name(side["lights"])
+    # a lamp's object is scaled already, so the record is the object's; an area lamp's size is room metres
+    got = {name: [lights[name].get(k) for k in ("energy0_w", "radius_m", "size_m")] for name in ("Kept", "Bright")}
+    want = {"Kept": [watts900, None, [1.0, 1.0]], "Bright": [watts900, bulb_m, None]}
+    check(same(got, want), f"{what}: [energy0_w, radius_m, size_m] of its lamps are {want}, got {got}")
     rng = random.Random(4)
     for n in range(PLATEAU_LOOP + 1):
         apply_loop(n)
         got = sc.view_settings.exposure
         check(near([got], [f["exposure0"] + f["exposure_lift"][n]]), f"{what}, loop {n}: exposure {got}")
+        got = sc["wid_edge"]
+        check(same(f["edge_m"][n], got), f"{what}, loop {n}: edge_m {f['edge_m'][n]}, the scene's {got}")
         for rec in side["lights"]:
             ob = bpy.data.objects[rec["name"]]
             watts = rec["energy0_w"] * (1 - f["lamp_dim"] * f["desat"][n]) * (
                 f["dominant_gain"][n] if rec["dominant"] else 1.0)
-            check(abs(ob.data.energy - watts) < 1e-3, f"{what}, loop {n}: {ob.name} at {ob.data.energy} W, not {watts}")
+            check(abs(ob.data.energy - watts) <= 1e-6 * watts,
+                  f"{what}, loop {n}: {ob.name} at {ob.data.energy} W, not {watts}")
             check(ob.hide_render == (rec["light_r"] < f["dead"][n]),
                   f"{what}, loop {n}: {ob.name} hidden {ob.hide_render}")
         check(bpy.data.objects["Deco"].hide_render == (n >= nodes["Deco"]["gone_at"]), f"{what}, loop {n}: gone_at")
@@ -1004,7 +1033,7 @@ def check_fade(what):
         check(near([got], [3.0 * (1 - f["dead"][n])]), f"{what}, loop {n}: a practical glow emits {got}")
         for name in ("Deco", "Keep", "Veil"):
             for i in range(120):
-                y = rng.uniform(f["core_y_m"][0] - 6.0, f["core_y_m"][1] + 6.0)
+                y = rng.uniform(sc["wid_core_min"] - 6.0 * scale, sc["wid_core_max"] + 6.0 * scale)
                 edge_n, hole_n, memory, emission = rng.random(), rng.random(), i % 2, rng.uniform(0.5, 4.0)
                 noises = {noise_key(f[k][s.lower()] for s in NOISE_SOCKETS): v
                           for k, v in (("edge_noise", edge_n), ("hole_noise", hole_n))}
@@ -1017,15 +1046,20 @@ def check_fade(what):
     return f
 
 
-# the sidecar says what Blender does, on the shipped numbers and on a full retune of them
+# the sidecar says what Blender does, on the shipped numbers and on a full retune of them, at the school's
+# scale and at 100 times it
+AT_100 = {"scale": 100, "watts900": 9000000.0, "bulb_m": 10.0}   # watts x 100 squared
 check_fade("shipped")
+check_fade("shipped, S=100", **AT_100)
 shipped = {name: globals().get(name) for name in RETUNED}
 check(all(shipped[name] not in (None, v) for name, (_, v) in RETUNED.items()), f"every number moves, from {shipped}")
 globals().update({name: v for name, (_, v) in RETUNED.items()})
-fade = check_fade("retuned")
+fade, fade_100 = check_fade("retuned"), check_fade("retuned, S=100", **AT_100)
 globals().update(shipped)
 for name, (key, v) in RETUNED.items():
     check(fade.get(key) == v, f"{name} retuned to {v} reaches the sidecar's {key}, got {fade.get(key)}")
+    v = RETUNED_AT_100.get(key, v)
+    check(same(fade_100.get(key), v), f"{name} retuned, S=100: the sidecar's {key} is {v}, got {fade_100.get(key)}")
 
 for what, ends in (("no core", {}), ("half a core", {"wid_core_min": -40.0}),
                    ("a backwards core", {"wid_core_min": 5.0, "wid_core_max": -5.0})):
@@ -1102,9 +1136,10 @@ else:
 # ---- export_main end to end, on a place with no symmetry to hide behind. Every expected number below is
 # worked out by hand from the Blender one beside it: Godot = (-bx, bz - 2.5, by), the spawn's slab topping
 # out at 2.5. Never compute one with the exporter's own helpers.
-def lopsided_place():
-    sc = reset_scene("SelfTestLopsided")   # which keeps the scene props of the scenes before it
-    sc["wid_line"], sc["wid_sidecar"] = True, 1
+def lopsided_place(version=1, scale=1):
+    sc = reset_scene("SelfTestLopsided", scale=scale)   # which keeps the scene props of the scenes before it
+    sc["wid_line"], sc["wid_sidecar"] = True, version
+    set_core(-30.0, 8.0)
     m = material("LopsidedM", C1)
     box("Pad", (2.0, -4.0, 2.25), (3.0, 5.0, 0.5), m, "PLAY", role="marker_floor")
     boxes_object("Ledge", [((-4.0, -9.0, 1.0), (2.0, 6.0, 1.0), 0, {"erode": (0, 0.75, 1)}),
@@ -1116,6 +1151,10 @@ def lopsided_place():
     crate["solid"] = 1.0
     board = box("Board", (5.0, 3.0, 6.0), (10.0, 5.0, 1.0), m, "DRESS")
     board.rotation_euler = (0, 0, math.atan2(4, 3))   # cos 0.6, sin 0.8
+    board["gone_at"], board["light_r"], board["dominant"] = 3, 0.7, True
+    panel = area_lamp("Panel", (3.0, -7.0, 9.0), (2.0, 5.0), 50.0, (0.75, 0.5, 0.25), keep=True)
+    panel.rotation_euler = (math.pi / 2, 0, math.atan2(4, 3))   # stood up, facing Blender (-0.8, 0.6, 0)
+    point_lamp("Bulb", (-6.0, 1.0, 3.0), 10.0, (1.0, 0.5, 0.25), radius=0.15)["light_r"] = 0.4
     cu = bpy.data.curves.new("LINE", "CURVE")
     cu.dimensions = "3D"
     sp = cu.splines.new("POLY")
@@ -1146,6 +1185,31 @@ LOPSIDED_SIDECAR = {
     "door_progress": 13.5,     # legs of 4 and 6, then y -6 to -9.5
     "fall_y": -7.0,            # the Ledge's top 1.5, less 2.5, less 6
     "fall_depth": 6.0}
+# the same place as a v2 at twice the school's scale. Its boxes, line, core and lamp sizes are room metres and
+# keep them; a lamp's watts go x 4 and its bulb x 2; the fade's lengths x 2, its rates per metre / 2
+LOPSIDED_V2 = {
+    "version": 2,
+    "boxes": [dict(b, material="LopsidedM") for b in LOPSIDED_SIDECAR["boxes"]],
+    "pattern_frame": {"origin": [0.0, -2.5, 0.0], "axes": ["-x", "z", "y"]},
+    "materials": {"LopsidedM": {   # material()'s defaults on C1
+        "pattern": {"kind": "plain", "color": [0.11, 0.12, 0.13]}, "roughness": 0.5, "roughness_pattern": None,
+        "bump": None, "metallic": 0.0, "coat": 0.0, "coat_roughness": 0.03, "transmission": 0.0, "emission": 0.0,
+        "emission_color": [0.11, 0.12, 0.13], "memory": False, "practical": False, "detail": None}},
+    "lights": [
+        {"name": "Bulb", "kind": "point", "position": [6.0, 0.5, 1.0], "energy0_w": 40.0, "color": [1.0, 0.5, 0.25],
+         "light_r": 0.4, "dominant": False, "radius_m": 0.3},
+        {"name": "Panel", "kind": "area", "position": [-3.0, 6.5, -7.0], "energy0_w": 200.0,
+         "color": [0.75, 0.5, 0.25], "light_r": 1.0, "dominant": True, "size_m": [2.0, 5.0],
+         "direction": [0.8, 0.0, 0.6], "up": [0.0, 1.0, 0.0]}],
+    "nodes": [
+        {"name": "Board", "gone_at": 3, "solid": False, "light_r": 0.7, "dominant": True},
+        {"name": "Crate", "gone_at": None, "solid": True, "light_r": None, "dominant": False},
+        {"name": "Ledge", "gone_at": None, "solid": False, "light_r": None, "dominant": False},
+        {"name": "Pad", "gone_at": None, "solid": False, "light_r": None, "dominant": False}],
+    "fade": dict(WANT_FADE, core_y_m=[-30.0, 8.0], edge_m=[0.0, 2.0, 6.0, 12.0, 20.0, 30.0],
+                 edge_noise=dict(WANT_FADE["edge_noise"], scale=0.225), edge_noise_depth_m=8.0, edge_slope=1.5,
+                 edge_dark_m=8.0, hole_noise=dict(WANT_FADE["hole_noise"], scale=0.275)),
+}
 # node name -> translation, rotation (x, y, z, w; the 180 degree turn plus the object's own), and vertices
 LOPSIDED_GLB = {
     "Pad": ([-2.0, -0.25, -4.0], [0.0, 1.0, 0.0, 0.0],
@@ -1193,6 +1257,7 @@ def _export_main():
     with tempfile.TemporaryDirectory() as tmp:
         # the exporter finds the repo from BUILD and the place from the .blend's name: point both at tmp
         exporter = {"BUILD": os.path.join(tmp, "art", "course", "build")}
+        exec(source("wid_common.py"), exporter)   # one namespace, as run.py has it
         exec(source("export.py"), exporter)
         for d in ("art/course", "assets/course", "data/course", "scripts/logic"):
             os.makedirs(os.path.join(tmp, d))
@@ -1226,24 +1291,37 @@ def _export_main():
               f"a refused export writes nothing, got {({k: len(v) for k, v in files.items()})} bytes")
 
         lopsided_place()
-        said, files = export()
+        v1 = export()
+        for name in (glb, side):
+            with open(os.path.join(tmp, name), "wb") as f:
+                f.write(b"stale")
+        lopsided_place(2, scale=2)
+        v2 = export()
+    _check_files(*v1, glb, side, LOPSIDED_SIDECAR)
+    _check_files(*v2, glb, side, {**LOPSIDED_SIDECAR, **LOPSIDED_V2})
+
+
+def _check_files(said, files, glb, side, want_side):
+    """What one export_main run wrote: want_side, and the lopsided place's meshes."""
+    v = f"v{want_side['version']}"
     check(said is None and set(files) == {glb, side}, f"a valid place exports its two files, got {said}, {set(files)}")
     check(files[side] != b"stale", "export_main writes a fresh sidecar")
     check(files[glb][:4] == b"glTF", f"export_main writes a fresh glb over a stale one, got {files[glb][:8]}")
     written = json.loads(files[side]) if files[side] != b"stale" else {}
-    check(set(written) == set(LOPSIDED_SIDECAR), f"the sidecar's keys, got {sorted(written)}")
-    for key, want in LOPSIDED_SIDECAR.items():
+    check(set(written) == set(want_side), f"the {v} sidecar's keys, got {sorted(written)}")
+    for key, want in want_side.items():
         got = written.get(key)
         if key == "boxes":   # only the boxes that differ
             got = got or []
             want, got = [w for w in want if w not in got], [g for g in got if g not in want]
-            check(want == got == [], f"sidecar boxes: want {want}, got {got}")
+            check(want == got == [], f"{v} sidecar boxes: want {want}, got {got}")
         else:
-            check(got == want, f"sidecar {key}: want {want}, got {got}")
+            check(got == want, f"{v} sidecar {key}: want {want}, got {got}")
     if files[glb][:4] != b"glTF":
         return
     drawn = glb_meshes(files[glb])
     check(set(drawn) == set(LOPSIDED_GLB), f"the glb's meshes, got {sorted(drawn)}")
+    check("nodes" not in written or set(by_name(written["nodes"])) == set(drawn), f"{v}: a node record per glb mesh")
     for name in set(drawn) & set(LOPSIDED_GLB):
         (t, q, verts), (want_t, want_q, want_verts) = drawn[name], LOPSIDED_GLB[name]
         check(near(t, want_t, 1e-5), f"glb {name}: node at {want_t}, got {t}")

@@ -26,11 +26,13 @@ pattern_frame maps a Godot point back into it.
 
 v2 also carries the per-loop fade: `lights` (every lamp in LIGHT, at its loop-0 energy0), `nodes`
 (the fade's props of every exported object, by glb node name) and `fade` (wid_common's tables and
-constants). It fails the export on a lamp the schema cannot say (only rectangle area and point
-lamps, unscaled, with every LAMP_SETTINGS entry and the lamp's own nodes at Blender's default), a
-lamp outside LIGHT, a lamp with no light_r or energy0, an energy0 that is negative or not finite, a
-light_r outside 0..1, a gone_at that is no loop number, or a scene with no core range or exposure0.
-light_r and the tables are written unrounded, because a lamp dies on a strict light_r < dead.
+constants, its lengths and per-metre rates at the place's scale, like the lamps' watts and bulb
+radii: the scene's real values, so Godot never needs the scale). It fails the export on a lamp the
+schema cannot say (only rectangle area and point lamps, unscaled, with every LAMP_SETTINGS entry
+and the lamp's own nodes at Blender's default), a lamp outside LIGHT, a lamp with no light_r or
+energy0, an energy0 that is negative or not finite, a light_r outside 0..1, a gone_at that is no
+loop number, or a scene with no core range or exposure0. light_r and the tables are written
+unrounded, because a lamp dies on a strict light_r < dead.
 
 Frame. Godot = (-bx, bz - top, by), with top = the top of the PLAY box the SPAWN stands on. That
 is a turn of 180 degrees about the vertical plus a drop, not a mirror, so the glb gets the same
@@ -437,8 +439,10 @@ def node_records():
 
 
 def fade_record():
-    """(record, errors): the numbers behind _fade_group and apply_loop, wid_common's own."""
+    """(record, errors): the numbers behind _fade_group and apply_loop, wid_common's own. Lengths and
+    per-metre rates are the scene's at its scale (fade_lengths), so Godot never needs the scale."""
     sc = bpy.context.scene
+    at = fade_lengths()
     core = [sc.get("wid_core_min"), sc.get("wid_core_max")]
     exposure0 = sc.get("wid_exposure0")
     errors = []
@@ -446,13 +450,14 @@ def fade_record():
         errors.append(f"the scene's core range (wid_core_min, wid_core_max) is {core}: call set_core(y_min, y_max)")
     if not _is_number(exposure0):
         errors.append(f"the scene's wid_exposure0 is {exposure0!r}, not a number of stops (reset_scene() sets it)")
-    return {"desat": DESAT, "mem_desat": MEM_DESAT, "edge_m": EDGE, "dead": DEAD, "holes": HOLES,
+    return {"desat": DESAT, "mem_desat": MEM_DESAT, "edge_m": at["edge_m"], "dead": DEAD, "holes": HOLES,
             "dominant_gain": DOMINANT_GAIN, "exposure_lift": EXPOSURE_LIFT,
             "exposure0": exposure0, "core_y_m": core,
             "lamp_dim": LAMP_DIM, "value_dim": VALUE_DIM, "emission_dim": EMISSION_DIM,
-            "edge_noise": EDGE_NOISE, "edge_noise_depth_m": EDGE_NOISE_DEPTH, "edge_slope": EDGE_SLOPE,
-            "edge_dark_m": EDGE_DARK_DEPTH, "edge_dark": EDGE_DARK,
-            "hole_noise": HOLE_NOISE, "hole_slope": HOLE_SLOPE,
+            "edge_noise": at["edge_noise"], "edge_noise_depth_m": at["edge_noise_depth_m"],
+            "edge_slope": at["edge_slope"],
+            "edge_dark_m": at["edge_dark_m"], "edge_dark": EDGE_DARK,
+            "hole_noise": at["hole_noise"], "hole_slope": HOLE_SLOPE,
             "rim_slope": RIM_SLOPE, "rim_floor": RIM_FLOOR}, errors
 
 
