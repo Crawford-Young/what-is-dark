@@ -64,6 +64,10 @@ the pursuit (`void_logic.gd`) owns pressure.
 The memory object holds on longest because it is what the runner keeps. At plateau the
 place is outlines in the dark, and the one thing in colour is the thing they never put down.
 
+Blender and Godot play the same fade from the same tables (#24): the builder's scene through
+`apply_loop`, the game through the sidecar. The game falls short of Blender's picture in haze,
+bloom, see-through glass and bounced light; the pipeline section of `CLAUDE.md` lists it all.
+
 ---
 
 ## 1 · Distraction: School corridors
