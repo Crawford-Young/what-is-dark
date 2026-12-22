@@ -32,6 +32,7 @@ const DEPLOY_GAP := 35.0  ## void length of a deploy lane (GateNode.gap_length)
 const BLOCKS_DISTANCE := 30.0  ## blocks lanes' approach distance (unruled; the deploy mid-band)
 const NATURAL_SPEED := 17.0  ## owner's natural line speed, m/s (ride 2: 15-19; ruling 2026-10-14)
 const NATURAL_PITCH := NATURAL_SPEED * CourseLaw.AIRTIME  ## ~12.84 m: a flat jump at it
+const NATURAL_GAP := 6.0  ## BLOCKS-6 gap, m; its block depth is the rest of the pitch
 ## [edge-to-edge gap m, block count, block depth m] per blocks lane (#17).
 ## A flat jump lands on the next block iff its reach is in BlockSeq.reach_window() =
 ## gap .. gap + 2 x depth: BLOCKS-3 3-13 m, BLOCKS-5 5-14 m, BLOCKS-6 6-19.7 m, so all take
@@ -42,7 +43,7 @@ const NATURAL_PITCH := NATURAL_SPEED * CourseLaw.AIRTIME  ## ~12.84 m: a flat ju
 ## walking forward before each jump crosses from 8.0 m/s (reach = gap). Ground time bleeds
 ## speed toward RUN_SPEED. Voids: 4 x 5 + 5 x 3 = 35 m, 3 x 4.5 + 4 x 5 = 33.5 m,
 ## 3 x 6.84 + 4 x 6 = 44.5 m (longer, because the pitch is longer).
-const BLOCK_LANES := [[3.0, 4, 5.0], [5.0, 3, 4.5], [6.0, 3, NATURAL_PITCH - 6.0]]
+const BLOCK_LANES := [[3.0, 4, 5.0], [5.0, 3, 4.5], [NATURAL_GAP, 3, NATURAL_PITCH - NATURAL_GAP]]
 const BLOCK_WIDTH := 3.0  ## stepping block x extent, m (lane centre; every blocks lane)
 const BLOCK_THICKNESS := 1.0  ## stepping block y extent, m (every blocks lane)
 const WALL_HEIGHT := 12.0  ## side walls: well over the 6 m barrier, out of wall-kick reach
