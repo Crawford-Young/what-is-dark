@@ -275,22 +275,39 @@ func test_a_box_on_a_stacked_leg_belongs_to_that_leg_alone() -> void:
 
 ## A span's far end: this leg's own floors, the next leg's (the corner hand-off), and — so the
 ## floor straight on past a corner (a barrier) is still found — a later leg running the same
-## heading at a height a jump can reach. A parallel return leg or a stacked leg never answers.
+## heading no higher than a jump can reach. A parallel return leg or a stacked leg never answers.
 func test_the_successor_of_a_leg_is_its_own_the_next_or_a_straight_on_same_level_leg() -> void:
-	var line: Array[Vector3] = [
-		Vector3.ZERO, Vector3(0, 0, -30), Vector3(10, 0, -30), Vector3(10, 0, -60),
-		Vector3(20, 0, -60), Vector3(20, 0, 0)
-	]
-	var legs := CourseLegs.derive(line)
+	var legs := CourseLegs.derive(SUCCESSOR_LINE)
 	assert_eq(legs.size(), 5, "−z, +x, −z, +x, +z")
-	assert_true(CourseLegs.successor_allowed(legs, 0, [0] as Array[int], 0.0, 0.0), "own")
-	assert_true(CourseLegs.successor_allowed(legs, 0, [1] as Array[int], 0.0, 9.0), "next leg")
-	assert_true(CourseLegs.successor_allowed(legs, 0, [2] as Array[int], 0.0, 2.0), "straight on")
-	assert_false(
-		CourseLegs.successor_allowed(legs, 0, [2] as Array[int], 0.0, 20.0), "straight on, stacked"
+	assert_true(_allowed(0, 0, 0.0, 0.0), "own")
+	assert_true(_allowed(0, 1, 0.0, 9.0), "next leg")
+	assert_true(_allowed(0, 2, 0.0, 2.0), "straight on")
+	assert_false(_allowed(0, 2, 0.0, 20.0), "straight on, stacked")
+	assert_false(_allowed(0, 4, 0.0, 0.0), "the return leg")
+	assert_false(_allowed(0, 3, 0.0, 0.0), "a far +x leg")
+	assert_false(_allowed(2, 1, 0.0, 0.0), "behind")
+
+
+## #30: height is capped upward only. A drop past the corner is a jump the player can make, so it
+## is surveyed however deep; a deck that starts before the corner runs BENEATH the launch leg.
+## Leg 0's corner is at frame z −30.
+func test_a_drop_answers_only_from_past_the_corner() -> void:
+	assert_true(_allowed(0, 2, 20.0, 0.0, -31.0), "starts past the corner")
+	assert_true(_allowed(0, 2, 20.0, 0.0, -30.0), "starts at the corner")
+	assert_false(_allowed(0, 2, 20.0, 0.0, -29.0), "starts before it: beneath")
+	assert_true(_allowed(0, 2, 2.0, 0.0, -29.0), "within a jump's height nothing is beneath")
+	assert_false(_allowed(0, 4, 20.0, 0.0, -31.0), "a drop onto the return leg")
+
+
+const SUCCESSOR_LINE: Array[Vector3] = [
+	Vector3(0, 0, 0), Vector3(0, 0, -30), Vector3(10, 0, -30), Vector3(10, 0, -60),
+	Vector3(20, 0, -60), Vector3(20, 0, 0)
+]
+
+
+func _allowed(
+	leg: int, far_leg: int, near_top: float, far_top: float, far_z_max := -40.0
+) -> bool:
+	return CourseLegs.successor_allowed(
+		CourseLegs.derive(SUCCESSOR_LINE), leg, [far_leg] as Array[int], near_top, far_top, far_z_max
 	)
-	assert_false(
-		CourseLegs.successor_allowed(legs, 0, [4] as Array[int], 0.0, 0.0), "the return leg"
-	)
-	assert_false(CourseLegs.successor_allowed(legs, 0, [3] as Array[int], 0.0, 0.0), "a far +x leg")
-	assert_false(CourseLegs.successor_allowed(legs, 2, [1] as Array[int], 0.0, 0.0), "behind")

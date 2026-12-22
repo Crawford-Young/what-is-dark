@@ -16,6 +16,8 @@ const SEV_WARN := "WARN"
 const GROUND_SOURCE := "ground"
 ## The verb of a gap built NOT to be crossed: its own reach law, no landing, no chain link.
 const BARRIER_VERB := "barrier"
+## The verb of a gap a deployed bridge closes, so it may never survey as a gap.
+const GATE_VERB := "gate_deploy"
 
 ## Order is the reading order of the report: what the pass saw, then what the surfaces claim,
 ## then the spans in course order and the corners joining the legs, then the standalone
@@ -116,6 +118,30 @@ static func disagreements(box_survey: Dictionary, ray_survey: Dictionary) -> Arr
 				)
 				break
 
+	return findings
+
+
+## Declarations no pass ever surveyed (#30), the mirror of an undeclared span: no law ever ran on
+## such a span, so the manifest claims a coverage that does not exist. `surveys` is EVERY pass of
+## the audit — all loops, legs and methods — because a span may open only under erosion, and
+## belongs to one leg. Only `gate_deploy` is exempt: its bridge fills the gap when deployed, so
+## there may be nothing to survey, and it carries no law until 4.1. The other verbs' laws run on
+## surveyed spans alone, so for them absence is silence.
+static func unsurveyed(surveys: Array, declarations: Dictionary) -> Array[Dictionary]:
+	var seen := {}
+	for survey in surveys:
+		for family in ["spans", "chasms", "junctions"]:
+			for row in survey.get(family, []) as Array:
+				seen[str(row["id"])] = true
+	var findings: Array[Dictionary] = []
+	for id in declarations:
+		if seen.has(str(id)) or str(declarations[id]["decl"]) == GATE_VERB:
+			continue
+		findings.append({
+			"law": "span_unsurveyed", "subject": str(id), "loop": ErosionLogic.PLATEAU_LOOP,
+			"severity": SEV_FAIL,
+			"detail": 'declared span "%s" was never surveyed, by any pass at any loop' % id
+		})
 	return findings
 
 

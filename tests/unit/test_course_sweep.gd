@@ -692,6 +692,44 @@ func test_each_leg_keeps_its_own_laws() -> void:
 	assert_eq(_subjects(findings), ["C>D"] as Array[String])
 
 
+## #30: a declaration no pass ever surveyed has no law applied to it, so it claims coverage that
+## does not exist — whatever its verb.
+func test_a_declared_span_no_pass_surveyed_is_a_failure() -> void:
+	var decls := {
+		"A>B": {"decl": "bare_run"}, "C>D": {"decl": "bare_run"}, "E>F": {"decl": "wall_ride"},
+		"G>H": {"decl": "surf_transfer"}, "I>J": {"decl": "barrier"}, "K>L": {"decl": "chasm"},
+		"Turn": {"decl": "junction"},
+	}
+	var findings := CourseSweep.unsurveyed([_survey({"spans": [{"id": "A>B"}]})], decls)
+	assert_eq(_subjects(findings), ["C>D", "E>F", "G>H", "I>J", "K>L", "Turn"] as Array[String])
+	for f in findings:
+		assert_eq(str(f["law"]), "span_unsurveyed")
+		assert_eq(str(f["severity"]), CourseSweep.SEV_FAIL)
+		assert_string_contains(str(f["detail"]), str(f["subject"]))
+
+
+## Every pass counts: one loop, one leg or one method seeing the span is enough, and a chasm or a
+## corner is surveyed in its own family.
+func test_a_declaration_seen_by_any_pass_in_any_family_is_silent() -> void:
+	var surveys := [
+		_survey({"spans": [{"id": "A>B"}]}),
+		_survey({"loop": 5, "spans": [{"id": "Late>Opens"}]}),
+		_survey({"leg": 1, "junctions": [{"id": "Turn"}]}),
+		_survey({"method": "ray", "spans": [{"id": "Ray>Only"}], "chasms": [{"id": "T1>T2"}]}),
+	]
+	var decls := {
+		"A>B": {"decl": "bare_run"}, "Late>Opens": {"decl": "bare_run"},
+		"Turn": {"decl": "junction"}, "Ray>Only": {"decl": "bare_run"}, "T1>T2": {"decl": "chasm"},
+	}
+	assert_eq(CourseSweep.unsurveyed(surveys, decls), [] as Array[Dictionary])
+
+
+## A deployed bridge closes its gap, so a gate span may never read as one.
+func test_an_unsurveyed_gate_deploy_is_silent() -> void:
+	var decls := {"Lip>Far": {"decl": "gate_deploy", "sightline_m": 30.0}}
+	assert_eq(CourseSweep.unsurveyed([_survey()], decls), [] as Array[Dictionary])
+
+
 ## One leg is the pre-#26 sweep exactly — the slice regression pins its report order.
 func test_one_leg_sweeps_exactly_as_before() -> void:
 	var spans := _chain_spans(4, -1)

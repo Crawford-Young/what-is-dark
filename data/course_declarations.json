@@ -67,7 +67,6 @@
     },
     "G6Exit>G7PadA": { "decl": "bare_run" },
     "G7PadB>G7Exit": { "decl": "bare_run" },
-    "G7Exit>G8PadALeft": { "decl": "bare_run" },
     "G7Exit>G8PadARight": { "decl": "bare_run" },
     "G8PadALeft>G8PadBLeft": { "decl": "bare_run" },
     "G8PadAMid>G8PadBMid": { "decl": "bare_run" },

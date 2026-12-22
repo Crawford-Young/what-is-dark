@@ -802,8 +802,8 @@ func _traversable(row: Dictionary) -> bool:
 ## Each floor surface of the leg offers exactly one successor: the nearest floor ahead along −z
 ## whose x extent overlaps it, searched among `ahead` — every floor of the course in this frame
 ## that `CourseLegs.successor_allowed` lets answer this leg (#26): its own, the next leg's, and a
-## later same-heading leg's at jump height, so the floor straight on past a corner is found and a
-## parallel return or stacked leg never is.
+## later same-heading leg's no higher than a jump, so the floor straight on past a corner — level
+## or a drop (#30) — is found and a parallel return or stacked leg never is.
 ## One candidate per surface keeps `sample_count` loop-invariant even though erosion changes
 ## which candidates survive the filters.
 func _spans(
@@ -876,7 +876,8 @@ func _successor(floor_boxes: Array[Dictionary], near: Dictionary) -> Dictionary:
 		if not _overlaps(near, far, "x_min", "x_max"):
 			continue
 		if not CourseLegs.successor_allowed(
-			legs(), _leg_index, _legs_of(far), float(near["top"]), float(far["top"])
+			legs(), _leg_index, _legs_of(far), float(near["top"]), float(far["top"]),
+			float(far["z_max"])
 		):
 			continue
 		if float(far["z_max"]) >= float(near["z_min"]) - CourseLaw.MIN_SPAN:

@@ -222,17 +222,29 @@ static func corner_surface(rows: Array[Dictionary], at: Vector3) -> String:
 ## Whether a floor in `far_legs` may answer the successor search of a floor in leg `leg`
 ## launching at `near_top`: one of the leg's own floors, one of the next leg's (the corner
 ## hand-off), or — so the floor straight on past a corner, the gap a barrier exists to guard, is
-## still found — a floor of a later leg running the SAME heading, within `JUMP_APEX` of the
-## launch height. Anything else is another stretch of the route: a parallel return leg, a leg
-## stacked above or below, a crossing leg. A span to it would be false and would hide the real
-## one, because each floor offers exactly one successor.
+## still found — a floor of a later leg running the SAME heading, in reach of the launch. Anything
+## else is another stretch of the route: a parallel return leg, a leg stacked above or below, a
+## crossing leg. A span to it would be false and would hide the real one, because each floor
+## offers exactly one successor.
+##
+## Reach is capped upward only (#30): a floor more than `JUMP_APEX` above is out of any jump, a
+## floor below is a drop however deep. What separates a drop from a deck running BENEATH is where
+## the far floor starts (`far_z_max`, its near edge in `leg`'s frame). Past the corner that ends
+## `leg`, the route has turned away and nothing of the leg is overhead: a drop. Before that corner
+## the deck lies under the leg, sorts ahead of the leg's own next floor and would replace it. A
+## deck that starts beneath the leg and runs on past the corner counts as beneath.
 static func successor_allowed(
-	legs: Array[Dictionary], leg: int, far_legs: Array[int], near_top: float, far_top: float
+	legs: Array[Dictionary], leg: int, far_legs: Array[int], near_top: float, far_top: float,
+	far_z_max: float
 ) -> bool:
 	if far_legs.has(leg) or far_legs.has(leg + 1):
 		return true
-	if absf(far_top - near_top) > CourseLaw.JUMP_APEX:
+	if far_top - near_top > CourseLaw.JUMP_APEX:
 		return false
+	if near_top - far_top > CourseLaw.JUMP_APEX:
+		var corner: Vector3 = legs[leg]["end"]
+		if far_z_max > frame_xz(legs[leg], corner.x, corner.z)[1] + CourseLaw.EPS:
+			return false
 	var turns := int(legs[leg]["turns"])
 	for j in far_legs:
 		if j > leg and int(legs[j]["turns"]) == turns:
