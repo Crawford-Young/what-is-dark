@@ -58,7 +58,7 @@ COLLECTIONS = ("PLAY", "DRESS", "MEMORY", "LIGHT", "CAM", "COURSE")
 # ---------------------------------------------------------------- scene
 
 def reset_scene(name):
-    """Empty the file and set up one scene: metric, black void, Cycles on the GPU."""
+    """Empty the file and set up one scene: metric, black void, Cycles on the GPU (CPU without one)."""
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob, do_unlink=True)
     for coll in (bpy.data.meshes, bpy.data.materials, bpy.data.curves, bpy.data.lights,
@@ -69,16 +69,17 @@ def reset_scene(name):
     sc.name = name
     sc.unit_settings.system = "METRIC"
     sc.render.engine = "CYCLES"
-    sc.cycles.device = "GPU"
     prefs = bpy.context.preferences.addons["cycles"].preferences
     prefs.compute_device_type = "OPTIX"
     prefs.refresh_devices()
     for d in prefs.devices:
         d.use = d.type == "OPTIX"
+    gpu = any(d.use for d in prefs.devices)  # none in a cloud container, where only export runs
+    sc.cycles.device = "GPU" if gpu else "CPU"
     sc.cycles.samples = 192
     sc.cycles.use_adaptive_sampling = True
     sc.cycles.use_denoising = True
-    sc.cycles.denoiser = "OPTIX"
+    sc.cycles.denoiser = "OPTIX" if gpu else "OPENIMAGEDENOISE"
     sc.cycles.max_bounces = 8
     sc.cycles.transparent_max_bounces = 16
     sc.cycles.volume_step_rate = 2.0
