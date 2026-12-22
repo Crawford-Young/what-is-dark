@@ -13,7 +13,7 @@ var _spec: FadeSpec
 
 func before_all() -> void:
 	_blender = JSON.parse_string(FileAccess.get_file_as_string(REFERENCE))
-	_spec = FadeSpec.parse(_blender["lights"], _blender["nodes"], _blender["fade"])
+	_spec = FadeSpec.parse(_blender["lights"], _blender["nodes"], _blender["fade"], null)
 
 
 func _light(light_name: String) -> Dictionary:
@@ -111,6 +111,61 @@ func test_a_loop_past_the_plateau_is_the_plateau_and_one_before_0_is_loop_0() ->
 			LoopFade.loop_uniforms(_spec.fade, far, true, true),
 			LoopFade.loop_uniforms(_spec.fade, near, true, true)
 		)
+
+
+# --- the glare --------------------------------------------------------------------------------------
+
+
+const BLOOM := {"threshold": 1.0, "strength": 0.35, "size": 0.6}
+
+
+func _levels(glow: Dictionary) -> Array:
+	return range(1, 8).map(func(i: int) -> float: return glow["glow_levels/%d" % i])
+
+
+## Blender's bloom halves the frame while its size share of the shorter side lasts, and mixes every
+## halving alike; Godot's glow has levels 1 to 7. The weights were fitted at 450 px.
+func test_the_glare_spreads_over_blenders_levels() -> void:
+	var small := LoopFade.glow(BLOOM, 1.0, Vector2(800, 450)) # 270 px: 8 halvings, the last 2 faint
+	assert_eq(_levels(small), [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0])
+	assert_almost_eq(small["glow_intensity"], 0.35 * 6.0 / 8.0, 1e-6)
+	var full := LoopFade.glow(BLOOM, 1.0, Vector2(1920, 1080)) # 648 px: 9
+	assert_eq(_levels(full), [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
+	assert_almost_eq(full["glow_intensity"], 0.35 * 7.0 / 9.0, 1e-6)
+	var tall := LoopFade.glow(BLOOM, 1.0, Vector2(1080, 1920))
+	assert_eq(tall, full, "the shorter side decides")
+	var huge := LoopFade.glow(BLOOM, 1.0, Vector2(7680, 4320)) # 2592 px: 11, and Godot has 7
+	assert_almost_eq(huge["glow_intensity"], 0.35 * 7.0 / 11.0, 1e-6)
+	var narrow := LoopFade.glow({"threshold": 1.0, "strength": 0.35, "size": 0.1}, 1.0, Vector2(800, 450))
+	assert_eq(_levels(narrow), [1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], "45 px: 5 halvings")
+	var tiny := LoopFade.glow(BLOOM, 1.0, Vector2(2, 2))
+	assert_eq(_levels(tiny), [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "never none: Godot would divide by 0")
+
+
+## Blender's compositor sees the light before the exposure, Godot's glow after it.
+func test_the_glares_levels_of_light_follow_the_exposure() -> void:
+	var plain := LoopFade.glow(BLOOM, 1.0, Vector2(800, 450))
+	var lifted := LoopFade.glow(BLOOM, 1.5, Vector2(800, 450))
+	assert_almost_eq(plain["glow_hdr_threshold"], 1.0, 1e-6)
+	for key in ["glow_hdr_threshold", "glow_hdr_scale", "glow_hdr_luminance_cap"]:
+		assert_almost_eq(lifted[key], 1.5 * plain[key], 1e-4, key)
+	assert_eq(lifted["glow_intensity"], plain["glow_intensity"], "a share of the light, not a level")
+	var picky := LoopFade.glow({"threshold": 2.0, "strength": 0.35, "size": 0.6}, 1.0, Vector2(800, 450))
+	assert_almost_eq(picky["glow_hdr_threshold"], 2.0, 1e-6)
+	assert_almost_eq(picky["glow_hdr_scale"], 2.0 * plain["glow_hdr_scale"], 1e-6)
+
+
+func test_the_glare_is_added_and_a_place_without_one_does_not_glow() -> void:
+	var on := LoopFade.glow(BLOOM, 1.0, Vector2(800, 450))
+	assert_true(on["glow_enabled"])
+	assert_eq(on["glow_blend_mode"], Environment.GLOW_BLEND_MODE_ADDITIVE)
+	assert_eq(on["glow_bloom"], 0.0, "nothing under the threshold glows")
+	assert_eq(LoopFade.glow({}, 1.0, Vector2(800, 450)), {"glow_enabled": false})
+	var known := Environment.new().get_property_list().map(
+		func(p: Dictionary) -> String: return p["name"]
+	)
+	for key in on:
+		assert_has(known, key, "a property of Godot's Environment")
 
 
 # --- Blender's watts as Godot's energy -------------------------------------------------------------

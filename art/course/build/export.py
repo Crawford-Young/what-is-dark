@@ -555,6 +555,46 @@ def fade_record():
             "rim_slope": RIM_SLOPE, "rim_floor": RIM_FLOOR}, errors
 
 
+GLARE_KEYS = {"Threshold": "threshold", "Strength": "strength", "Size": "size"}
+
+
+def _socket_value(socket):
+    value = socket.default_value
+    return value if isinstance(value, (bool, int, float, str)) else tuple(value)
+
+
+def glare_record():
+    """(record or None, errors): the bloom wid_common's _bloom hangs on the scene, by the node's own dials.
+    None is a scene that draws none. The sidecar says a High bloom and its GLARE_KEYS: anything else the
+    compositor does to the picture is refused."""
+    sc = bpy.context.scene
+    built = sc.get("wid_bloom", "ok")
+    if built != "ok":
+        return None, [f"the glare: wid_bloom is {built}: the builder's bloom was never made"]
+    tree = sc.compositing_node_group
+    if tree is None or not sc.render.use_compositing:
+        return None, []
+    if tree.animation_data:
+        return None, ["the glare: the compositor is animated, and the sidecar holds one bloom for every frame"]
+    by_type = {n.bl_idname: n for n in tree.nodes}
+    source, node, end = (by_type.get(k) for k in ("CompositorNodeRLayers", "CompositorNodeGlare", "NodeGroupOutput"))
+    wires = {(link.from_socket, link.to_socket) for link in tree.links if not link.is_muted}
+    if (len(tree.nodes) != 3 or None in (source, node, end) or source.scene != sc or source.mute
+            or len(tree.links) != 2
+            or wires != {(source.outputs["Image"], node.inputs["Image"]), (node.outputs["Image"], end.inputs[0])}):
+        return None, ["the glare: the compositor's nodes are not this scene's picture through one Glare node"]
+    if node.mute:
+        return None, []
+    fresh_tree = bpy.data.node_groups.new("WID_Fresh", "CompositorNodeTree")
+    fresh = fresh_tree.nodes.new("CompositorNodeGlare")
+    want = {s.identifier: _socket_value(s) for s in fresh.inputs if s.name not in ("Image", *GLARE_KEYS)}
+    want.update({fresh.inputs["Type"].identifier: "Bloom", fresh.inputs["Quality"].identifier: "High"})
+    errors = [f"the glare: {s.name} {_socket_value(s)}, and the sidecar can only say {want[s.identifier]}"
+              for s in node.inputs if s.identifier in want and _socket_value(s) != want[s.identifier]]
+    bpy.data.node_groups.remove(fresh_tree)
+    return {key: _r(node.inputs[name].default_value) for name, key in GLARE_KEYS.items()}, errors
+
+
 # ---------------------------------------------------------------- the place
 
 def _course(name):
@@ -608,7 +648,8 @@ def build_sidecar(place, play, records):
         lights, light_errors = light_records(top)
         nodes, node_errors = node_records()
         fade, fade_errors = fade_record()
-        errors += material_errors + box_errors + light_errors + node_errors + fade_errors
+        glare, glare_errors = glare_record()
+        errors += material_errors + box_errors + light_errors + node_errors + fade_errors + glare_errors
         errors += _open_errors(records, play)
     if errors:
         raise ExportError("\n  ".join(errors))
@@ -627,7 +668,7 @@ def build_sidecar(place, play, records):
     if version == 2:
         sidecar["pattern_frame"] = {"origin": to_godot((0, 0, 0), top), "axes": PATTERN_AXES}
         sidecar["materials"] = materials
-        sidecar.update(lights=lights, nodes=nodes, fade=fade)
+        sidecar.update(lights=lights, nodes=nodes, fade=fade, glare=glare)
     return top, sidecar
 
 

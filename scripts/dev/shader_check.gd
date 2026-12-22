@@ -82,7 +82,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var ref: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(REFERENCE))
-	var spec := FadeSpec.parse(ref["lights"], ref["nodes"], ref["fade"])
+	var spec := FadeSpec.parse(ref["lights"], ref["nodes"], ref["fade"], null)
 	if not spec.errors.is_empty():
 		_failures.append_array(spec.errors)
 		_finish()

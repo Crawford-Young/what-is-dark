@@ -1026,6 +1026,88 @@ got = ((sidecar_of()[1] or {}).get("fade") or {}).get("exposure0")
 check(got == -1.25, f"exposure0 is the scene's, got {got}")
 
 
+# the glare: the bloom the scene's compositor puts round what is bright
+def glare_of(change=lambda sc, node, tree: None):
+    """(the glare block or "none", refusal) of a place whose compositor `change` touched."""
+    place_scene(2)
+    sc = bpy.context.scene
+    tree = sc.compositing_node_group
+    change(sc, tree.nodes["Glare"], tree)
+    _, side, err = sidecar_of()
+    return (side or {}).get("glare", "none"), err
+
+
+def dial(name, value):
+    return lambda sc, node, tree: setattr(node.inputs[name], "default_value", value)
+
+
+def undo_bloom(sc, node, tree):
+    sc.compositing_node_group = None
+
+
+got, err = glare_of()
+check(got == {"threshold": 1.0, "strength": 0.35, "size": 0.6}, f"the builder's bloom, got {err or got}")
+for name, key in (("Threshold", "threshold"), ("Strength", "strength"), ("Size", "size")):
+    got, err = glare_of(dial(name, 0.25))
+    want = {**{"threshold": 1.0, "strength": 0.35, "size": 0.6}, key: 0.25}
+    check(got == want, f"the glare's {key} is the node's own, got {err or got}")
+for what, change in (("no compositor", undo_bloom),
+                     ("compositing switched off", lambda sc, node, tree: setattr(sc.render, "use_compositing", False)),
+                     ("a muted glare", lambda sc, node, tree: setattr(node, "mute", True))):
+    got, err = glare_of(change)
+    check(err is None and got is None, f"{what} draws no glare, and the sidecar says so, got {err or got}")
+
+
+def animate(sc, node, tree):
+    node.inputs["Strength"].keyframe_insert("default_value", frame=1)
+
+
+def drive(sc, node, tree):
+    node.inputs["Strength"].driver_add("default_value")
+
+
+def tint_after(sc, node, tree):
+    extra = tree.nodes.new("CompositorNodeExposure")
+    last = tree.nodes["Group Output"]
+    tree.links.new(node.outputs["Image"], extra.inputs[0])
+    tree.links.new(extra.outputs[0], last.inputs[0])
+
+
+def glare_alone(sc, node, tree):
+    tree.links.new(node.outputs["Glare"], tree.nodes["Group Output"].inputs[0])
+
+
+def feed_strength(sc, node, tree):
+    value = tree.nodes.new("ShaderNodeValue")
+    tree.links.new(value.outputs[0], node.inputs["Strength"])
+
+
+def another_scene(sc, node, tree):
+    tree.nodes["Render Layers"].scene = bpy.data.scenes.new("Elsewhere")
+
+
+def cut_off(sc, node, tree):
+    tree.links.remove(node.inputs["Image"].links[0])
+
+
+def failed(sc, node, tree):
+    sc.compositing_node_group = None
+    sc["wid_bloom"] = "KeyError('Glare')"
+
+
+for what, change, says in (
+        ("streaks", dial("Type", "Streaks"), "Type"), ("a fast glare", dial("Quality", "Low"), "Quality"),
+        ("a tint", dial("Tint", (1.0, 0.5, 0.5, 1.0)), "Tint"), ("saturation", dial("Saturation", 0.5), "Saturation"),
+        ("a clamp", dial("Clamp", True), "Clamp"), ("smoothness", dial("Smoothness", 0.5), "Smoothness"),
+        ("a keyframe", animate, "animated"), ("a driver", drive, "animated"),
+        ("a second effect", tint_after, "nodes"), ("the glare without its picture", glare_alone, "nodes"),
+        ("a strength fed by a node", feed_strength, "nodes"), ("another scene's picture", another_scene, "nodes"),
+        ("a glare of nothing", cut_off, "nodes"), ("a bloom the builder failed to build", failed, "wid_bloom")):
+    got, err = glare_of(change)
+    check(err is not None and "glare" in err and says in err and "CRASHED" not in err,
+          f"{what}: refused by the glare's {says}, got {err or got}")
+
+
 # wid_common's name for each number -> its sidecar key and a retuned value. No two values are alike and
 # none is the shipped one, so a literal, a stale copy or two swapped names all show.
 RETUNED = {
@@ -1368,6 +1450,7 @@ LOPSIDED_V2 = {
     "fade": dict(WANT_FADE, core_y_m=[-30.0, 8.0], edge_m=[0.0, 2.0, 6.0, 12.0, 20.0, 30.0],
                  edge_noise=dict(WANT_FADE["edge_noise"], scale=0.225), edge_noise_depth_m=8.0, edge_slope=1.5,
                  edge_dark_m=8.0, hole_noise=dict(WANT_FADE["hole_noise"], scale=0.275)),
+    "glare": {"threshold": 1.0, "strength": 0.35, "size": 0.6},   # shares and a level of light: no scale in them
 }
 # node name -> translation, rotation (x, y, z, w; the 180 degree turn plus the object's own), and vertices
 LOPSIDED_GLB = {

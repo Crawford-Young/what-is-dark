@@ -55,6 +55,14 @@ func own_environment(shared: Environment) -> Environment:
 	return _environment
 
 
+func _enter_tree() -> void:
+	get_viewport().size_changed.connect(_apply_glare)
+
+
+func _exit_tree() -> void:
+	get_viewport().size_changed.disconnect(_apply_glare)
+
+
 func apply(loop: int) -> void:
 	for light in _spec.lights:
 		var lamp := get_node(_node_name(light)) as Light3D
@@ -69,6 +77,18 @@ func apply(loop: int) -> void:
 		))
 	if _environment:
 		_environment.tonemap_exposure = LoopFade.exposure(_spec.fade, loop)
+	_apply_glare()
+
+
+## The bloom reaches over a share of the frame, so a resize changes it too. A place without lamps
+## keeps the scene's environment, and with it the scene's own glow.
+func _apply_glare() -> void:
+	if _environment == null:
+		return
+	var frame := get_viewport().get_texture().get_size()
+	var settings := LoopFade.glow(_spec.glare, _environment.tonemap_exposure, frame)
+	for property in settings:
+		_environment.set(property, settings[property])
 
 
 ## A gone mesh leaves every layer: it is neither drawn nor casts a shadow, while its children, which

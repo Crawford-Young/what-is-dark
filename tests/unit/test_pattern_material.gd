@@ -14,7 +14,7 @@ func _spec() -> MaterialSpec:
 
 func _fade() -> Dictionary:
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FIXTURE))
-	return FadeSpec.parse(raw["lights"], raw["nodes"], raw["fade"]).fade
+	return FadeSpec.parse(raw["lights"], raw["nodes"], raw["fade"], raw["glare"]).fade
 
 
 func _uniforms(name: String) -> Dictionary:

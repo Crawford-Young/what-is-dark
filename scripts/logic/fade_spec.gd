@@ -1,8 +1,8 @@
 class_name FadeSpec
 extends RefCounted
-## Sidecar v2 `lights`, `nodes` and `fade` (issue #24) -> typed records: what a place's lamps are,
-## what the fade reads off each exported object, and the numbers behind Blender's per-loop fade
-## (`wid_common.py`'s `_fade_group` and `apply_loop`).
+## Sidecar v2 `lights`, `nodes`, `fade` and `glare` (issue #24) -> typed records: what a place's
+## lamps are, what the fade reads off each exported object, the numbers behind Blender's per-loop
+## fade (`wid_common.py`'s `_fade_group` and `apply_loop`), and the bloom of its compositor.
 ##
 ## The schema is the issue-#24 comment "Sidecar v2 lights, nodes and fade". Same rules as
 ## `MaterialSpec`: every key is required, `null` is the explicit "none", an unknown key is an error,
@@ -42,6 +42,9 @@ const FADE_PARAMS := {
 	"hole_noise": "noise", "hole_slope": "positive",
 	"rim_slope": "positive", "rim_floor": "unit",
 }
+## The Glare node's dials: `threshold` is the scene-linear light, before the exposure, that starts to
+## bloom; `size` the share of the frame's shorter side the bloom reaches over.
+const GLARE_PARAMS := {"threshold": "non_negative", "strength": "unit", "size": "unit"}
 ## The export rounds an axis to 6 decimals; anything further off unit or square is a defect.
 const AXIS_TOLERANCE := 0.0001
 
@@ -52,14 +55,20 @@ var lights: Array[Dictionary] = []
 var nodes: Array[Dictionary] = []
 ## `FADE_PARAMS` key -> typed value; a key with a defect is absent.
 var fade := {}
+## `GLARE_PARAMS` key -> typed value; empty for a place whose compositor draws none.
+var glare := {}
 var errors: Array[String] = []
 
 
-static func parse(raw_lights: Variant, raw_nodes: Variant, raw_fade: Variant) -> FadeSpec:
+static func parse(
+	raw_lights: Variant, raw_nodes: Variant, raw_fade: Variant, raw_glare: Variant
+) -> FadeSpec:
 	var spec := FadeSpec.new()
 	spec.lights = spec._parse_list(raw_lights, "light", _parse_light)
 	spec.nodes = spec._parse_list(raw_nodes, "node", _parse_node)
-	spec._parse_fade(raw_fade)
+	spec.fade = spec._parse_block(raw_fade, "fade", FADE_PARAMS)
+	if raw_glare != null:
+		spec.glare = spec._parse_block(raw_glare, "glare", GLARE_PARAMS)
 	return spec
 
 
@@ -128,17 +137,17 @@ static func _parse_node(raw: Dictionary, record_errors: Array[String]) -> Dictio
 	}, record_errors)
 
 
-func _parse_fade(raw: Variant) -> void:
+func _parse_block(raw: Variant, what: String, params: Dictionary) -> Dictionary:
 	if raw is not Dictionary:
-		errors.append("fade must be a JSON object, got %s" % type_string(typeof(raw)))
-		return
+		errors.append("%s must be a JSON object, got %s" % [what, type_string(typeof(raw))])
+		return {}
 	var keys: Array[String] = []
-	keys.assign(FADE_PARAMS.keys())
-	var fade_errors: Array[String] = []
-	MaterialSpec._check_keys(raw, keys, fade_errors)
-	for e in fade_errors:
-		errors.append("fade: %s" % e)
-	fade = _typed_keys(raw, FADE_PARAMS, errors, "fade ")
+	keys.assign(params.keys())
+	var key_errors: Array[String] = []
+	MaterialSpec._check_keys(raw, keys, key_errors)
+	for e in key_errors:
+		errors.append("%s: %s" % [what, e])
+	return _typed_keys(raw, params, errors, what + " ")
 
 
 ## Every key of `types` that `raw` has, typed; a missing one is `_check_keys`' to report.
