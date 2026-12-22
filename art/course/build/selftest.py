@@ -7,6 +7,7 @@ Builds a throwaway scene in memory; never saves a file.
 import json
 import os
 import re
+import tempfile
 
 import bmesh
 import bpy
@@ -296,6 +297,72 @@ tags = {
 for kind, (cb, want) in tags.items():
     check(same(tag_of(cb), want), f"{kind}: wid_pattern tag, got {tag_of(cb)}")
 
+
+def built(kind, cb):
+    """The literals on the nodes the callback builds, keyed like its tag (noise and mortar smooth aside:
+    material() reads those off the node)."""
+    mat_ = bpy.data.materials.new("Built_" + kind)
+    mat_.use_nodes = True
+    nt = mat_.node_tree
+    cb(nt.nodes, nt.links)
+
+    def node(idname):
+        return next(n for n in nt.nodes if n.bl_idname == idname)
+
+    def val(n, socket):
+        v = n.inputs[socket].default_value
+        return v if isinstance(v, float) else list(v)
+
+    def rgb(n, socket):
+        return val(n, socket)[:3]
+
+    def mix_ab(linked_a=False):
+        for n in nt.nodes:
+            if n.bl_idname == "ShaderNodeMix":
+                a, b = [s for s in n.inputs if s.type == "RGBA"]
+                if a.is_linked == linked_a:
+                    return [list(s.default_value)[:3] for s in (a, b)]
+
+    def axis(socket):
+        return socket.links[0].from_socket.name
+
+    if kind == "tiles":
+        br, uv = node("ShaderNodeTexBrick"), node("ShaderNodeCombineXYZ")
+        scale = val(br, "Scale")
+        check(same([val(br, "Brick Width"), val(br, "Row Height")], [1.0, 1.0]), "tiles: the brick is square")
+        return {"plane": [axis(uv.inputs[0]), axis(uv.inputs[1])], "size_m": 1 / scale,
+                "mortar_m": val(br, "Mortar Size") / scale, "color_a": rgb(br, "Color1"),
+                "color_b": rgb(br, "Color2"), "grout": rgb(br, "Mortar")}
+    if kind == "speckle":
+        fleck, base_ = node("ShaderNodeValToRGB").color_ramp.elements
+        return {"threshold": base_.position, "base": list(base_.color)[:3], "fleck": list(fleck.color)[:3]}
+    if kind == "mottled":
+        return dict(zip(("base", "dark"), mix_ab()))
+    if kind == "checker":
+        ch = node("ShaderNodeTexChecker")
+        return {"size_m": 1 / (val(node("ShaderNodeMapping"), "Scale")[0] * val(ch, "Scale")),
+                "color_a": rgb(ch, "Color1"), "color_b": rgb(ch, "Color2")}
+    if kind == "stripes":
+        maths = {n.operation: n for n in nt.nodes if n.bl_idname == "ShaderNodeMath"}
+        return dict(zip(("base", "stripe"), mix_ab()), axis=axis(maths["PINGPONG"].inputs[0]),
+                    period_m=2 * maths["PINGPONG"].inputs[1].default_value,
+                    width_m=maths["LESS_THAN"].inputs[1].default_value)
+    mr = node("ShaderNodeMapRange")
+    span = [val(mr, "From Min"), val(mr, "From Max")]
+    if kind == "wiped":
+        return {"stretch": val(node("ShaderNodeMapping"), "Scale"), "from": span,
+                "to": [val(mr, "To Min"), val(mr, "To Max")]}
+    wv = node("ShaderNodeTexWave")
+    return dict(zip(("steel_a", "steel_b"), mix_ab()), scorch=mix_ab(linked_a=True)[1],
+                rings_scale=val(wv, "Scale"), rings_distortion=val(wv, "Distortion"),
+                heat_from=span[0], heat_to=span[1])
+
+
+for kind, (cb, _) in tags.items():
+    nodes = built(kind, cb)
+    said = {k: v for k, v in (tag_of(cb) or {}).items() if k not in ("kind", "mortar_smooth")}
+    check(same(nodes, said), f"{kind}: nodes {nodes} differ from the wid_pattern tag {said}")
+
 # material() stores the complete record
 RECORD_KEYS = {"pattern", "roughness", "roughness_pattern", "bump", "metallic", "coat", "coat_roughness",
                "transmission", "emission", "emission_color", "memory", "practical", "detail"}
@@ -307,6 +374,19 @@ want = {"pattern": {"kind": "plain", "color": [0.1, 0.2, 0.3]}, "roughness": 0.2
         "transmission": 0.7, "emission": 0.0, "emission_color": [0.1, 0.2, 0.3], "memory": False,
         "practical": False, "detail": None}
 check(same(r, want), f"material() with no texture records a complete plain record, got {r}")
+on_node = [node_input(flat, "ShaderNodeBsdfPrincipled", k) for k in ("Roughness", "Metallic")]
+check(same(on_node, [0.25, 0.6]), f"rough and metal reach the Principled node, got {on_node}")
+
+
+def smoother(N, L):
+    out = t_col(N, L)
+    next(n for n in N if n.bl_idname == "ShaderNodeTexBrick").inputs["Mortar Smooth"].default_value = 0.3
+    return out
+
+
+smoother.wid_pattern = t_col.wid_pattern
+got = part(part(rec_of(material("P_smooth", C1, base_tex=smoother)), "pattern"), "mortar_smooth")
+check(same(got, 0.3), f"mortar_smooth is read off the node, not the tag's default, got {got}")
 r = rec_of(material("P_glow", C1, emission=3.0, emit_color=C2, memory=True, practical=True))
 check([part(r, k) for k in ("emission", "emission_color", "memory", "practical")] == [3.0, list(C2), True, True],
       f"emission, emit_color, memory and practical are recorded, got {r}")
@@ -504,6 +584,47 @@ def _pattern_scale(s):
 
 section("patterns at scale 1", lambda: _pattern_scale(1))
 section("patterns at scale 100", lambda: _pattern_scale(100))
+
+# so does a surface with no material at all, and a box wearing two
+for what, slots in (("no slot", []), ("an empty slot", [None])):
+    place_scene(2)
+    boxes_object("Bare", [((0, 0, 25), (1, 1, 1), 0)], slots, "DRESS")
+    _, _, err = sidecar_of()
+    check(err is not None and "Bare" in err and "no material" in err, f"a surface with {what} fails, got {err}")
+mats = place_scene(2)
+two = boxes_object("TwoTone", [((0, 0, 25), (1, 1, 1), 0)], [mats["A"], mats["B"]], "PLAY", role="prop")
+two.data.polygons[0].material_index = 1
+_, _, err = sidecar_of()
+check(err is not None and "TwoTone_0" in err and "single material" in err,
+      f"a box with two materials fails, got {err}")
+
+for version in (0, 3):
+    place_scene(version)
+    _, _, err = sidecar_of()
+    check(err is not None and "wid_sidecar" in err, f"wid_sidecar {version} is refused, got {err}")
+
+# the glb carries none of the record props: they are Blender-frame, and the sidecar has them
+RECORD_PROPS = {"wid_boxes", "wid_origin", "wid_explicit", "wid_sidecar", "wid_material"}
+
+
+def extras_keys(node):
+    if isinstance(node, dict):
+        return set(node.get("extras", {})).union(*map(extras_keys, node.values()))
+    return set().union(*map(extras_keys, node)) if isinstance(node, list) else set()
+
+
+place_scene(2)
+top, _, err = sidecar_of()
+if top is not None:
+    with tempfile.TemporaryDirectory() as tmp:
+        export_glb(os.path.join(tmp, "selftest.glb"), top)
+        with open(os.path.join(tmp, "selftest.glb"), "rb") as f:
+            raw = f.read()
+    keys = extras_keys(json.loads(raw[20:20 + int.from_bytes(raw[12:16], "little")]))  # the glb's JSON chunk
+    check("wid_memory" in keys, f"the glb writes custom props as extras, got {keys}")
+    check(not keys & RECORD_PROPS, f"record props left in the glb: {sorted(keys & RECORD_PROPS)}")
+else:
+    check(False, f"glb strip check needs a v2 sidecar: {err}")
 
 if FAILS:
     raise SystemExit("SELFTEST FAILED (%d):\n  " % len(FAILS) + "\n  ".join(FAILS))
