@@ -12,6 +12,11 @@ func _spec() -> MaterialSpec:
 	return spec
 
 
+func _fade() -> Dictionary:
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FIXTURE))
+	return FadeSpec.parse(raw["lights"], raw["nodes"], raw["fade"]).fade
+
+
 func _uniforms(name: String) -> Dictionary:
 	var spec := _spec()
 	return PatternMaterial.uniforms(spec.materials[name], spec)
@@ -34,11 +39,18 @@ func test_the_shader_compiles_and_declares_the_detail_slot() -> void:
 		assert_true(declared.has(name), name)
 
 
+## Two mappings write the shader: the material's record, and the zone's fade (`LoopFade`).
 func test_every_mapped_uniform_is_declared_by_the_shader_and_vice_versa() -> void:
 	var declared := _shader_uniforms()
 	var spec := _spec()
+	var fade := _fade()
+	var faded := LoopFade.place_uniforms(fade, false)
+	faded.merge(LoopFade.loop_uniforms(fade, 0, false, false))
 	for material_name in spec.materials:
 		var mapped := PatternMaterial.uniforms(spec.materials[material_name], spec)
+		for name in faded:
+			assert_false(mapped.has(name), "%s is the fade's alone" % name)
+		mapped.merge(faded)
 		for name in mapped:
 			assert_true(declared.has(name), "%s: %s is a shader uniform" % [material_name, name])
 		for name in declared:

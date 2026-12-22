@@ -1,0 +1,309 @@
+extends GutTest
+## A v2 zone's lamps and per-loop fade (issue #24): the scene half, which only puts `LoopFade`'s
+## answers where they belong. The answers themselves are `test_loop_fade.gd`'s, the pixels
+## `just shader-check`'s.
+
+const FixtureZoneV2 := preload("res://tests/fixtures/zone/fixture_zone_v2.gd")
+const FIXTURE := "res://tests/fixtures/zone/fixture_zone.tscn"
+const FIXTURE_V2 := "res://tests/fixtures/zone/fixture_zone_v2.tscn"
+const DECLARATIONS := "res://tests/fixtures/zone/declarations.json"
+const PER_OBJECT := ["solid", "dead", "gain"]
+
+
+func after_each() -> void:
+	FixtureZoneV2.art = FixtureZoneV2.ART
+	FixtureZoneV2.sidecar = FixtureZoneV2.SIDECAR_V2_PATH
+
+
+func _zone(scene := FIXTURE_V2) -> Zone:
+	var zone := load(scene).instantiate() as Zone
+	add_child_autofree(zone)
+	await wait_physics_frames(1)
+	zone.set_physics_process(false)
+	return zone
+
+
+func _spec() -> FadeSpec:
+	return ZoneSpec.load_files(FixtureZoneV2.SIDECAR_V2_PATH, DECLARATIONS).fade
+
+
+func _at_loop(zone: Zone, loop: int) -> void:
+	zone.loop_logic.loop_count = loop
+	zone.apply_erosion()
+
+
+func _art(zone: Zone, node_name: String) -> MeshInstance3D:
+	return zone.get_node(Zone.ART_NODE).find_child(node_name, true, false) as MeshInstance3D
+
+
+func _lamp(zone: Zone, lamp_name: String) -> Light3D:
+	return zone.get_node_or_null("Lamps/" + lamp_name) as Light3D
+
+
+## Every pattern material drawn, by its record's name: an art surface's imported material, a redrawn
+## box's own record.
+func _materials(zone: Zone) -> Dictionary[String, ShaderMaterial]:
+	var found: Dictionary[String, ShaderMaterial] = {}
+	for node in zone.get_node(Zone.ART_NODE).find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		for i in mesh.get_surface_override_material_count():
+			_keep_pattern(found, mesh.mesh.surface_get_material(i), mesh.get_active_material(i))
+	for body in zone.get_node(Zone.PLAY_NODE).get_children():
+		var mesh := body.get_node_or_null("Mesh") as MeshInstance3D
+		if mesh:
+			for box in zone._zone.boxes:
+				if box["name"] == String(body.name):
+					var material := (mesh.mesh as BoxMesh).material as ShaderMaterial
+					found[box["material"]] = material
+	return found
+
+
+func _keep_pattern(
+	found: Dictionary[String, ShaderMaterial], imported: Material, worn: Material
+) -> void:
+	var pattern := worn as ShaderMaterial
+	if pattern and pattern.shader.resource_path == PatternMaterial.SHADER_PATH:
+		found[imported.resource_name] = pattern
+
+
+## The meshes that draw a sidecar object: its art, or the boxes redrawn for a stripped one.
+func _drawn(zone: Zone, object: String) -> Array[MeshInstance3D]:
+	var art := _art(zone, object)
+	if art:
+		return [art]
+	var meshes: Array[MeshInstance3D] = []
+	for box in zone._zone.boxes:
+		if box["object"] == object:
+			meshes.append(zone.get_node("%s/%s/Mesh" % [Zone.PLAY_NODE, box["name"]]))
+	return meshes
+
+
+## Everything a loop may change, by node path: two equal snapshots draw the same picture.
+func _snapshot(zone: Zone) -> Dictionary:
+	var out := {}
+	for node in zone.find_children("*", "VisualInstance3D", true, false):
+		var at := str(zone.get_path_to(node))
+		var seen := [node.visible, node.layers, node.transform]
+		if node is Light3D:
+			seen.append_array([node.light_energy, node.light_color, node.shadow_enabled])
+		if node is MeshInstance3D:
+			for key in PER_OBJECT:
+				seen.append(node.get_instance_shader_parameter(key))
+			seen.append(node.mesh.get_aabb())
+			for i in node.get_surface_override_material_count():
+				var material := node.get_active_material(i) as ShaderMaterial
+				if material:
+					for u in material.shader.get_shader_uniform_list():
+						seen.append(material.get_shader_parameter(u["name"]))
+		out[at] = seen
+	var env := (zone.get_node("WorldEnvironment") as WorldEnvironment).environment
+	out["env"] = [env.tonemap_mode, env.tonemap_exposure, env.fog_enabled, env.fog_density]
+	return out
+
+
+func test_every_lamp_in_the_sidecar_stands_in_the_zone() -> void:
+	var zone := await _zone()
+	var lights := _spec().lights
+	assert_eq(lights.size(), 2, "the fixture's area lamp and point lamp")
+	assert_eq(zone.get_node("Lamps").get_child_count(), lights.size())
+	for light in lights:
+		var lamp := _lamp(zone, light["name"])
+		assert_not_null(lamp, light["name"])
+		assert_almost_eq(lamp.global_position, light["position"], Vector3.ONE * 1e-5)
+		# Godot takes a light's colour as sRGB and shades with the linear value.
+		var shone := lamp.light_color.srgb_to_linear()
+		for k in 3:
+			assert_almost_eq(shone[k], light["color"][k], 1e-4, "%s colour" % light["name"])
+		assert_true(lamp.shadow_enabled, "Blender's lamps cast shadows")
+
+
+func test_an_area_lamp_is_the_sidecars_panel_facing_its_way() -> void:
+	var lamp := _lamp(await _zone(), "BackLight") as AreaLight3D
+	assert_not_null(lamp, "an area lamp is an AreaLight3D")
+	assert_almost_eq(lamp.area_size, Vector2(4.6, 10.0), Vector2.ONE * 1e-5)
+	assert_almost_eq(-lamp.global_basis.z, Vector3(0, 0, 1), Vector3.ONE * 1e-5, "it shines at +z")
+	assert_almost_eq(lamp.global_basis.y, Vector3(0, 1, 0), Vector3.ONE * 1e-5)
+	assert_true(lamp.area_normalize_energy, "a panel's watts do not grow with its size")
+	assert_eq(lamp.area_attenuation, 2.0, "inverse square")
+
+
+func test_a_point_lamp_is_an_omni_with_the_sidecars_radius() -> void:
+	var lamp := _lamp(await _zone(), "Bulb") as OmniLight3D
+	assert_not_null(lamp, "a point lamp is an OmniLight3D")
+	assert_almost_eq(lamp.light_size, 0.35, 1e-5)
+	assert_eq(lamp.omni_attenuation, 2.0, "inverse square")
+
+
+## The room is the fixture's boxes corner to corner; a lamp must not end short of what it lights.
+func test_a_lamp_reaches_as_far_as_its_loudest_loop_can_be_seen() -> void:
+	var zone := await _zone()
+	var room := AABB()
+	for body in zone.get_node(Zone.PLAY_NODE).get_children():
+		var size: Vector3 = body.get_node("Col").shape.size
+		var box := AABB(body.position - size / 2.0, size)
+		room = box if room.size == Vector3.ZERO else room.merge(box)
+	for light in _spec().lights:
+		var loudest := 0.0
+		for loop in ErosionLogic.PLATEAU_LOOP + 1:
+			var watts := LoopFade.lamp_watts(light, _spec().fade, loop)
+			loudest = maxf(loudest, LoopFade.energy(light["kind"], watts))
+		var want := LoopFade.lamp_range(loudest, room.size.length())
+		var lamp := _lamp(zone, light["name"])
+		var reach: float = lamp.area_range if lamp is AreaLight3D else lamp.omni_range
+		assert_almost_eq(reach, want, 1e-3, light["name"])
+
+
+func test_the_lamps_burn_and_die_with_the_loops() -> void:
+	var zone := await _zone()
+	var spec := _spec()
+	var died := 0
+	for loop in ErosionLogic.PLATEAU_LOOP + 1:
+		_at_loop(zone, loop)
+		for light in spec.lights:
+			var lamp := _lamp(zone, light["name"])
+			var dead := LoopFade.is_dead(light, spec.fade, loop)
+			died += int(dead)
+			assert_eq(lamp.visible, not dead, "%s at loop %d" % [light["name"], loop])
+			var watts := LoopFade.lamp_watts(light, spec.fade, loop)
+			assert_almost_eq(
+				lamp.light_energy, LoopFade.energy(light["kind"], watts), 1e-4,
+				"%s at loop %d" % [light["name"], loop]
+			)
+	assert_gt(died, 0, "the bulb dies on the way")
+
+
+## Blender's hide_render takes the object and leaves its children; Godot's `visible` would not.
+func test_a_gone_detail_leaves_its_children_and_its_shadow_goes_with_it() -> void:
+	var zone := await _zone()
+	var rug := _art(zone, "Rug")
+	var fringe := _art(zone, "Fringe")
+	var layers := rug.layers
+	for loop in [0, 2, 3, 5, 0]:
+		_at_loop(zone, loop)
+		assert_eq(rug.layers, 0 if loop >= 3 else layers, "the rug at loop %d" % loop)
+		assert_true(fringe.is_visible_in_tree(), "the fringe at loop %d" % loop)
+		assert_ne(fringe.layers, 0, "the fringe at loop %d" % loop)
+
+
+func test_every_object_carries_its_state_to_the_shader() -> void:
+	var zone := await _zone()
+	var spec := _spec()
+	for loop in ErosionLogic.PLATEAU_LOOP + 1:
+		_at_loop(zone, loop)
+		for node in spec.nodes:
+			var state := LoopFade.node_state(node, spec.fade, loop)
+			var drawn := _drawn(zone, node["name"])
+			assert_eq(drawn.size(), 2 if node["name"] == "Slab" else 1, "the slab is two boxes")
+			for mesh in drawn:
+				for key in PER_OBJECT:
+					assert_eq(
+						mesh.get_instance_shader_parameter(key), state[key],
+						"%s %s at loop %d" % [node["name"], key, loop]
+					)
+
+
+func test_every_surface_plays_the_loop() -> void:
+	var zone := await _zone()
+	var spec := _spec()
+	var records: Dictionary = ZoneSpec.load_files(
+		FixtureZoneV2.SIDECAR_V2_PATH, DECLARATIONS
+	).materials.materials
+	assert_gt(_materials(zone).size(), 3, "art and redrawn boxes")
+	for loop in ErosionLogic.PLATEAU_LOOP + 1:
+		_at_loop(zone, loop)
+		var worn := _materials(zone)
+		for material_name in worn:
+			var record: Dictionary = records[material_name]
+			var want := LoopFade.place_uniforms(spec.fade, record["memory"])
+			want.merge(
+				LoopFade.loop_uniforms(spec.fade, loop, record["practical"], record["memory"])
+			)
+			for key in want:
+				assert_eq(
+					worn[material_name].get_shader_parameter(key), want[key],
+					"%s %s at loop %d" % [material_name, key, loop]
+				)
+
+
+func test_the_exposure_lifts_and_the_tone_curve_is_blenders() -> void:
+	var zone := await _zone()
+	var env := (zone.get_node("WorldEnvironment") as WorldEnvironment).environment
+	for loop in ErosionLogic.PLATEAU_LOOP + 1:
+		_at_loop(zone, loop)
+		assert_almost_eq(env.tonemap_exposure, LoopFade.exposure(_spec().fade, loop), 1e-5)
+	assert_eq(env.tonemap_mode, Environment.TONE_MAPPER_AGX)
+
+
+## The scene's Environment is a cached resource: another instance of the scene must not see it.
+func test_the_scenes_own_environment_is_left_alone() -> void:
+	var zone := await _zone()
+	_at_loop(zone, 5)
+	var other := load(FIXTURE_V2).instantiate() as Zone
+	var env := (other.get_node("WorldEnvironment") as WorldEnvironment).environment
+	assert_eq(env.tonemap_mode, Environment.TONE_MAPPER_LINEAR)
+	assert_eq(env.tonemap_exposure, 1.0)
+	other.free()
+
+
+func test_a_reset_to_loop_0_restores_the_place_exactly() -> void:
+	var zone := await _zone()
+	var shipped := _snapshot(zone)
+	for loop in [1, 2, 3, 4, 5]:
+		_at_loop(zone, loop)
+		assert_ne(_snapshot(zone), shipped, "loop %d changes the picture" % loop)
+	_at_loop(zone, 0)
+	assert_eq(_snapshot(zone), shipped)
+
+
+func test_a_loop_past_the_plateau_changes_nothing_more() -> void:
+	var zone := await _zone()
+	_at_loop(zone, ErosionLogic.PLATEAU_LOOP)
+	var plateau := _snapshot(zone)
+	_at_loop(zone, 40)
+	assert_eq(_snapshot(zone), plateau)
+
+
+func test_a_v1_zone_has_no_lamps_and_keeps_its_environment() -> void:
+	var zone := await _zone(FIXTURE)
+	assert_null(zone.get_node_or_null("Lamps"))
+	var shipped := (zone.get_node("WorldEnvironment") as WorldEnvironment).environment
+	for loop in [5, 0]:
+		_at_loop(zone, loop)
+		var env := (zone.get_node("WorldEnvironment") as WorldEnvironment).environment
+		assert_eq(env, shipped, "the scene's own")
+		assert_eq(env.tonemap_mode, Environment.TONE_MAPPER_LINEAR)
+		assert_eq(env.tonemap_exposure, 1.0)
+
+
+func test_an_object_the_art_lacks_is_reported() -> void:
+	FixtureZoneV2.art = "res://tests/fixtures/zone/art.tscn"
+	var zone := load(FIXTURE_V2).instantiate() as Zone
+	var said := get_errors().filter(func(e: Variant) -> bool: return e.contains_text("Rug"))
+	assert_eq(said.size(), 1, "the sidecar's Rug has no mesh in the v1 art")
+	for e in get_errors():
+		e.handled = true
+	zone.free()
+
+
+## A place whose fade is defective must not play half of it: validate() reports the defect.
+func test_a_defective_fade_builds_no_lamps_and_fades_nothing() -> void:
+	var raw: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string(FixtureZoneV2.SIDECAR_V2_PATH)
+	)
+	raw["fade"].erase("holes")
+	var path := "user://defective_fade.json"
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(JSON.stringify(raw))
+	file.close()
+	FixtureZoneV2.sidecar = path
+	var zone := await _zone()
+	_at_loop(zone, 5)
+	assert_push_error("missing \"holes\"", "the course reports its spec's defects")
+	assert_null(zone.get_node_or_null("Lamps"))
+	var worn := _materials(zone)
+	for material_name in worn:
+		assert_ne(worn[material_name].get_shader_parameter("fade_on"), true, material_name)
+	assert_true(
+		zone.course_spec().validate().any(func(e: String) -> bool: return e.contains("holes"))
+	)
+	DirAccess.remove_absolute(path)

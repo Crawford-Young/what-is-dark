@@ -37,6 +37,10 @@ export-course:
 audit course="slice":
     "{{godot}}" --headless --path . -s scripts/dev/audit_cli.gd -- {{course}}
 
+# hold the fade shader to Blender's own values; needs a renderer (headless: prefix with xvfb-run -a)
+shader-check:
+    "{{godot}}" --audio-driver Dummy --path . -s scripts/dev/shader_check.gd
+
 # headless launch smoke — 600 frames, the gate CI runs
 launch:
     "{{godot}}" --headless --path . --quit-after 600
