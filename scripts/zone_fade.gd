@@ -6,6 +6,13 @@ extends Node3D
 ## set outright, never from the one before, so loop 0 is the shipped place again.
 
 const PER_OBJECT: Array[String] = ["solid", "dead", "gain"]
+## Godot's AgX as Blender's "AgX - Medium High Contrast", the look every place is built under: fitted
+## on 13 greys (0.005 to 16) and 3 colours, 0.005 RMS on the display value, where the default 1.25 /
+## 16.29 leaves 0.022.
+const AGX_CONTRAST := 1.5
+const AGX_WHITE := 8.0
+## At Godot's default a lamp's grazing light stripes the 10x kitchen's cupboards with their own shadow.
+const SHADOW_NORMAL_BIAS := 4.0
 
 var _spec: FadeSpec
 var _materials: MaterialSpec
@@ -42,6 +49,8 @@ func _init(
 func own_environment(shared: Environment) -> Environment:
 	_environment = shared.duplicate() as Environment
 	_environment.tonemap_mode = Environment.TONE_MAPPER_AGX
+	_environment.tonemap_agx_contrast = AGX_CONTRAST
+	_environment.tonemap_agx_white = AGX_WHITE
 	return _environment
 
 
@@ -102,6 +111,7 @@ func _lamp(light: Dictionary, room: float) -> Light3D:
 	# Godot reads a light's colour as sRGB; the sidecar's is scene-linear.
 	lamp.light_color = (light["color"] as Color).linear_to_srgb()
 	lamp.shadow_enabled = true
+	lamp.shadow_normal_bias = SHADOW_NORMAL_BIAS
 	return lamp
 
 

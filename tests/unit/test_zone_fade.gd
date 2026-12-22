@@ -115,6 +115,7 @@ func test_every_lamp_in_the_sidecar_stands_in_the_zone() -> void:
 		for k in 3:
 			assert_almost_eq(shone[k], light["color"][k], 1e-4, "%s colour" % light["name"])
 		assert_true(lamp.shadow_enabled, "Blender's lamps cast shadows")
+		assert_eq(lamp.shadow_normal_bias, 4.0, "a place this size stripes at the default")
 
 
 func test_an_area_lamp_is_the_sidecars_panel_facing_its_way() -> void:
@@ -232,6 +233,9 @@ func test_the_exposure_lifts_and_the_tone_curve_is_blenders() -> void:
 		_at_loop(zone, loop)
 		assert_almost_eq(env.tonemap_exposure, LoopFade.exposure(_spec().fade, loop), 1e-5)
 	assert_eq(env.tonemap_mode, Environment.TONE_MAPPER_AGX)
+	# Blender's "AgX - Medium High Contrast", fitted on a ramp of 13 greys and 3 colours: 0.005 RMS.
+	assert_almost_eq(env.tonemap_agx_contrast, 1.5, 1e-5)
+	assert_almost_eq(env.tonemap_agx_white, 8.0, 1e-5)
 
 
 ## The scene's Environment is a cached resource: another instance of the scene must not see it.
