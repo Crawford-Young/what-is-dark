@@ -70,14 +70,14 @@ func test_the_pattern_frame_becomes_three_signed_rows_and_an_origin() -> void:
 func test_plain_maps_its_colour_and_the_principled_scalars() -> void:
 	var u := _uniforms("HoodBulb")
 	assert_eq(u["pattern_kind"], PatternMaterial.PATTERN_IDS["plain"])
-	assert_eq(u["color_a"], Color(1.0, 0.8, 0.5))
+	assert_eq(u["color_a"], Vector3(1.0, 0.8, 0.5))
 	assert_eq(u["roughness"], 0.5)
 	assert_eq(u["rough_kind"], PatternMaterial.ROUGH_NONE)
 	assert_eq(u["metallic"], 0.0)
 	assert_eq(u["coat"], 0.0)
 	assert_eq(u["coat_roughness"], 0.03)
 	assert_eq(u["emission"], 40.0)
-	assert_eq(u["emission_color"], Color(1.0, 0.5, 0.15))
+	assert_eq(u["emission_color"], Vector3(1.0, 0.5, 0.15))
 	assert_eq(u["bump_strength"], 0.0, "no bump = zero strength")
 	assert_eq(u["detail_normal_strength"], 0.0, "no detail = zero strengths")
 	assert_eq(u["detail_roughness_strength"], 0.0)
@@ -90,9 +90,9 @@ func test_tiles_map_plane_pitch_mortar_colours_and_bump() -> void:
 	assert_eq(u["tile_size"], 1.0)
 	assert_eq(u["tile_mortar"], 0.04)
 	assert_eq(u["tile_mortar_smooth"], 0.1)
-	assert_eq(u["color_a"], Color(0.8, 0.8, 0.77))
-	assert_eq(u["color_b"], Color(0.78, 0.79, 0.76))
-	assert_eq(u["color_c"], Color(0.42, 0.41, 0.38), "grout")
+	assert_eq(u["color_a"], Vector3(0.8, 0.8, 0.77))
+	assert_eq(u["color_b"], Vector3(0.78, 0.79, 0.76))
+	assert_eq(u["color_c"], Vector3(0.42, 0.41, 0.38), "grout")
 	assert_eq(u["bump_strength"], 0.25)
 	assert_eq(u["bump_distance"], 1.0)
 
@@ -106,8 +106,8 @@ func test_speckle_maps_its_noise_threshold_and_colours() -> void:
 	assert_eq(u["noise_lacunarity"], 2.0)
 	assert_eq(u["noise_distortion"], 0.0)
 	assert_eq(u["speckle_threshold"], 0.36)
-	assert_eq(u["color_a"], Color(0.6, 0.58, 0.54), "base")
-	assert_eq(u["color_b"], Color(0.36, 0.35, 0.33), "fleck")
+	assert_eq(u["color_a"], Vector3(0.6, 0.58, 0.54), "base")
+	assert_eq(u["color_b"], Vector3(0.36, 0.35, 0.33), "fleck")
 
 
 func test_wiped_maps_its_stretched_noise_and_ranges() -> void:
@@ -137,18 +137,18 @@ func test_mottled_checker_and_stripes_map_their_params() -> void:
 	assert_eq(paint["pattern_kind"], PatternMaterial.PATTERN_IDS["mottled"])
 	assert_eq(paint["noise_scale"], 0.25)
 	assert_eq(paint["noise_roughness"], 0.65)
-	assert_eq(paint["color_b"], Color(0.3, 0.25, 0.18), "dark")
+	assert_eq(paint["color_b"], Vector3(0.3, 0.25, 0.18), "dark")
 	var vinyl := _uniforms("FloorVinyl")
 	assert_eq(vinyl["pattern_kind"], PatternMaterial.PATTERN_IDS["checker"])
 	assert_eq(vinyl["checker_size"], 3.0)
-	assert_eq(vinyl["color_a"], Color(0.2, 0.19, 0.17))
-	assert_eq(vinyl["color_b"], Color(0.11, 0.105, 0.1))
+	assert_eq(vinyl["color_a"], Vector3(0.2, 0.19, 0.17))
+	assert_eq(vinyl["color_b"], Vector3(0.11, 0.105, 0.1))
 	var towel := _uniforms("TeaTowel")
 	assert_eq(towel["pattern_kind"], PatternMaterial.PATTERN_IDS["stripes"])
 	assert_eq(towel["stripe_axis"], 2, "pattern Z")
 	assert_eq(towel["stripe_period"], 1.2)
 	assert_eq(towel["stripe_width"], 0.18)
-	assert_eq(towel["color_b"], Color(0.1, 0.2, 0.45), "stripe")
+	assert_eq(towel["color_b"], Vector3(0.1, 0.2, 0.45), "stripe")
 
 
 func test_pan_base_maps_rings_heat_and_scorch() -> void:
@@ -158,9 +158,9 @@ func test_pan_base_maps_rings_heat_and_scorch() -> void:
 	assert_eq(u["rings_distortion"], 0.4)
 	assert_eq(u["heat_range"], Vector2(0.35, 0.95))
 	assert_eq(u["noise_scale"], 3.0)
-	assert_eq(u["color_a"], Color(0.66, 0.66, 0.64))
-	assert_eq(u["color_b"], Color(0.52, 0.52, 0.5))
-	assert_eq(u["color_c"], Color(0.4, 0.25, 0.12), "scorch")
+	assert_eq(u["color_a"], Vector3(0.66, 0.66, 0.64))
+	assert_eq(u["color_b"], Vector3(0.52, 0.52, 0.5))
+	assert_eq(u["color_c"], Vector3(0.4, 0.25, 0.12), "scorch")
 	assert_eq(u["metallic"], 1.0)
 
 
@@ -190,3 +190,14 @@ func test_pattern_and_roughness_ids_match_the_shaders_constants() -> void:
 		kinds += 1 if key.begins_with("KIND_") else 0
 	assert_eq(kinds, PatternMaterial.PATTERN_IDS.size(), "no shader kind lacks a mapping id")
 	assert_eq(consts.size() - kinds, PatternMaterial.ROUGH_IDS.size(), "nor a roughness kind")
+
+
+## Godot converts a `Color` from sRGB when it sets a shader parameter, even on a plain vec3 uniform,
+## and the sidecar's colours are already linear.
+func test_no_uniform_is_a_color() -> void:
+	var spec := _spec()
+	assert_gt(spec.materials.size(), 0, "no records checked")
+	for material_name in spec.materials:
+		var mapped := PatternMaterial.uniforms(spec.materials[material_name], spec)
+		for name in mapped:
+			assert_ne(typeof(mapped[name]), TYPE_COLOR, "%s: %s" % [material_name, name])

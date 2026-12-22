@@ -6,8 +6,8 @@
 // set may add normal + roughness detail through the detail slot; there is no albedo texture.
 //
 // Pattern space is Blender's world frame: P = rows(frame_x, frame_y, frame_z) * (p - frame_origin),
-// so every length below is the builder's literal, in metres. Colours are scene-linear (plain vec3,
-// no source_color hint: nothing is converted from sRGB).
+// so every length below is the builder's literal, in metres. Colours are scene-linear, set
+// as Vector3: Godot converts a Color parameter from sRGB even without a source_color hint.
 //
 // Blender's maths, re-implemented from Cycles (svm_brick, svm_checker, svm_wave, the Perlin
 // noise with its Jenkins lookup3 hash, noise_fbm) as recalled - not yet checked against a render.

@@ -28,7 +28,7 @@ const GODOT_AXES := {"x": Vector3.RIGHT, "y": Vector3.UP, "z": Vector3.BACK}
 const NEUTRAL_NOISE := {
 	"scale": 5.0, "detail": 2.0, "roughness": 0.5, "lacunarity": 2.0, "distortion": 0.0,
 }
-const NEUTRAL_COLOR := Color(0, 0, 0)
+const NEUTRAL_COLOR := Vector3.ZERO
 
 
 static func uniforms(record: Dictionary, spec: MaterialSpec) -> Dictionary:
@@ -42,7 +42,7 @@ static func uniforms(record: Dictionary, spec: MaterialSpec) -> Dictionary:
 		"coat": record["coat"],
 		"coat_roughness": record["coat_roughness"],
 		"emission": record["emission"],
-		"emission_color": record["emission_color"],
+		"emission_color": _linear(record["emission_color"]),
 	}
 	u.merge(_pattern(record["pattern"]))
 	u.merge(_roughness_pattern(record["roughness_pattern"]))
@@ -96,7 +96,7 @@ static func _pattern(pattern: Dictionary) -> Dictionary:
 	u.merge(_noise("noise_", pattern.get("noise", NEUTRAL_NOISE)), true)
 	match kind:
 		"plain":
-			u["color_a"] = pattern["color"]
+			u["color_a"] = _linear(pattern["color"])
 		"tiles":
 			var plane: Array = pattern["plane"]
 			u["tile_plane"] = Vector2i(AXIS_IDS[plane[0]], AXIS_IDS[plane[1]])
@@ -129,7 +129,13 @@ static func _pattern(pattern: Dictionary) -> Dictionary:
 static func _colors(u: Dictionary, pattern: Dictionary, keys: Array[String]) -> void:
 	var slots := ["color_a", "color_b", "color_c"]
 	for i in keys.size():
-		u[slots[i]] = pattern[keys[i]]
+		u[slots[i]] = _linear(pattern[keys[i]])
+
+
+## A scene-linear colour as the shader must receive it. Godot converts a `Color` parameter from sRGB,
+## with or without a `source_color` hint, which would darken every record.
+static func _linear(color: Color) -> Vector3:
+	return Vector3(color.r, color.g, color.b)
 
 
 static func _roughness_pattern(pattern: Variant) -> Dictionary:
