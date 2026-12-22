@@ -494,7 +494,7 @@ func test_a_v1_sidecar_loads_exactly_as_before() -> void:
 
 
 func test_v2_keys_on_a_v1_sidecar_are_errors() -> void:
-	for key in ["materials", "pattern_frame", "lights", "nodes", "fade"]:
+	for key in ["materials", "pattern_frame", "lights", "nodes", "fade", "glare"]:
 		var sidecar := _sidecar()
 		sidecar[key] = _v2()[key]
 		var joined := _joined(ZoneSpec.parse(sidecar, _declarations()))
@@ -506,7 +506,7 @@ func test_v2_keys_on_a_v1_sidecar_are_errors() -> void:
 
 
 func test_a_v2_sidecar_missing_a_v2_key_is_an_error() -> void:
-	for key in ["materials", "pattern_frame", "lights", "nodes", "fade"]:
+	for key in ["materials", "pattern_frame", "lights", "nodes", "fade", "glare"]:
 		var sidecar := _v2()
 		sidecar.erase(key)
 		assert_string_contains(_joined(ZoneSpec.parse(sidecar, {})), "missing \"%s\"" % key, key)

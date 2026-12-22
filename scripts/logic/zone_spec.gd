@@ -30,7 +30,7 @@ const SIDECAR_KEYS: Array[String] = [
 ]
 const DECLARATION_KEYS: Array[String] = ["spans", "surfaces", "floors", "landing_bands"]
 ## Top-level keys v2 adds; every v2 sidecar states them and no v1 sidecar may.
-const V2_KEYS: Array[String] = ["pattern_frame", "materials", "lights", "nodes", "fade"]
+const V2_KEYS: Array[String] = ["pattern_frame", "materials", "lights", "nodes", "fade", "glare"]
 ## v2 box key: a material name, or null for a box never drawn from its record.
 const MATERIAL_KEY := "material"
 
@@ -223,7 +223,9 @@ func _parse_v2_blocks(sidecar: Dictionary, v2: bool) -> void:
 		# blocks' own defects instead of hiding them.
 		materials = MaterialSpec.parse(sidecar.get("materials"), sidecar.get("pattern_frame"))
 		errors.append_array(materials.errors)
-		fade = FadeSpec.parse(sidecar.get("lights"), sidecar.get("nodes"), sidecar.get("fade"))
+		fade = FadeSpec.parse(
+			sidecar.get("lights"), sidecar.get("nodes"), sidecar.get("fade"), sidecar.get("glare")
+		)
 		errors.append_array(fade.errors)
 
 

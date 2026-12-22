@@ -12,6 +12,10 @@ const FAINT := 0.001
 ## Godot fades a lamp out over its range by (1 - (d / range)^4)^2. At 3 rooms' length that has taken
 ## 2.5 % at the far end of the room; a longer range only wastes shadow depth.
 const ROOMS_REACHED := 3.0
+## Godot's glow has 7 levels, `glow_levels/1` to `/7`.
+const GLOW_LEVELS := 7
+## The brightest a pixel may be, in scene-linear light, before the glow spreads it.
+const GLOW_CAP := 200.0
 
 
 static func loop_index(loop: int) -> int:
@@ -62,6 +66,34 @@ static func node_state(node: Dictionary, fade: Dictionary, loop: int) -> Diction
 ## The factor on the light before the tone curve; the sidecar counts in stops.
 static func exposure(fade: Dictionary, loop: int) -> float:
 	return pow(2.0, fade["exposure0"] + fade["exposure_lift"][loop_index(loop)])
+
+
+## Blender's Bloom as Godot's glow: `Environment` property -> value, for a frame of `frame` pixels.
+## The mix was fitted on both programs' own output at 450 px (0.007 to 0.19 RMS on scene-linear
+## light over five pictures): Blender halves the frame while its size lasts and its two widest
+## halvings hardly show; it is dimmed on a lone hot pixel, which `GLOW_CAP` stands in for. Godot's
+## glow sees the light after the exposure, Blender's compositor before it.
+static func glow(glare: Dictionary, light_factor: float, frame: Vector2) -> Dictionary:
+	if glare.is_empty():
+		return {"glow_enabled": false}
+	var reach := maxf(glare["size"] * minf(frame.x, frame.y), 2.0)
+	var halvings := floori(log(reach) / log(2.0))
+	var levels := clampi(halvings - 2, 1, GLOW_LEVELS)
+	var threshold: float = glare["threshold"] * light_factor
+	var settings := {
+		"glow_enabled": true,
+		"glow_blend_mode": Environment.GLOW_BLEND_MODE_ADDITIVE,
+		"glow_normalized": true,
+		"glow_intensity": glare["strength"] * minf(float(levels) / halvings, 1.0),
+		"glow_strength": 1.0,
+		"glow_bloom": 0.0,
+		"glow_hdr_threshold": threshold,
+		"glow_hdr_scale": 2.0 * threshold,
+		"glow_hdr_luminance_cap": GLOW_CAP * light_factor,
+	}
+	for level in range(1, GLOW_LEVELS + 1):
+		settings["glow_levels/%d" % level] = 1.0 if level <= levels else 0.0
+	return settings
 
 
 ## The fade's constants as `course_pattern.gdshader` uniforms, for one material.

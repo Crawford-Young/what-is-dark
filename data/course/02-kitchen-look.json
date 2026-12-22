@@ -4704,5 +4704,10 @@
   "hole_slope": 25.0,
   "rim_slope": 6.0,
   "rim_floor": 0.25
+ },
+ "glare": {
+  "threshold": 1.0,
+  "strength": 0.35,
+  "size": 0.6
  }
 }

@@ -1,5 +1,5 @@
 extends GutTest
-## Sidecar v2 `lights`, `nodes` and `fade` (issue #24) -> typed records. Every key is required,
+## Sidecar v2 `lights`, `nodes`, `fade` and `glare` (issue #24) -> typed records. Every key is required,
 ## nothing is defaulted, and every defect is listed.
 
 const FIXTURE := "res://tests/fixtures/zone/sidecar_v2.json"
@@ -20,7 +20,7 @@ func _place(place: String) -> Dictionary:
 
 
 func _parse(raw: Dictionary) -> FadeSpec:
-	return FadeSpec.parse(raw["lights"], raw["nodes"], raw["fade"])
+	return FadeSpec.parse(raw["lights"], raw["nodes"], raw["fade"], raw["glare"])
 
 
 func _joined(raw: Dictionary) -> String:
@@ -233,6 +233,38 @@ func test_bad_fade_constants_are_listed() -> void:
 		assert_string_contains(_joined(noise), part, "one noise defect hides no other")
 
 
+func test_the_glare_is_typed_and_null_is_a_place_without_one() -> void:
+	var raw := _fixture()
+	assert_eq(_parse(raw).glare, {"threshold": 0.9, "strength": 0.4, "size": 0.6})
+	raw["glare"] = null
+	var spec := _parse(raw)
+	assert_eq(spec.errors, [] as Array[String])
+	assert_eq(spec.glare, {})
+
+
+func test_glare_defects_are_listed() -> void:
+	for key in ["threshold", "strength", "size"]:
+		var raw := _fixture()
+		(raw["glare"] as Dictionary).erase(key)
+		assert_string_contains(_joined(raw), "glare: missing \"%s\"" % key, key)
+	for case in [
+		["threshold", -0.1], ["threshold", null], ["strength", 1.1], ["strength", "x"], ["size", 2],
+	]:
+		var raw := _fixture()
+		raw["glare"][case[0]] = case[1]
+		assert_string_contains(_joined(raw), "glare %s" % case[0], "%s = %s" % case)
+	var typo := _fixture()
+	typo["glare"]["sise"] = 0.5
+	assert_string_contains(_joined(typo), "glare: unknown key \"sise\"")
+
+
+## Both kitchens' bloom, as `wid_common.py` builds it and their .blends hold it.
+func test_a_places_glare_is_its_blends() -> void:
+	for place in ["02-kitchen", "02-kitchen-look"]:
+		var glare := _parse(_place(place)).glare
+		assert_eq(glare, {"threshold": 1.0, "strength": 0.35, "size": 0.6}, place)
+
+
 func test_every_defect_is_listed_at_once() -> void:
 	var raw := _fixture()
 	(raw["lights"][0] as Dictionary).erase("up")
@@ -246,10 +278,10 @@ func test_every_defect_is_listed_at_once() -> void:
 
 
 func test_a_block_of_the_wrong_type_is_an_error() -> void:
-	var joined := "\n".join(FadeSpec.parse({}, "x", []).errors)
-	for block in ["lights must be", "nodes must be", "fade must be"]:
+	var joined := "\n".join(FadeSpec.parse({}, "x", [], 3).errors)
+	for block in ["lights must be", "nodes must be", "fade must be", "glare must be"]:
 		assert_string_contains(joined, block)
-	var entries := "\n".join(FadeSpec.parse([3], [null], _fixture()["fade"]).errors)
+	var entries := "\n".join(FadeSpec.parse([3], [null], _fixture()["fade"], null).errors)
 	assert_string_contains(entries, "light 0")
 	assert_string_contains(entries, "node 0")
 

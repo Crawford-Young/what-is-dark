@@ -240,6 +240,37 @@ func test_the_exposure_lifts_and_the_tone_curve_is_blenders() -> void:
 	assert_almost_eq(env.tonemap_agx_white, 8.0, 1e-5)
 
 
+func _glow(env: Environment, like: Dictionary) -> Dictionary:
+	var got := {}
+	for key in like:
+		got[key] = env.get(key)
+	return got
+
+
+## In a viewport of its own size, which changes while the zone stands in it.
+func test_the_glare_follows_the_loop_and_the_frames_size() -> void:
+	var frame := SubViewport.new()
+	frame.size = Vector2i(800, 450)
+	add_child_autofree(frame)
+	var zone := load(FIXTURE_V2).instantiate() as Zone
+	frame.add_child(zone)
+	await wait_physics_frames(1)
+	zone.set_physics_process(false)
+	var env := (zone.get_node("WorldEnvironment") as WorldEnvironment).environment
+	var spec := _spec()
+	for loop in [0, 3, 5]:
+		_at_loop(zone, loop)
+		for size in [Vector2i(1920, 1080), Vector2i(800, 450)]:
+			frame.size = size
+			var want := LoopFade.glow(spec.glare, LoopFade.exposure(spec.fade, loop), size)
+			var got := _glow(env, want)
+			for key in want:
+				if want[key] is float:
+					assert_almost_eq(got[key], want[key], 1e-3, "%s, loop %d, %s" % [key, loop, size])
+				else:
+					assert_eq(got[key], want[key], "%s, loop %d, %s" % [key, loop, size])
+
+
 ## The scene's Environment is a cached resource: another instance of the scene must not see it.
 func test_the_scenes_own_environment_is_left_alone() -> void:
 	var zone := await _zone()
