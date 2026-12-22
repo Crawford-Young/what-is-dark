@@ -58,6 +58,14 @@ func test_nodes_are_typed_and_null_stays_the_explicit_none() -> void:
 	assert_eq(spec.nodes[2]["dominant"], true)
 
 
+func test_a_node_may_be_gone_from_loop_0() -> void:
+	var raw := _fixture()
+	raw["nodes"][0]["gone_at"] = 0
+	var spec := _parse(raw)
+	assert_eq(spec.errors, [] as Array[String])
+	assert_eq(spec.nodes[0]["gone_at"], 0)
+
+
 func test_the_fade_is_typed() -> void:
 	var fade := _parse(_fixture()).fade
 	assert_eq(fade["desat"], [0.0, 0.2, 0.45, 0.65, 0.8, 0.9] as Array[float])
@@ -65,7 +73,7 @@ func test_the_fade_is_typed() -> void:
 	assert_eq(fade["exposure0"], -0.6)
 	assert_eq(fade["core_y_m"], Vector2(-25, 5))
 	assert_eq(fade["lamp_dim"], 0.3)
-	assert_eq(fade["edge_noise_m"], 4.0)
+	assert_eq(fade["edge_noise_depth_m"], 4.0)
 	assert_eq(fade["hole_noise"], {
 		"scale": 0.55, "detail": 8.0, "roughness": 0.6, "lacunarity": 2.0, "distortion": 0.0,
 	})
@@ -119,6 +127,24 @@ func test_bad_lamp_values_are_listed() -> void:
 	assert_string_contains(_joined(bulb), "radius_m")
 
 
+## Without a kind the lamp's own keys are unknowable, but the common ones are still required and a
+## key no kind has is still a typo.
+func test_a_lamp_of_no_known_kind_still_lists_its_other_defects() -> void:
+	for kind in ["sun", ["area"], null, "<absent>"]:
+		var raw := _fixture()
+		var lamp: Dictionary = raw["lights"][0]
+		lamp["kind"] = kind
+		if kind is String and kind == "<absent>":
+			lamp.erase("kind")
+		lamp.erase("position")
+		lamp["zzz"] = 1
+		var joined := _joined(raw)
+		for part in ["kind", "missing \"position\"", "unknown key \"zzz\""]:
+			assert_string_contains(joined, part, str(kind))
+		for own in ["size_m", "direction", "up"]:
+			assert_false(joined.contains("unknown key \"%s\"" % own), "%s: an area lamp's own key" % own)
+
+
 func test_bad_node_values_are_listed() -> void:
 	var cases := [
 		["name", ""], ["name", null], ["gone_at", 2.5], ["gone_at", -1], ["gone_at", 6],
@@ -156,7 +182,11 @@ func test_a_fade_table_needs_one_number_per_loop() -> void:
 			var raw := _fixture()
 			raw["fade"][key] = bad
 			assert_string_contains(_joined(raw), "fade %s" % key, "%s = %s" % [key, str(bad)])
-	for case in [["desat", 1.2], ["dead", -0.1], ["edge_m", -1.0], ["dominant_gain", 0.0]]:
+	# The exposure only ever lifts: the eye adapts to a darkening place (`wid_common.py`).
+	for case in [
+		["desat", 1.2], ["dead", -0.1], ["edge_m", -1.0], ["dominant_gain", 0.0],
+		["mem_desat", 1.2], ["holes", 1.2], ["exposure_lift", -0.1],
+	]:
 		var raw := _fixture()
 		raw["fade"][case[0]][5] = case[1]
 		assert_string_contains(_joined(raw), "fade %s" % case[0], "%s[5] = %s" % case)
@@ -165,7 +195,8 @@ func test_a_fade_table_needs_one_number_per_loop() -> void:
 func test_bad_fade_constants_are_listed() -> void:
 	var cases := [
 		["exposure0", "dark"], ["core_y_m", [5, -25]], ["core_y_m", null], ["lamp_dim", 1.5],
-		["value_dim", -0.1], ["emission_dim", 2], ["edge_noise", 3], ["edge_noise_m", -1],
+		["value_dim", -0.1], ["value_dim", 1.1], ["emission_dim", 2], ["edge_noise", 3],
+		["edge_noise_depth_m", -1],
 		["edge_slope", 0], ["edge_dark_m", 0], ["edge_dark", 1.1], ["hole_slope", 0],
 		["rim_slope", 0], ["rim_floor", 2],
 	]
@@ -175,7 +206,10 @@ func test_bad_fade_constants_are_listed() -> void:
 		assert_string_contains(_joined(raw), case[0], "%s = %s" % case)
 	var noise := _fixture()
 	(noise["fade"]["hole_noise"] as Dictionary).erase("detail")
-	assert_string_contains(_joined(noise), "missing \"detail\"")
+	noise["fade"]["hole_noise"]["scale"] = 0
+	noise["fade"]["hole_noise"]["detale"] = 8
+	for part in ["missing \"detail\"", "hole_noise scale", "unknown key \"detale\""]:
+		assert_string_contains(_joined(noise), part, "one noise defect hides no other")
 
 
 func test_every_defect_is_listed_at_once() -> void:

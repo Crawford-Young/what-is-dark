@@ -73,7 +73,7 @@ VALUE_DIM = 0.35           # share of a surface's value lost at full desat
 EMISSION_DIM = 0.4         # share of an emission lost at full desat
 # Noise Texture inputs, on the world position; lacunarity and distortion are the node's defaults
 EDGE_NOISE = {"scale": 0.45, "detail": 6.0, "roughness": 0.65, "lacunarity": 2.0, "distortion": 0.0}
-EDGE_NOISE_DEPTH = 4.0     # metres the void bite wanders by its noise
+EDGE_NOISE_DEPTH = 4.0     # the most metres the noise (0..1) can hold the void bite back; it never bites early
 EDGE_SLOPE = 3.0           # alpha lost per metre past the bite
 EDGE_DARK_DEPTH = 4.0      # metres past the shrunken core to reach the full darkening
 EDGE_DARK = 0.85           # the full darkening
@@ -630,7 +630,7 @@ def apply_loop(n):
     haze = sc.get("wid_haze", 1.0)  # places that never call set_haze keep the tables as tuned
     sc.world.node_tree.nodes["Fog"].inputs["Density"].default_value = SCATTER[n] * haze / S
     sc.world.node_tree.nodes["Absorb"].inputs["Density"].default_value = ABSORB[n] * haze / S
-    sc.view_settings.exposure = sc.get("wid_exposure0", EXPOSURE0) + EXPOSURE_LIFT[n]
+    sc.view_settings.exposure = sc["wid_exposure0"] + EXPOSURE_LIFT[n]
     for ob in bpy.data.objects:
         if "gone_at" in ob:
             ob.hide_render = n >= ob["gone_at"]

@@ -24,6 +24,10 @@ const RECORD_KEYS: Array[String] = [
 ## kitchen's volumetric haze is not a surface, so a `Zone` hides its mesh.
 const NO_RECORD: Array[String] = ["Smoke"]
 const NOISE_KEYS: Array[String] = ["scale", "detail", "roughness", "lacunarity", "distortion"]
+const NOISE_PARAMS := {
+	"scale": "positive", "detail": "non_negative", "roughness": "unit", "lacunarity": "positive",
+	"distortion": "non_negative",
+}
 ## Blender's Noise Texture clamps Detail at 15.
 const NOISE_DETAIL_MAX := 15.0
 const PATTERN_AXES: Array[String] = ["X", "Y", "Z"]
@@ -326,20 +330,12 @@ static func _range(raw: Variant, unit: bool) -> Variant:
 static func _noise(raw: Variant, label: String, record_errors: Array[String]) -> Variant:
 	if raw is not Dictionary:
 		return null
-	var before := record_errors.size()
 	_check_keys(raw, NOISE_KEYS, record_errors, label + " ")
-	if record_errors.size() > before:
-		return {}
-	var noise := {
-		"scale": _typed(raw["scale"], "positive", label + " scale", record_errors),
-		"detail": _typed(raw["detail"], "non_negative", label + " detail", record_errors),
-		"roughness": _typed(raw["roughness"], "unit", label + " roughness", record_errors),
-		"lacunarity": _typed(raw["lacunarity"], "positive", label + " lacunarity", record_errors),
-		"distortion": _typed(
-			raw["distortion"], "non_negative", label + " distortion", record_errors
-		),
-	}
-	if noise["detail"] is float and noise["detail"] > NOISE_DETAIL_MAX:
+	var noise := {}
+	for key in NOISE_KEYS:
+		if raw.has(key):
+			noise[key] = _typed(raw[key], NOISE_PARAMS[key], "%s %s" % [label, key], record_errors)
+	if noise.get("detail") is float and noise["detail"] > NOISE_DETAIL_MAX:
 		record_errors.append(
 			"%s detail %s exceeds Blender's %s" % [label, noise["detail"], NOISE_DETAIL_MAX]
 		)

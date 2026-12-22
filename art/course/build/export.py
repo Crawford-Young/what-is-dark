@@ -27,9 +27,10 @@ pattern_frame maps a Godot point back into it.
 v2 also carries the per-loop fade: `lights` (every lamp in LIGHT, at its loop-0 energy0), `nodes`
 (the fade's props of every exported object, by glb node name) and `fade` (wid_common's tables and
 constants). It fails the export on a lamp the schema cannot say (only rectangle area and point
-lamps, unscaled), a lamp with no light_r or energy0, a light_r outside 0..1, a gone_at that is no
-loop number, or no core range. light_r and the tables are written unrounded, because a lamp dies on
-a strict light_r < dead.
+lamps, unscaled, with every LAMP_SETTINGS entry and the lamp's own nodes at Blender's default), a
+lamp outside LIGHT, a lamp with no light_r or energy0, an energy0 that is negative or not finite, a
+light_r outside 0..1, a gone_at that is no loop number, or a scene with no core range or exposure0.
+light_r and the tables are written unrounded, because a lamp dies on a strict light_r < dead.
 
 Frame. Godot = (-bx, bz - top, by), with top = the top of the PLAY box the SPAWN stands on. That
 is a turn of 180 degrees about the vertical plus a drop, not a mirror, so the glb gets the same
@@ -52,6 +53,7 @@ The glb is written before the sidecar, so a failed export never pairs a fresh si
 stale glb.
 """
 import json
+import math
 import os
 import re
 
@@ -70,6 +72,9 @@ MARKER_FOOTING = 0.1  # metres: a marker's respawn point sits on its slab, never
 EXPORTED = ("PLAY", "DRESS", "MEMORY")
 PATTERN_AXES = ["-x", "z", "y"]   # the signed Godot axis behind Blender x, y, z: to_godot, inverted
 NO_RECORD = ("Smoke",)            # volumetric haze: not a surface, so it has no material record
+# What a lamp can be set to that the sidecar has no key for: it must stay at Blender's default.
+LAMP_SETTINGS = ("spread", "exposure", "use_temperature", "normalize", "use_shadow", "diffuse_factor",
+                 "specular_factor", "transmission_factor", "volume_factor", "use_custom_distance", "use_soft_falloff")
 
 
 class ExportError(Exception):
@@ -313,10 +318,10 @@ def sidecar_box(name, r, solid, top):
 # ---------------------------------------------------------------- materials (sidecar v2)
 
 def material_records():
-    """Material name -> its wid_material record, for every material on an exported surface."""
+    """(material name -> its wid_material record, errors), for every material on an exported surface."""
     found, errors = {}, []
     for ob in {o: None for c in EXPORTED for o in bpy.data.collections[c].all_objects}:
-        if ob.type == "EMPTY":
+        if ob.type in ("EMPTY", "LIGHT"):   # no surface; light_records() refuses a lamp in here
             continue
         for m in [s.material for s in ob.material_slots] or [None]:
             if m is None:
@@ -328,13 +333,11 @@ def material_records():
                               " are untagged, or it was not made by material())")
             else:
                 found[m.name] = json.loads(m["wid_material"])
-    if errors:
-        raise ExportError("\n  ".join(errors))
-    return dict(sorted(found.items()))
+    return dict(sorted(found.items())), errors
 
 
 def box_materials(play):
-    """Box name -> the material on its mesh island's faces; None for an explicit collider."""
+    """(box name -> the material on its mesh island's faces, None for an explicit collider; errors)."""
     names, errors = {}, []
     for ob in play.values():
         if "wid_boxes" not in ob:
@@ -349,34 +352,58 @@ def box_materials(play):
             if len(slots) != 1:
                 errors.append(f"{ob.name}_{i}: no single material on its mesh island (slots {sorted(slots)})")
                 continue
-            names[f"{ob.name}_{i}"] = ob.material_slots[min(slots)].material.name
-    if errors:
-        raise ExportError("\n  ".join(errors))
-    return names
+            worn = ob.material_slots[min(slots)].material if ob.material_slots else None
+            if worn is not None:   # material_records() refuses the bare ones
+                names[f"{ob.name}_{i}"] = worn.name
+    return names, errors
 
 
 # ---------------------------------------------------------------- lamps and fade (sidecar v2)
 
+def _is_number(v):
+    """A custom prop can hold anything: only a finite number survives JSON and the fade's arithmetic."""
+    return type(v) in (int, float) and math.isfinite(v)
+
+
 def _roll_errors(ob):
     """A light_r is a roll in 0..1: apply_loop compares it with the loop's dead fraction."""
     roll = ob.get("light_r")
-    if type(roll) not in (int, float) or not 0 <= roll <= 1:
+    if not _is_number(roll) or not 0 <= roll <= 1:
         return [f"{ob.name}: light_r {roll!r} is not a number in 0..1"]
     return []
 
 
+def _setting_errors(ob):
+    """What the lamp is set to beyond its record: a setting off its default, or nodes of its own."""
+    lamp, errors = ob.data, []
+    for key in LAMP_SETTINGS:   # not every lamp type has every setting
+        prop = lamp.bl_rna.properties.get(key)
+        if prop is not None and getattr(lamp, key) != prop.default:
+            errors.append(f"{ob.name}: {key} {getattr(lamp, key)}, and the sidecar can only say {prop.default}")
+    nodes = sorted(lamp.node_tree.nodes, key=lambda n: n.bl_idname)
+    glow = nodes[0] if nodes else None
+    if ([n.bl_idname for n in nodes] != ["ShaderNodeEmission", "ShaderNodeOutputLight"]
+            or [*glow.inputs["Color"].default_value, glow.inputs["Strength"].default_value] != [1.0] * 5):
+        errors.append(f"{ob.name}: the lamp's nodes are edited; colour and energy belong on the lamp")
+    return errors
+
+
 def light_records(top):
     """(records, errors) for the lamps in LIGHT, at loop 0 whatever loop the scene is in."""
-    found, errors = [], []
-    for ob in sorted((o for o in bpy.data.collections["LIGHT"].all_objects if o.type == "LIGHT"), key=lambda o: o.name):
-        lamp, bad = ob.data, _roll_errors(ob)
+    home = set(bpy.data.collections["LIGHT"].all_objects)
+    found, errors = [], [f"{o.name}: a lamp outside the LIGHT collection never reaches the sidecar"
+                         for o in bpy.context.scene.objects if o.type == "LIGHT" and o not in home]
+    for ob in sorted((o for o in home if o.type == "LIGHT"), key=lambda o: o.name):
+        lamp, bad = ob.data, _roll_errors(ob) + _setting_errors(ob)
         kind = {"AREA": "area", "POINT": "point"}.get(lamp.type)
         if kind is None:
             bad.append(f"{ob.name}: a {lamp.type} lamp; only AREA and POINT export")
         elif kind == "area" and lamp.shape != "RECTANGLE":
             bad.append(f"{ob.name}: a {lamp.shape} area lamp; only RECTANGLE exports")
-        if type(ob.get("energy0")) not in (int, float):
+        if "energy0" not in ob:
             bad.append(f"{ob.name}: no energy0 (make lamps with area_lamp() or point_lamp())")
+        elif not _is_number(ob["energy0"]) or ob["energy0"] < 0:
+            bad.append(f"{ob.name}: energy0 {ob['energy0']!r} is not a number of watts >= 0")
         if any(abs(s - 1) > EPS for s in ob.matrix_world.to_scale()):
             bad.append(f"{ob.name}: a lamp's scale must be 1; size the lamp itself")
         errors += bad
@@ -413,14 +440,17 @@ def fade_record():
     """(record, errors): the numbers behind _fade_group and apply_loop, wid_common's own."""
     sc = bpy.context.scene
     core = [sc.get("wid_core_min"), sc.get("wid_core_max")]
+    exposure0 = sc.get("wid_exposure0")
     errors = []
-    if None in core or core[0] >= core[1]:
-        errors.append(f"the scene's core range is {core}: call set_core(y_min, y_max)")
+    if not all(map(_is_number, core)) or core[0] >= core[1]:
+        errors.append(f"the scene's core range (wid_core_min, wid_core_max) is {core}: call set_core(y_min, y_max)")
+    if not _is_number(exposure0):
+        errors.append(f"the scene's wid_exposure0 is {exposure0!r}, not a number of stops (reset_scene() sets it)")
     return {"desat": DESAT, "mem_desat": MEM_DESAT, "edge_m": EDGE, "dead": DEAD, "holes": HOLES,
             "dominant_gain": DOMINANT_GAIN, "exposure_lift": EXPOSURE_LIFT,
-            "exposure0": sc.get("wid_exposure0", EXPOSURE0), "core_y_m": core,
+            "exposure0": exposure0, "core_y_m": core,
             "lamp_dim": LAMP_DIM, "value_dim": VALUE_DIM, "emission_dim": EMISSION_DIM,
-            "edge_noise": EDGE_NOISE, "edge_noise_m": EDGE_NOISE_DEPTH, "edge_slope": EDGE_SLOPE,
+            "edge_noise": EDGE_NOISE, "edge_noise_depth_m": EDGE_NOISE_DEPTH, "edge_slope": EDGE_SLOPE,
             "edge_dark_m": EDGE_DARK_DEPTH, "edge_dark": EDGE_DARK,
             "hole_noise": HOLE_NOISE, "hole_slope": HOLE_SLOPE,
             "rim_slope": RIM_SLOPE, "rim_floor": RIM_FLOOR}, errors
@@ -473,17 +503,15 @@ def build_sidecar(place, play, records):
             errors.append("no DOOR empty in COURSE")
         else:
             door_progress = _r(polyline_offset(pts, tuple(door.matrix_world.translation)))
-    if errors:
-        raise ExportError("\n  ".join(errors))
-    if version == 2:
-        materials = material_records()
-        box_material = box_materials(play)
+    if version == 2:   # every block runs, so one refusal lists every defect
+        materials, material_errors = material_records()
+        box_material, box_errors = box_materials(play)
         lights, light_errors = light_records(top)
         nodes, node_errors = node_records()
         fade, fade_errors = fade_record()
-        errors = light_errors + node_errors + fade_errors
-        if errors:
-            raise ExportError("\n  ".join(errors))
+        errors += material_errors + box_errors + light_errors + node_errors + fade_errors
+    if errors:
+        raise ExportError("\n  ".join(errors))
     boxes = []
     for name, r in records:
         rec = sidecar_box(name, r, bool(play[name.rsplit("_", 1)[0]].get("solid", 0)), top)
