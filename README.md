@@ -37,6 +37,8 @@ Derived from `project.godot` `[input]` and `scripts/player.gd`.
 | Jump / wall-jump | Space |
 | Glance back (hold) | Q |
 | Look | Mouse |
+| Open a gate by aiming at its Target, from up to 200 m (gate lab only so far) | Left mouse button |
+| Free the mouse cursor | Esc |
 
 Wall traversal has no dedicated bind. Hitting a side wall while airborne and above minimum speed rides it **automatically** — no input required. **Press** Jump during the ride to kick off it; holding Jump through the ride fires nothing, since the kick reads the press edge. Riding preserves along-wall speed with a capped sink; the kick keeps your horizontal speed and adds upward velocity.
 
