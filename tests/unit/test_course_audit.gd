@@ -728,6 +728,8 @@ func test_audit_findings_match_the_pinned_baseline() -> void:
 	var declarations := audit.declarations()
 	var keys: Array[String] = []
 	var leg_count := audit.legs().size()
+	var surveys: Array[Dictionary] = []
+	var findings: Array[Dictionary] = []
 	for loop in ErosionLogic.PLATEAU_LOOP + 1:
 		var boxes: Array[Dictionary] = []
 		var rays: Array[Dictionary] = []
@@ -736,15 +738,17 @@ func test_audit_findings_match_the_pinned_baseline() -> void:
 			rays.append(await audit.survey_rays(loop, leg))
 			for survey in [boxes[leg], rays[leg]]:
 				assert_gt(int(survey["sample_count"]), 0, "empty pass at loop %d" % loop)
-		var findings: Array[Dictionary] = []
+		surveys.append_array(boxes)
+		surveys.append_array(rays)
 		findings.append_array(CourseSweep.sweep_legs(boxes, declarations))
 		findings.append_array(CourseSweep.sweep_legs(rays, declarations))
 		for leg in leg_count:
 			findings.append_array(audit.disagreements(boxes[leg], rays[leg]))
-		for f in findings:
-			var key := "%s:%s" % [f["law"], f["subject"]]
-			if not keys.has(key):
-				keys.append(key)
+	findings.append_array(CourseSweep.unsurveyed(surveys, declarations))
+	for f in findings:
+		var key := "%s:%s" % [f["law"], f["subject"]]
+		if not keys.has(key):
+			keys.append(key)
 	keys.sort()
 	var baseline: Array[String] = _slice.course_spec().baseline.duplicate()
 	baseline.sort()

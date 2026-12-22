@@ -662,6 +662,8 @@ func _slab(box_name: String, x: Vector2, z: Vector2, top := 0.0) -> void:
 
 func _line(points: Array) -> void:
 	var curve := Curve3D.new()
+	# Nothing reads the line's up vectors, and Godot errors baking them on some vertical turns.
+	curve.up_vector_enabled = false
 	for point in points:
 		curve.add_point(point)
 	(_zone.get_node("CoursePath") as Path3D).curve = curve
@@ -730,3 +732,83 @@ func test_a_turn_over_void_reports_as_a_numbered_corner() -> void:
 	for f in CourseSweep.sweep(survey, {}):
 		keys.append("%s:%s" % [f["law"], f["subject"]])
 	assert_true(keys.has("junction:corner 0"), str(keys))
+
+
+# --- decks beneath and above, and the zig-zag (#30) ----------------------------------------------
+
+
+## The union of every leg's spans at one loop, id -> length, under one method; the two methods must
+## agree on every leg, so either survey stands for both.
+func _spans_under_both_methods(audit: CourseAudit, loop := 0) -> Dictionary:
+	var box_spans := {}
+	var ray_spans := {}
+	for leg in audit.legs().size():
+		var box := audit.survey_boxes(loop, leg)
+		var ray: Dictionary = await audit.survey_rays(loop, leg)
+		assert_eq(audit.disagreements(box, ray), [] as Array[Dictionary], "leg %d" % leg)
+		for row in box["spans"] as Array:
+			box_spans[str(row["id"])] = float(row["span"])
+		for row in ray["spans"] as Array:
+			ray_spans[str(row["id"])] = float(row["span"])
+	assert_eq(ray_spans.keys(), box_spans.keys())
+	return box_spans
+
+
+func _assert_no_far_end(spans: Dictionary, far: String) -> void:
+	for id in spans:
+		assert_ne(str(id).get_slice(">", 1), far, "false span %s" % id)
+
+
+## The route comes back and runs BENEATH leg 0, same heading, 60 m down. `B_L` starts inside the
+## `B_A>B_B` gap, so it sorts ahead of `B_B`: answering would invent a span and hide the real one.
+func test_a_later_leg_running_beneath_never_answers_the_leg_above() -> void:
+	_line([
+		Vector3(3000, 60, 0), Vector3(3000, 60, -60), Vector3(3040, 60, -60),
+		Vector3(3040, 0, -60), Vector3(3040, 0, 20), Vector3(3000, 0, 20), Vector3(3000, 0, -100)
+	])
+	_slab("B_A", Vector2(2995, 3005), Vector2(-20, 0), 60.0)
+	_slab("B_B", Vector2(2995, 3005), Vector2(-65, -30), 60.0)
+	_slab("B_L", Vector2(2995, 3005), Vector2(-100, -24))
+	var audit := CourseAudit.new(_zone)
+	assert_eq(audit.legs().size(), 5)
+	var spans := await _spans_under_both_methods(audit)
+	assert_almost_eq(float(spans.get("B_A>B_B", -1.0)), 10.0, 0.001, str(spans))
+	_assert_no_far_end(spans, "B_L")
+
+
+## The deck straight on past the corner is 60 m UP, out of any jump's reach.
+func test_a_deck_above_the_launch_past_a_corner_never_answers() -> void:
+	_line([
+		Vector3(3000, 0, 0), Vector3(3000, 0, -50), Vector3(3040, 0, -50),
+		Vector3(3040, 60, -50), Vector3(3040, 60, -90)
+	])
+	_slab("H_A", Vector2(2995, 3005), Vector2(-55, 0))
+	_slab("H_C", Vector2(2990, 3050), Vector2(-90, -70), 60.0)
+	var audit := CourseAudit.new(_zone)
+	assert_eq(audit.legs().size(), 3)
+	_assert_no_far_end(await _spans_under_both_methods(audit), "H_C")
+
+
+## A level zig-zag (−z, +x, −z) under boxes wide enough to reach across both −z legs. Every gap
+## between neighbouring decks is one span, the middle leg's along +x included, and none is skipped.
+func test_a_zig_zag_of_wide_boxes_yields_each_neighbouring_gap_and_no_other() -> void:
+	_line([
+		Vector3(3000, 0, 0), Vector3(3000, 0, -40), Vector3(3030, 0, -40), Vector3(3030, 0, -100)
+	])
+	_slab("Z_A", Vector2(2985, 3045), Vector2(-20, 0))
+	_slab("Z_B1", Vector2(2985, 3010), Vector2(-50, -30))
+	_slab("Z_B2", Vector2(3020, 3045), Vector2(-52, -32))
+	_slab("Z_C", Vector2(2985, 3045), Vector2(-80, -60))
+	_slab("Z_D", Vector2(2985, 3045), Vector2(-110, -90))
+	var audit := CourseAudit.new(_zone)
+	assert_eq(audit.legs().size(), 3)
+	var spans := await _spans_under_both_methods(audit)
+	var want := {
+		"Z_A>Z_B1": 10.0, "Z_A>Z_B2": 12.0, "Z_B1>Z_B2": 10.0, "Z_B1>Z_C": 10.0,
+		"Z_B2>Z_C": 8.0, "Z_C>Z_D": 10.0,
+	}
+	var zig_zag: Array = spans.keys().filter(func(id: String) -> bool: return id.begins_with("Z_"))
+	zig_zag.sort()
+	assert_eq(zig_zag, want.keys())
+	for id in want:
+		assert_almost_eq(float(spans.get(id, -1.0)), float(want[id]), 0.001, id)

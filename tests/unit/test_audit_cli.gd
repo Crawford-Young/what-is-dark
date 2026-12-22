@@ -40,9 +40,9 @@ func test_every_registered_spec_validates_and_points_at_real_files() -> void:
 		assert_true(FileAccess.file_exists(spec.declarations_path), spec.declarations_path)
 
 
-## The slice regression (`tools/probe/slice-audit-0e877db.txt`) pins one-leg output byte for
-## byte, so a one-leg pass line carries no leg field; a multi-leg course names the leg each pass
-## read, so a sample count drifting in one leg is visible on its own line.
+## A harness change is checked by `cmp` of the slice's audit output against the base commit's, so
+## a one-leg pass line carries no leg field; a multi-leg course names the leg each pass read, so a
+## sample count drifting in one leg is visible on its own line.
 func test_a_one_leg_pass_line_carries_no_leg_field() -> void:
 	var survey := {"method": "box", "loop": 0, "leg": 0, "sample_count": 467}
 	assert_eq(AuditCli.pass_line(survey, 1), "pass method=box loop=0 samples=467")

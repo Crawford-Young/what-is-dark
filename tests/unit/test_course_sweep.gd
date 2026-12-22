@@ -692,7 +692,57 @@ func test_each_leg_keeps_its_own_laws() -> void:
 	assert_eq(_subjects(findings), ["C>D"] as Array[String])
 
 
-## One leg is the pre-#26 sweep exactly — the slice regression pins its report order.
+## #30: a declaration no pass ever surveyed has no law applied to it, so it claims coverage that
+## does not exist — whatever its verb.
+func test_a_declared_span_no_pass_surveyed_is_a_failure() -> void:
+	var decls := {
+		"A>B": {"decl": "bare_run"}, "C>D": {"decl": "bare_run"}, "E>F": {"decl": "wall_ride"},
+		"G>H": {"decl": "surf_transfer"}, "I>J": {"decl": "barrier"}, "K>L": {"decl": "chasm"},
+		"Turn": {"decl": "junction"},
+	}
+	var findings := CourseSweep.unsurveyed([_survey({"spans": [{"id": "A>B"}]})], decls)
+	assert_eq(_subjects(findings), ["C>D", "E>F", "G>H", "I>J", "K>L", "Turn"] as Array[String])
+	for f in findings:
+		assert_eq(str(f["law"]), "span_unsurveyed")
+		assert_eq(str(f["severity"]), CourseSweep.SEV_FAIL)
+		assert_string_contains(str(f["detail"]), str(f["subject"]))
+
+
+## Every pass counts: one loop, one leg or one method seeing the span is enough, and a chasm or a
+## corner is surveyed in its own family.
+func test_a_declaration_seen_by_any_pass_in_any_family_is_silent() -> void:
+	var surveys := [
+		_survey({"spans": [{"id": "A>B"}]}),
+		_survey({"loop": 5, "spans": [{"id": "Late>Opens"}]}),
+		_survey({"leg": 1, "junctions": [{"id": "Turn"}]}),
+		_survey({"method": "ray", "spans": [{"id": "Ray>Only"}], "chasms": [{"id": "T1>T2"}]}),
+	]
+	var decls := {
+		"A>B": {"decl": "bare_run"}, "Late>Opens": {"decl": "bare_run"},
+		"Turn": {"decl": "junction"}, "Ray>Only": {"decl": "bare_run"}, "T1>T2": {"decl": "chasm"},
+	}
+	assert_eq(CourseSweep.unsurveyed(surveys, decls), [] as Array[Dictionary])
+
+
+## The audit never clicks a gate, so a deploy gap is open to both methods: a misspelled gate id is
+## as dead as any other.
+func test_an_unsurveyed_gate_deploy_is_flagged() -> void:
+	var decls := {"Lip>Far": {"decl": "gate_deploy", "sightline_m": 30.0}}
+	assert_eq(_subjects(CourseSweep.unsurveyed([_survey()], decls)), ["Lip>Far"] as Array[String])
+
+
+## A manifest typo must not stop the check: every dead entry is reported, whatever its value holds.
+func test_a_malformed_dead_declaration_is_flagged_and_hides_no_other() -> void:
+	var decls := {
+		"A>B": {"dec": "bare_run"}, "C>D": "bare_run", "E>F": null, "G>H": {"decl": "bare_run"},
+	}
+	assert_eq(
+		_subjects(CourseSweep.unsurveyed([_survey()], decls)),
+		["A>B", "C>D", "E>F", "G>H"] as Array[String]
+	)
+
+
+## One leg is the pre-#26 sweep exactly, report order included.
 func test_one_leg_sweeps_exactly_as_before() -> void:
 	var spans := _chain_spans(4, -1)
 	var survey := _survey({"spans": spans})

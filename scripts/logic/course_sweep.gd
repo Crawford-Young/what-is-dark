@@ -119,6 +119,30 @@ static func disagreements(box_survey: Dictionary, ray_survey: Dictionary) -> Arr
 	return findings
 
 
+## Declarations no pass ever surveyed (#30), the mirror of an undeclared span: no law ever ran on
+## such a span, so the manifest claims a coverage that does not exist. `surveys` is EVERY pass of
+## the audit — all loops, legs and methods — because a span may open only under erosion, and
+## belongs to one leg. No verb is exempt: the audit never clicks a gate, so a deploy gap is open
+## when it is surveyed. Only the id is read, so a malformed entry is reported like any other and
+## can't stop the check.
+static func unsurveyed(surveys: Array, declarations: Dictionary) -> Array[Dictionary]:
+	var seen := {}
+	for survey in surveys:
+		for family in ["spans", "chasms", "junctions"]:
+			for row in survey.get(family, []) as Array:
+				seen[str(row["id"])] = true
+	var findings: Array[Dictionary] = []
+	for id in declarations:
+		if seen.has(str(id)):
+			continue
+		findings.append({
+			"law": "span_unsurveyed", "subject": str(id), "loop": ErosionLogic.PLATEAU_LOOP,
+			"severity": SEV_FAIL,
+			"detail": 'declared span "%s" was never surveyed, by any pass at any loop' % id
+		})
+	return findings
+
+
 # --- families -------------------------------------------------------------------------------
 
 
