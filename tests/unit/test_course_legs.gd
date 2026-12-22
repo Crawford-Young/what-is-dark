@@ -248,6 +248,37 @@ func test_a_corner_inside_the_footprint_on_x_only_has_no_surface() -> void:
 	assert_eq(CourseLegs.corner_surface(rows, Vector3(0, 0, -30)), "")
 
 
+## A drop off a leg's end (#30), pinned at each bound; leg 1 ends at x 10, its frame's z -10.
+func test_a_drop_past_a_corner_is_deep_past_the_end_and_on_a_later_same_heading_leg() -> void:
+	var line: Array[Vector3] = [
+		Vector3.ZERO, Vector3(0, 0, -30), Vector3(10, 0, -30), Vector3(10, 0, -60),
+		Vector3(20, 0, -60), Vector3(20, 0, 0)
+	]
+	var legs := CourseLegs.derive(line)
+	var apex := CourseLaw.JUMP_APEX
+	var cases := [
+		[0, [2], -20.0, -30.0, true, "at the corner"],
+		[0, [2], -20.0, -29.9, false, "starts before the corner"],
+		[0, [2], -apex - 0.01, -40.0, true, "just past the window"],
+		[0, [2], -apex, -40.0, false, "the window's own edge"],
+		[0, [2], 20.0, -40.0, false, "above"],
+		[0, [0, 2], -20.0, -40.0, false, "the leg's own floor"],
+		[0, [1, 2], -20.0, -40.0, false, "the next leg's floor"],
+		[0, [3], -20.0, -40.0, false, "a crossing leg"],
+		[0, [4], -20.0, -40.0, false, "the return leg"],
+		[2, [0], -20.0, -90.0, false, "an earlier leg"],
+		[1, [3], -20.0, -10.0, true, "a sideways leg's corner"],
+		[1, [3], -20.0, -9.9, false, "beneath a sideways leg"],
+	]
+	for case: Array in cases:
+		var far_legs: Array[int] = []
+		far_legs.assign(case[1])
+		assert_eq(
+			CourseLegs.is_drop_past_corner(legs, case[0], far_legs, 0.0, case[2], case[3]),
+			case[4], case[5]
+		)
+
+
 ## Membership is the SET of legs a box's samples land on, never the interval between them: at
 ## 100× a room-sized box would otherwise join every leg its corners happen to bracket.
 func test_a_box_joins_only_the_legs_its_samples_land_on() -> void:
