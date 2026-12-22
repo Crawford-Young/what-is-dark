@@ -44,7 +44,6 @@ const BASELINE_FINDINGS: Array[String] = [
 	"compound_landing:G8PadAMid>G8PadBMid",  # #34
 	"compound_landing:G8PadARight>G8PadBRight",  # #34
 	"compound_landing:Sh4Mid>Sh5FloorA",  # #33 — 7.50/7.85 m gaps onto a pad eroding 12 -> 4 m
-	"compound_landing:Sh6Ledge>Sh6ExitTileL2",  # #18 pair — phantom 40 m key on the walk-off drop
 	"declaration:D1TileL3>D2Exit",  # #21(a) — straight-z model cannot merge lanes; RULED baseline
 	"declaration:D1TileR2>D2Exit",  # #21(a)
 	"declaration:D6TileL3>D7PadB",  # #21(b)

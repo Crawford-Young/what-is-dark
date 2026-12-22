@@ -812,3 +812,129 @@ func test_a_zig_zag_of_wide_boxes_yields_each_neighbouring_gap_and_no_other() ->
 	assert_eq(zig_zag, want.keys())
 	for id in want:
 		assert_almost_eq(float(spans.get(id, -1.0)), float(want[id]), 0.001, id)
+
+
+# --- landings made of abutting floors (#25) ------------------------------------------------------
+
+const LANDING := "J_N>J_F"
+
+
+## The jump every landing case shares, down −z over an 8 m gap: launch `J_N` onto `J_F`, 2.5 m
+## wide with its near lip at z −28. `J_N` is exactly as wide as `J_F`, so a landing wider than it
+## also shows the launch floor does not bound the width.
+func _landing_jump() -> void:
+	_line([Vector3(3000, 0, 0), Vector3(3000, 0, -60)])
+	_slab("J_N", Vector2(3000, 3002.5), Vector2(-20, 0))
+	_slab("J_F", Vector2(3000, 3002.5), Vector2(-50, -28))
+
+
+## Surveyed with every `J_` slab a floor unless `roles` says otherwise: each method reads `width`
+## on its own, and the two agree.
+func _assert_landing(width: float, roles := {}, loop := 0, label := "") -> void:
+	var surfaces := {}
+	for body in _zone.find_children("J_*", "StaticBody3D", false, false):
+		surfaces[str(body.name)] = {"role": roles.get(str(body.name), "floor")}
+	var audit := CourseAudit.new(_zone, {"surfaces": surfaces})
+	var box := audit.survey_boxes(loop)
+	var ray: Dictionary = await audit.survey_rays(loop)
+	assert_eq(audit.disagreements(box, ray), [] as Array[Dictionary], label)
+	for survey in [box, ray]:
+		var measured := -1.0
+		for row in survey["spans"] as Array:
+			if str(row["id"]) == LANDING:
+				measured = float(row["landing_width"])
+		assert_almost_eq(measured, width, 0.005, "%s %s" % [survey["method"], label])
+
+
+## The kitchen's worktop: a strip eroding toward the fixed slab it abuts (2.5 -> 0.25 m).
+func test_a_landing_is_the_eroding_strip_plus_the_slab_it_abuts_at_every_loop() -> void:
+	_landing_jump()
+	_slab("J_S", Vector2(3002.5, 3008), Vector2(-50, -28))
+	var strip := _zone.get_node("J_F") as StaticBody3D
+	var mesh := MeshInstance3D.new()
+	mesh.name = "Mesh"
+	mesh.mesh = BoxMesh.new()
+	strip.add_child(mesh)
+	strip.set_meta("erode_axis", 0)
+	strip.set_meta("erode_min", 0.25)
+	strip.set_meta("erode_anchor", 1.0)
+	strip.add_to_group(Course.EROSION_GROUP)
+	_zone._cache_erodable()
+	for loop in PLATEAU + 1:
+		await _assert_landing(8.0 - 0.45 * loop, {}, loop, "loop %d" % loop)
+
+
+func test_a_slot_ends_the_landing() -> void:
+	_landing_jump()
+	_slab("J_S", Vector2(3002.6, 3008), Vector2(-50, -28))
+	await _assert_landing(2.5)
+
+
+## The capsule (radius 0.35 m) climbs a lip only while it touches it below the floor limit:
+## 0.35 x (1 − cos 38°) = 0.074 m. Player.gd walks over 0.076 m and stops dead at 0.080 m.
+func test_a_lip_the_rider_walks_over_does_not_end_the_landing() -> void:
+	_landing_jump()
+	_slab("J_S", Vector2(3002.5, 3008), Vector2(-50, -28), 0.06)
+	_slab("J_T", Vector2(2996, 3000), Vector2(-50, -28), -0.06)
+	await _assert_landing(12.0)
+
+
+func test_a_height_step_ends_the_landing() -> void:
+	_landing_jump()
+	_slab("J_S", Vector2(3002.5, 3008), Vector2(-50, -28), 0.09)
+	_slab("J_T", Vector2(2996, 3000), Vector2(-50, -28), -0.09)
+	await _assert_landing(2.5)
+
+
+func test_only_a_floor_role_widens_the_landing() -> void:
+	_landing_jump()
+	_slab("J_S", Vector2(3002.5, 3008), Vector2(-50, -28))
+	for role in CourseDecl.ROLES + ([""] as Array[String]):
+		var width := 8.0 if CourseDecl.FLOOR_ROLES.has(role) else 2.5
+		await _assert_landing(width, {"J_S": role}, 0, "role '%s'" % role)
+
+
+## Neither neighbour is under the player who just makes the jump: one starts 0.3 m past the lip,
+## the other stops 0.3 m past it.
+func test_a_neighbour_must_be_there_at_the_lip_and_past_it() -> void:
+	_landing_jump()
+	_slab("J_S", Vector2(3002.5, 3008), Vector2(-50, -28.3))
+	_slab("J_T", Vector2(2996, 3000), Vector2(-28.3, -21))
+	await _assert_landing(2.5)
+
+
+func test_a_neighbour_starting_metres_deeper_does_not_widen_the_landing() -> void:
+	_landing_jump()
+	_slab("J_S", Vector2(3002.5, 3008), Vector2(-50, -32))
+	await _assert_landing(2.5)
+
+
+func test_abutting_floors_chain_and_stop_at_the_first_slot() -> void:
+	_landing_jump()
+	_slab("J_U", Vector2(3006, 3011), Vector2(-50, -28))
+	_slab("J_S", Vector2(3002.5, 3006), Vector2(-50, -28))
+	_slab("J_T", Vector2(2996, 3000), Vector2(-50, -28))
+	_slab("J_V", Vector2(3011.5, 3020), Vector2(-50, -28))
+	await _assert_landing(15.0)
+
+
+## A floor that meets the landing's edge and then falls away at 10° is not level ground.
+func test_a_floor_sloping_away_from_the_landing_does_not_widen_it() -> void:
+	_landing_jump()
+	_slab("J_S", Vector2(3002.5, 3007.5), Vector2(-50, -28))
+	var slope := _zone.get_node("J_S") as StaticBody3D
+	slope.rotation.z = deg_to_rad(-10.0)
+	slope.position = Vector3(3002.5, 0, -39) + slope.basis * Vector3(2.5, -0.5, 0)
+	await wait_physics_frames(1)
+	await _assert_landing(2.5)
+
+
+## The same reading on a leg turned a quarter: along +x, `J_S` lies beside the landing and starts
+## with it; `J_T` abuts the other side but starts 4 m deeper.
+func test_a_landing_on_a_turned_leg_is_read_at_its_own_lip() -> void:
+	_line([Vector3(3000, 0, 0), Vector3(3060, 0, 0)])
+	_slab("J_N", Vector2(3000, 3020), Vector2(0, 2.5))
+	_slab("J_F", Vector2(3028, 3050), Vector2(0, 2.5))
+	_slab("J_S", Vector2(3028, 3050), Vector2(2.5, 8))
+	_slab("J_T", Vector2(3032, 3050), Vector2(-4, 0))
+	await _assert_landing(8.0)

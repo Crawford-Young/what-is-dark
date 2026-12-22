@@ -26,11 +26,6 @@ const VOID_SHEET_BELOW := 240.0
 ## 165 / 165 / 480): the #23 loop-5 drop is gone, because the wall-aspect test is role-aware
 ## (#26) and the 0.25 m plateau strips, roled `floor`, stay floors.
 const BASELINE_FINDINGS: Array[String] = [
-	# User ruling (#23): baselined as a tooling false positive (audit fix tracked in #25). Each worktop run is a fixed back slab plus an eroding front strip
-	# abutting it at |x| 4.0, and the span model pairs boxes by x overlap, so the strip-to-strip
-	# span reads the strip's width alone (1.15 m at loop 3). The real landing is strip + slab,
-	# >= 5.6 m wide at every loop.
-	"landing_width:WorktopL0_1>WorktopL1_4",
 	# User ruling (#23): the back walls are OPEN from the floor to the uppers' underside behind
 	# the R0->R1, R1->R2 and L1->L2 gaps (+-1.05 m: ride-ray reach + capsule radius), so no low
 	# wall ride crosses a barrier. The height-blind merge still reads one run per side, bridged

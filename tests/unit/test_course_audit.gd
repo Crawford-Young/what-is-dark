@@ -717,15 +717,15 @@ func test_erosion_never_touches_a_wall_or_a_ramp() -> void:
 		assert_false(erodable.has(name_of), "%s must never erode" % name_of)
 
 
+func test_audit_findings_match_the_pinned_baseline() -> void:
+	await _assert_findings_match_the_baseline(_slice)
+
+
 ## The baseline gate — builds the SAME deduped `law:subject` key set the CLI builds, including
 ## disagreements at every loop, against the real manifest (not the fixture). RED until T8 declares
 ## the course and T9 authors the baseline; do not weaken. The key-set construction duplicates
 ## `audit_cli.gd` VERBATIM on purpose: this copy is CI's independent pin of the CLI's gate, and
 ## DRYing the two into one helper would retire that independence.
-func test_audit_findings_match_the_pinned_baseline() -> void:
-	await _assert_findings_match_the_baseline(_slice)
-
-
 func _assert_findings_match_the_baseline(course: Course) -> void:
 	var audit := CourseAudit.new(course)
 	assert_eq(audit.assert_setup(), [] as Array[String])
