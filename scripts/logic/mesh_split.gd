@@ -4,6 +4,8 @@ extends RefCounted
 ## map as a paraboloid and projects only the vertices, so a wide flat face lands bent or not at all:
 ## a 20 m wall 4 m off a lamp cast no shadow, cut in four a right one. Omni (cube) and spot shadows
 ## project faces exactly and need none of this.
+## A cut surface keeps position, normal, tangent, UVs and colour; bones, weights and custom arrays are
+## dropped, so a skinned mesh must not come here.
 
 ## The widest an edge may look from an area lamp, as length over distance. The bend left is a chord's
 ## under its arc, WIDEST^2 / 8 of the distance: under 1 %.

@@ -20,6 +20,9 @@ const VERSIONS: Array[int] = [1, 2]
 const FRAME := "godot"
 ## −1 pins the low edge, 0 the centre, +1 the high edge.
 const ERODE_ANCHORS: Array[float] = [-1.0, 0.0, 1.0]
+## Roles no rider stands on: the exporter's `NOT_RIDDEN`. Their sides still carry a wall ride, unless
+## `ride` is false.
+const NOT_RIDDEN: Array[String] = ["ride_wall", "prop", "ceiling"]
 const BOX_KEYS: Array[String] = ["name", "object", "role", "center", "size", "solid"]
 ## Top-level keys every sidecar states. `door_progress` is not here: a place with no line has none.
 const SIDECAR_KEYS: Array[String] = [
@@ -245,6 +248,7 @@ func _parse_boxes(raw: Variant, v2: bool) -> void:
 			boxes.append(box)
 	if v2:
 		_check_redrawn_materials()
+		_check_solid()
 
 
 ## Issue #24: a stripped object's non-eroding boxes are redrawn too, so none may lack a material.
@@ -256,6 +260,37 @@ func _check_redrawn_materials() -> void:
 			errors.append(
 				"%s: material cannot be null: %s erodes, so Godot redraws every box of it"
 				% [box["name"], box["object"]]
+			)
+
+
+## The fade opens see-through holes in whatever is not solid, so nothing a rider can stand on or
+## ride may be non-solid or go: only a prop or a ceiling with `ride: false` may.
+func _check_solid() -> void:
+	var nodes := {}
+	for node in fade.nodes if fade else []:
+		nodes[node["name"]] = node
+	for box in boxes:
+		var ridden: bool = box["ride"] or not NOT_RIDDEN.has(box["role"])
+		if ridden and not box["solid"]:
+			errors.append(
+				"%s: must be solid: a rider can use a %s%s, and the fade would open holes in it"
+				% [box["name"], box["role"], "" if box["ride"] else " with ride false"]
+			)
+		if fade == null or not fade.errors.is_empty():
+			continue  # the fade's own defects are listed; its records may be missing for them
+		var node: Dictionary = nodes.get(box["object"], {})
+		if node.is_empty():
+			errors.append("%s: its object %s has no node record" % [box["name"], box["object"]])
+			continue
+		if node["solid"] != box["solid"]:
+			errors.append(
+				"%s: solid is %s, but its object %s says %s"
+				% [box["name"], box["solid"], box["object"], node["solid"]]
+			)
+		if ridden and node["gone_at"] != null:
+			errors.append(
+				"%s: must be solid, but %s is gone at loop %d"
+				% [box["name"], box["object"], node["gone_at"]]
 			)
 
 

@@ -8,8 +8,8 @@
     {"name": "Slab_1", "object": "Slab", "role": "floor",
      "center": [0, -0.2, -16], "size": [4, 0.4, 8], "solid": true,
      "erode": {"axis": 2, "min": 4, "anchor": -1}, "material": "Worktop"},
-    {"name": "Wall_0", "object": "Wall", "role": "ride_wall",
-     "center": [3, 2, -10], "size": [0.4, 6, 24], "solid": false, "material": "WallTile"},
+    {"name": "Wall_0", "object": "Wall", "role": "prop",
+     "center": [3, 2, -10], "size": [0.4, 6, 24], "solid": false, "ride": false, "material": "WallTile"},
     {"name": "Leaf_0", "object": "Leaf", "role": "prop",
      "center": [-1.5, 1, -2], "size": [0.5, 2, 0.5], "solid": true, "material": null}
   ],
@@ -103,7 +103,8 @@
   "nodes": [
     {"name": "Rug", "gone_at": 3, "solid": false, "light_r": null, "dominant": false},
     {"name": "Slab", "gone_at": null, "solid": true, "light_r": null, "dominant": false},
-    {"name": "Wall", "gone_at": null, "solid": false, "light_r": 0.4, "dominant": true}
+    {"name": "Wall", "gone_at": null, "solid": false, "light_r": 0.4, "dominant": true},
+    {"name": "Leaf", "gone_at": null, "solid": true, "light_r": null, "dominant": false}
   ],
   "fade": {
     "desat": [0.0, 0.2, 0.45, 0.65, 0.8, 0.9],

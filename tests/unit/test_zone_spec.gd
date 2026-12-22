@@ -567,7 +567,7 @@ func test_the_v2_fade_is_parsed_and_its_defects_surface_in_the_zone_errors() -> 
 	var clean := ZoneSpec.parse(_v2(), {})
 	assert_not_null(clean.fade)
 	assert_eq(clean.fade.lights.size(), 2)
-	assert_eq(clean.fade.nodes.size(), 3)
+	assert_eq(clean.fade.nodes.size(), 4)
 	var sidecar := _v2()
 	sidecar["lights"][0]["light_r"] = 2
 	sidecar["fade"]["lamp_dim"] = -1
@@ -615,3 +615,82 @@ func test_a_null_material_on_a_non_eroding_box_of_a_stripped_object_is_a_defect(
 	assert_eq(spec.errors.size(), 1, str(spec.errors))
 	assert_true(str(spec.errors).contains("Slab_0"), str(spec.errors))
 	assert_true(str(spec.errors).contains("material cannot be null"), str(spec.errors))
+
+
+# --- a rider never stands on a surface the fade can open (issue #24, PR #63 review) ----------------
+
+
+func _node(sidecar: Dictionary, node_name: String) -> Dictionary:
+	for node in sidecar["nodes"]:
+		if node["name"] == node_name:
+			return node
+	return {}
+
+
+## A box's `solid` and its node's, changed together: only the box's role and ride can then object.
+func _with_solid(box_name: String, role: String, ride: Variant, solid: bool) -> Dictionary:
+	var sidecar := _v2()
+	var box := _v2_box(sidecar, box_name)
+	box["role"] = role
+	box.erase("ride")
+	if ride != null:
+		box["ride"] = ride
+	box["solid"] = solid
+	_node(sidecar, box["object"])["solid"] = solid
+	return sidecar
+
+
+func test_a_box_that_can_carry_a_rider_must_be_solid() -> void:
+	for role in ["floor", "marker_floor", "kicker", "surf_ramp", "feed_platform", "obstacle"]:
+		for ride in [null, false]:
+			var joined := _joined(ZoneSpec.parse(_with_solid("Wall_0", role, ride, false), {}))
+			assert_string_contains(joined, "Wall_0: must be solid", "%s, ride %s" % [role, ride])
+	for role in ["ride_wall", "prop", "ceiling"]:
+		var joined := _joined(ZoneSpec.parse(_with_solid("Wall_0", role, null, false), {}))
+		assert_string_contains(joined, "Wall_0: must be solid", "%s can be ridden" % role)
+
+
+func test_a_box_no_rider_can_use_may_open() -> void:
+	for role in ["prop", "ceiling"]:
+		var spec := ZoneSpec.parse(_with_solid("Wall_0", role, false, false), {})
+		assert_eq(spec.errors, [] as Array[String], role)
+
+
+func test_a_box_and_its_object_must_agree_on_solid() -> void:
+	for box_name in ["Slab_1", "Wall_0"]:
+		var sidecar := _v2()
+		var box := _v2_box(sidecar, box_name)
+		_node(sidecar, box["object"])["solid"] = not box["solid"]
+		var joined := _joined(ZoneSpec.parse(sidecar, {}))
+		assert_string_contains(joined, "%s: solid is" % box_name)
+	var orphan := _v2()
+	(orphan["nodes"] as Array).erase(_node(orphan, "Leaf"))
+	assert_string_contains(_joined(ZoneSpec.parse(orphan, {})), "Leaf_0: its object Leaf has no node")
+
+
+func test_an_object_a_rider_can_use_is_never_gone() -> void:
+	var sidecar := _v2()
+	_node(sidecar, "Slab")["gone_at"] = 5
+	assert_string_contains(_joined(ZoneSpec.parse(sidecar, {})), "Slab_0: must be solid, but Slab is gone")
+	sidecar = _v2()
+	_node(sidecar, "Wall")["gone_at"] = 5
+	assert_eq(ZoneSpec.parse(sidecar, {}).errors, [] as Array[String], "a no-ride prop may go")
+
+
+## The fade is v2's alone, so a v1 box may say what it likes.
+func test_a_v1_box_may_be_non_solid() -> void:
+	var sidecar := _sidecar()
+	(sidecar["boxes"][0] as Dictionary)["solid"] = false
+	assert_eq(ZoneSpec.parse(sidecar, _declarations()).errors, [] as Array[String])
+
+
+func test_no_look_kitchen_box_that_can_carry_a_rider_opens_holes() -> void:
+	var raw: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string("res://data/course/02-kitchen-look.json")
+	)
+	var open: Array[String] = []
+	for box in raw["boxes"]:
+		if not box["solid"]:
+			open.append(box["name"])
+			assert_eq([box["role"], box.get("ride", true)], ["prop", false], box["name"])
+	assert_eq(open.size(), 15, "the four room walls' boxes: %s" % [open])

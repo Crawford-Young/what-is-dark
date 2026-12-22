@@ -380,3 +380,59 @@ func test_a_place_without_lamps_keeps_the_scenes_light() -> void:
 	FixtureZoneV2.sidecar = path
 	assert_true(((await _zone()).get_node("KeyLight") as Light3D).visible, "v2, no lamps")
 	DirAccess.remove_absolute(path)
+
+
+func _errors_with(text: String) -> int:
+	var count := 0
+	for e in get_errors():
+		e.handled = true
+		count += int(e.contains_text(text))
+	return count
+
+
+func _with_art(change: Callable) -> void:
+	var path := _written("user://changed_art.tscn", change.call(FileAccess.get_file_as_string(FixtureZoneV2.ART)))
+	FixtureZoneV2.art = path
+
+
+## The load error is the defect; a crash on top of it would hide what the course has to report.
+func test_a_place_whose_art_is_missing_still_builds() -> void:
+	FixtureZoneV2.art = "res://tests/fixtures/zone/absent.tscn"
+	var zone := load(FIXTURE_V2).instantiate() as Zone
+	assert_gt(_errors_with("absent.tscn"), 0)
+	assert_eq(_errors_with("null value"), 0, "no script error on top")
+	assert_not_null(zone.get_node_or_null("Lamps"))
+	zone.free()
+
+
+func test_a_place_with_no_valid_box_still_builds() -> void:
+	var raw: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string(FixtureZoneV2.SIDECAR_V2_PATH)
+	)
+	raw["boxes"] = []
+	FixtureZoneV2.sidecar = _written("user://no_boxes.json", JSON.stringify(raw))
+	var zone := load(FIXTURE_V2).instantiate() as Zone
+	assert_eq(_errors_with("Out of bounds"), 0)
+	assert_not_null(zone.get_node_or_null("Lamps"))
+	zone.free()
+	DirAccess.remove_absolute(FixtureZoneV2.sidecar)
+
+
+## An empty may bear a fade record (a door's pivot), one that says nothing: asked to fade, it cannot.
+func test_a_fading_object_that_is_no_mesh_is_reported() -> void:
+	_with_art(func(art: String) -> String: return art.replace(
+		'"Rug" type="MeshInstance3D" parent="Scene Collection/DRESS"]\nmesh = SubResource("rug_mesh")',
+		'"Rug" type="Node3D" parent="Scene Collection/DRESS"]'))
+	var zone := load(FIXTURE_V2).instantiate() as Zone
+	assert_eq(_errors_with("Rug, which the art has as a Node3D"), 1)
+	zone.free()
+	DirAccess.remove_absolute(FixtureZoneV2.art)
+
+
+func test_two_art_nodes_of_one_name_are_reported() -> void:
+	_with_art(func(art: String) -> String:
+		return art + '\n[node name="Rug" type="Node3D" parent="Scene Collection/PLAY"]\n')
+	var zone := load(FIXTURE_V2).instantiate() as Zone
+	assert_eq(_errors_with("Rug, which the art has 2 of"), 1)
+	zone.free()
+	DirAccess.remove_absolute(FixtureZoneV2.art)
