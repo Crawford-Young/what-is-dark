@@ -133,6 +133,256 @@ func test_the_kitchen_scene_builds_from_its_sidecar() -> void:
 	assert_eq(CourseAudit.new(kitchen).assert_setup(), [] as Array[String])
 
 
+# --- sidecar v2 materials (issue #24) -----------------------------------------------------------
+
+const FixtureZoneV2 := preload("res://tests/fixtures/zone/fixture_zone_v2.gd")
+const FIXTURE_V2 := "res://tests/fixtures/zone/fixture_zone_v2.tscn"
+## The volumetric haze material: exempt from the schema, never drawn in a v2 zone.
+const HAZE := "Smoke"
+
+
+func after_each() -> void:
+	FixtureZoneV2.art = FixtureZoneV2.ART
+
+
+func _v2_zone() -> Zone:
+	var zone := load(FIXTURE_V2).instantiate() as Zone
+	add_child_autofree(zone)
+	await wait_physics_frames(2)
+	return zone
+
+
+func _v2_materials() -> MaterialSpec:
+	return ZoneSpec.load_files(
+		FixtureZoneV2.SIDECAR_V2_PATH, "res://tests/fixtures/zone/declarations.json"
+	).materials
+
+
+func _art_mesh(zone: Zone, path: String) -> MeshInstance3D:
+	return zone.get_node("Art/Scene Collection/%s" % path) as MeshInstance3D
+
+
+func _box_material(zone: Zone, box_name: String) -> Material:
+	return (zone.get_node("PLAY/%s/Mesh" % box_name) as MeshInstance3D).get_active_material(0)
+
+
+## "" when `material` draws as `PatternMaterial.build(records[name])` would, else what differs.
+func _pattern_mismatch(material: Material, records: MaterialSpec, name: String) -> String:
+	if not records.has(name):
+		return "no record \"%s\"" % name
+	var actual := material as ShaderMaterial
+	if actual == null:
+		return "not a ShaderMaterial (%s)" % (material.get_class() if material else "no material")
+	var expected := PatternMaterial.build(records.materials[name], records)
+	if actual.shader != expected.shader:
+		return "not the course pattern shader"
+	var differing := []
+	for uniform in PatternMaterial.uniforms(records.materials[name], records):
+		var got: Variant = actual.get_shader_parameter(uniform)
+		var want: Variant = expected.get_shader_parameter(uniform)
+		if typeof(got) != typeof(want) or got != want:
+			differing.append(uniform)
+	return "" if differing.is_empty() else "uniforms differ: %s" % str(differing)
+
+
+func _assert_wears(material: Material, records: MaterialSpec, name: String, label: String) -> void:
+	assert_eq(_pattern_mismatch(material, records, name), "", "%s wears %s" % [label, name])
+
+
+func _assert_imported(material: Material, name: String, label: String) -> void:
+	assert_true(material is StandardMaterial3D, "%s keeps a StandardMaterial3D" % label)
+	assert_eq(material.resource_name if material else "<none>", name, label)
+
+
+func test_a_v2_zone_draws_every_art_surface_with_the_record_named_by_its_material() -> void:
+	var zone := await _v2_zone()
+	assert_eq(zone.course_spec().validate(), [] as Array[String])
+	var records := _v2_materials()
+	for case in [
+		["PLAY/Wall", 0, "WallTile"], ["PLAY/Wall", 1, "TeaTowel"],
+		["DRESS/Rug", 0, "TeaTowel"], ["DRESS/Offcut", 0, "Worktop"],
+	]:
+		var mesh := _art_mesh(zone, case[0])
+		assert_true(mesh.is_visible_in_tree(), "%s is drawn" % case[0])
+		_assert_wears(
+			mesh.get_active_material(case[1]), records, case[2],
+			"%s surface %s" % [case[0], case[1]]
+		)
+
+
+func test_a_v2_zone_shares_one_material_instance_per_name() -> void:
+	var zone := await _v2_zone()
+	var towel := _art_mesh(zone, "PLAY/Wall").get_active_material(1)
+	assert_true(towel is ShaderMaterial, "TeaTowel is replaced")
+	assert_same(_art_mesh(zone, "DRESS/Rug").get_active_material(0), towel, "two art meshes")
+	var worktop := _art_mesh(zone, "DRESS/Offcut").get_active_material(0)
+	assert_true(worktop is ShaderMaterial, "Worktop is replaced")
+	assert_same(_box_material(zone, "Slab_1"), worktop, "art mesh and redrawn box")
+	assert_ne(_art_mesh(zone, "PLAY/Wall").get_active_material(0), towel, "one per NAME")
+
+
+## The stripped `Slab` mesh wears WallPaint on slot 0; neither of its boxes names that.
+func test_a_v2_redrawn_box_wears_its_own_record_at_every_loop() -> void:
+	var zone := await _v2_zone()
+	var records := _v2_materials()
+	for loop in range(PLATEAU + 1):
+		zone.loop_logic.loop_count = loop
+		zone.apply_erosion()
+		_assert_wears(
+			_box_material(zone, "Slab_0"), records, "FloorVinyl", "Slab_0 at loop %s" % loop
+		)
+		_assert_wears(
+			_box_material(zone, "Slab_1"), records, "Worktop", "Slab_1 at loop %s" % loop
+		)
+
+
+func test_a_v2_zone_reports_each_unknown_or_missing_material_once_and_still_builds() -> void:
+	FixtureZoneV2.art = FixtureZoneV2.UNKNOWN_ART
+	var zone := await _v2_zone()
+	var unknown := 0
+	var bare := 0
+	for error in get_errors():
+		if not error.is_push_error():
+			continue
+		if error.contains_text("MysteryJar") and error.contains_text("Unobtanium"):
+			unknown += 1
+		if error.contains_text("UnpaintedCrate"):
+			bare += 1
+	assert_eq(unknown, 1, "one push_error naming MysteryJar and Unobtanium")
+	assert_eq(bare, 1, "one push_error naming UnpaintedCrate, which has no material")
+	assert_push_error_count(2, "nothing else is reported")
+	assert_eq(zone.get_node("PLAY").get_child_count(), 4, "the zone still builds its boxes")
+	assert_not_null(zone.get_node_or_null("CoursePath"), "and its line")
+	_assert_wears(
+		_art_mesh(zone, "PLAY/Wall").get_active_material(0), _v2_materials(), "WallTile",
+		"a known surface beside the bad ones"
+	)
+
+
+func test_a_v2_zone_does_not_draw_the_haze_and_reports_no_error_for_it() -> void:
+	var zone := await _v2_zone()
+	var haze := zone.find_child("Haze", true, false) as MeshInstance3D
+	assert_false(haze != null and haze.is_visible_in_tree(), "the Smoke mesh is not drawn")
+	assert_push_error_count(0)
+
+
+func test_a_v2_zone_leaves_the_imported_art_resource_unmodified() -> void:
+	# Held across the build, so the zone and the second instance read the same cached resource.
+	var packed := load(FixtureZoneV2.ART) as PackedScene
+	var zone := await _v2_zone()
+	assert_true(
+		_art_mesh(zone, "PLAY/Wall").get_active_material(0) is ShaderMaterial,
+		"the zone did replace the material"
+	)
+	var fresh := packed.instantiate()
+	for case in [
+		["PLAY/Wall", 0, "WallTile"], ["PLAY/Wall", 1, "TeaTowel"],
+		["DRESS/Rug", 0, "TeaTowel"], ["DRESS/Offcut", 0, "Worktop"], ["DRESS/Haze", 0, HAZE],
+	]:
+		var mesh := fresh.get_node("Scene Collection/%s" % case[0]) as MeshInstance3D
+		_assert_imported(mesh.get_active_material(case[1]), case[2], "fresh %s" % case[0])
+		_assert_imported(
+			mesh.mesh.surface_get_material(case[1]), case[2], "mesh resource %s" % case[0]
+		)
+		assert_true(mesh.visible, "fresh %s is visible" % case[0])
+	fresh.free()
+
+
+func test_a_v1_zone_keeps_its_imported_materials() -> void:
+	_assert_imported(
+		_art_mesh(_zone, "PLAY/Wall").get_active_material(0), "WallMat", "the wall's art"
+	)
+	var rug := _art_mesh(_zone, "DRESS/Rug")
+	assert_true(rug.is_visible_in_tree())
+	assert_null(rug.get_active_material(0), "an unmaterialed v1 mesh is left alone")
+	for box_name in ["Slab_0", "Slab_1"]:
+		_assert_imported(_box_material(_zone, box_name), "SlabMat", box_name)
+	assert_push_error_count(0)
+
+
+## The real kitchen: each art surface is matched by node path and surface index to the material
+## the glb imported there, and each redrawn box to its sidecar `material`.
+func test_the_kitchen_draws_every_surface_with_its_pattern_material() -> void:
+	var packed := load(Kitchen.ART_PATH) as PackedScene
+	var kitchen := load(Kitchen.SCENE_PATH).instantiate() as Kitchen
+	add_child_autofree(kitchen)
+	await wait_physics_frames(2)
+	var sidecar := ZoneSpec.load_files(Kitchen.SIDECAR_PATH, Kitchen.DECL_PATH)
+	var stripped := sidecar.eroding_objects()
+	var imported := packed.instantiate()
+	var art := kitchen.get_node("Art")
+	var surfaces := 0
+	var haze := 0
+	var drawn_haze := []
+	var wrong := []
+	for node in imported.find_children("*", "MeshInstance3D", true, false):
+		var source := node as MeshInstance3D
+		if stripped.has(str(source.name)):
+			continue
+		var path := imported.get_path_to(source)
+		var drawn := art.get_node_or_null(path) as MeshInstance3D
+		for i in source.mesh.get_surface_count():
+			var material := source.get_active_material(i)
+			var name := material.resource_name if material else "<none>"
+			if name == HAZE:
+				haze += 1
+				if drawn != null and drawn.is_visible_in_tree():
+					drawn_haze.append(str(path))
+				continue
+			surfaces += 1
+			if drawn == null or not drawn.is_visible_in_tree():
+				wrong.append("%s: not drawn" % path)
+				continue
+			var mismatch := _pattern_mismatch(drawn.get_active_material(i), sidecar.materials, name)
+			if mismatch != "":
+				wrong.append("%s[%s] %s: %s" % [path, i, name, mismatch])
+	imported.free()
+
+	var records := {}
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Kitchen.SIDECAR_PATH))
+	for entry in raw["boxes"]:
+		records[entry["name"]] = str(entry["material"])
+	var boxes := 0
+	var wrong_boxes := []
+	for box in sidecar.boxes:
+		var mesh := kitchen.get_node_or_null("PLAY/%s/Mesh" % box["name"]) as MeshInstance3D
+		if mesh == null:
+			continue
+		boxes += 1
+		var record: String = records[box["name"]]
+		var mismatch := _pattern_mismatch(mesh.get_active_material(0), sidecar.materials, record)
+		if mismatch != "":
+			wrong_boxes.append("%s %s: %s" % [box["name"], record, mismatch])
+
+	assert_gt(surfaces, 0, "kitchen art surfaces checked: %s" % surfaces)
+	assert_gt(boxes, 0, "kitchen redrawn boxes checked: %s" % boxes)
+	assert_gt(haze, 0, "kitchen haze surfaces seen: %s" % haze)
+	assert_eq(drawn_haze, [], "drawn haze surfaces, of %s" % haze)
+	assert_eq(
+		wrong.size(), 0,
+		"%s wrong of %s art surfaces; first: %s" % [wrong.size(), surfaces, str(wrong.slice(0, 3))]
+	)
+	assert_eq(
+		wrong_boxes.size(), 0,
+		"%s wrong of %s redrawn boxes; first: %s"
+		% [wrong_boxes.size(), boxes, str(wrong_boxes.slice(0, 3))]
+	)
+	gut.p("kitchen: %s art surfaces, %s redrawn boxes, %s haze" % [surfaces, boxes, haze])
+
+	var fresh := packed.instantiate()
+	var replaced := 0
+	var checked := 0
+	for node in fresh.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		for i in mesh.mesh.get_surface_count():
+			checked += 1
+			if mesh.mesh.surface_get_material(i) is ShaderMaterial:
+				replaced += 1
+	fresh.free()
+	assert_gt(checked, 0)
+	assert_eq(replaced, 0, "imported glb surfaces modified, of %s" % checked)
+
+
 # --- pinned edges stay bit-identical under erosion (issue #29) ------------------------------------
 
 const RAY_ALONG_SAMPLES := 5
