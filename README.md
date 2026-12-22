@@ -29,7 +29,7 @@ Isolated evaluation env for CS2-style Source movement (bhop + surf), verdict **A
 
 ## Controls
 
-Derived from `project.godot` `[input]` and `scripts/player.gd`.
+Derived from `project.godot` `[input]`, `scripts/player.gd` and `scripts/course.gd`.
 
 | Action | Input |
 |---|---|
@@ -37,10 +37,12 @@ Derived from `project.godot` `[input]` and `scripts/player.gd`.
 | Jump / wall-jump | Space |
 | Glance back (hold) | Q |
 | Look | Mouse |
-| Open a gate by aiming at its Target, from up to 200 m (gate lab only so far) | Left mouse button |
+| Open a gate by aiming at its Target, from up to 200 m, once it has appeared (gate lab only so far) | Left mouse button |
 | Free the mouse cursor | Esc |
+| Take the cursor back | Left mouse button |
+| Start the next loop at once (slice and kitchen, debug builds only) | L |
 
-Wall traversal has no dedicated bind. Hitting a side wall while airborne and above minimum speed rides it **automatically** — no input required. **Press** Jump during the ride to kick off it; holding Jump through the ride fires nothing, since the kick reads the press edge. Riding preserves along-wall speed with a capped sink; the kick keeps your horizontal speed and adds upward velocity.
+Wall traversal has no dedicated bind. Hitting a side wall while airborne and moving forward faster than 4 m/s rides it **automatically** — no input required — and the ride ends once you drop to 4 m/s or slower. **Press** Jump during the ride to kick off it; holding Jump through the ride fires nothing, since the kick reads the press edge. Riding preserves along-wall speed with a capped sink; the kick keeps your horizontal speed, pushes you 6 m/s off the wall and adds upward velocity. In the kitchen, the lips of the chasms and barriers never ride; the slice's still do.
 
 ## Course-law harness (phase 4)
 
@@ -60,7 +62,7 @@ The shipped course is audited against its own declared intent. `just audit` inst
 - `just launch` — 600-frame headless launch smoke, fails on any error or warning (the same gate CI runs)
 - `just import` — import assets headlessly (after adding new assets, or after any `.tscn` edit)
 - `just momentum-lab` — run the momentum lab scene directly
-- `just lab` — wall-jump measurement lab: sprint into the wall-jump chain and read distance/height/speed off the HUD
+- `just lab` — wall-jump measurement lab: sprint into the wall-jump chain and read distance/height/speed off the HUD (R resets)
 - `just surf-lab` — surf lab: range lanes, ramp transfer and chain rigs, and the lip-to-lip seam sweep (N/P cycle stations)
 - `just gate-lab` — gate lab: one lane per look-to-open gate variant (retract, deploy, timed, staggered stepping blocks — BLOCKS-3/BLOCKS-5 sized for run speed, where a single flat jump can land (BLOCKS-5 up to ~18 m/s; BLOCKS-3 at 17 m/s only from a 0.2 m take-off band) but chains drift at natural speed; BLOCKS-6 pitched so a chain holds at 15–19 m/s from a well-placed first take-off, and at run speed needs each jump taken near its block's far edge) for the sightline campaign (N/P cycle, R restarts)
 - `just obstacle-lab` — obstacle lab: full-height screens whose only lines are slot, window and arch openings, on a solid straight (speed-cost) and mid-gap over void (hard-stop) (N/P cycle, R restarts)

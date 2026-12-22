@@ -147,3 +147,26 @@ func test_a_no_ride_lip_on_the_left_leaves_the_right_wall_rideable() -> void:
 	autofree(_wall_at(player, 0.6, false))
 	await wait_physics_frames(2)
 	assert_almost_eq(player._wall_normal(), Vector3(-1, 0, 0), Vector3.ONE * 0.001)
+
+
+func _click(button: MouseButton, pressed: bool) -> InputEventMouseButton:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.pressed = pressed
+	return event
+
+
+func test_escape_frees_the_cursor_and_a_left_click_takes_it_back() -> void:
+	# The headless display server has no mouse, so the rule is checked as a function.
+	var escape := InputEventAction.new()
+	escape.action = &"ui_cancel"
+	escape.pressed = true
+	var free := Input.MOUSE_MODE_VISIBLE
+	var held := Input.MOUSE_MODE_CAPTURED
+	assert_eq(Player.mouse_mode_after(escape, held), free)
+	assert_eq(Player.mouse_mode_after(_click(MOUSE_BUTTON_LEFT, true), free), held)
+	assert_eq(Player.mouse_mode_after(_click(MOUSE_BUTTON_LEFT, false), free), free, "a release is no click")
+	assert_eq(Player.mouse_mode_after(_click(MOUSE_BUTTON_RIGHT, true), free), free)
+	assert_eq(Player.mouse_mode_after(_click(MOUSE_BUTTON_WHEEL_UP, true), free), free)
+	assert_eq(Player.mouse_mode_after(InputEventMouseMotion.new(), free), free)
+	assert_eq(Player.mouse_mode_after(InputEventMouseMotion.new(), held), held)
