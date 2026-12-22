@@ -50,6 +50,10 @@ size = Vector3(1, 0.1, 1)
 material = SubResource("smoke_mat")
 size = Vector3(3, 3, 3)
 
+[sub_resource type="BoxMesh" id="backdrop_mesh"]
+material = SubResource("worktop_mat")
+size = Vector3(10, 6, 0.2)
+
 [node name="09_Fixture" type="Node3D"]
 
 [node name="Scene Collection" type="Node3D" parent="."]
@@ -80,3 +84,7 @@ mesh = SubResource("haze_mesh")
 [node name="Fringe" type="MeshInstance3D" parent="Scene Collection/DRESS/Rug"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2)
 mesh = SubResource("offcut_mesh")
+
+[node name="Backdrop" type="MeshInstance3D" parent="Scene Collection/DRESS"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, -14)
+mesh = SubResource("backdrop_mesh")

@@ -227,6 +227,7 @@ func _build_fade(patterns: Dictionary) -> void:
 	)
 	_fade.name = LAMPS_NODE
 	add_child(_fade)
+	_cut_for_shadows()
 
 
 ## The meshes that draw each object the fade names: its art, or the boxes redrawn for a stripped one.
@@ -250,3 +251,47 @@ func _drawn_objects() -> Dictionary[String, Array]:
 		elif node == null:
 			push_error("%s: the fade names %s, which the art lacks" % [name, object])
 	return drawn
+
+
+## Cuts the drawn faces an area lamp would otherwise light through (`MeshSplit`). A mesh that needs no
+## cut stays the imported resource.
+func _cut_for_shadows() -> void:
+	var lamps: Array[Vector3] = []
+	for light in _zone.fade.lights:
+		if light["kind"] == "area":
+			lamps.append(light["position"])
+	for node in get_node(ART_NODE).find_children("*", "MeshInstance3D", true, false):
+		var drawn := node as MeshInstance3D
+		if drawn.visible:
+			drawn.mesh = _cut_mesh(drawn.mesh, _place_of(drawn), lamps)
+	for box in _zone.boxes:
+		var redrawn := get_node_or_null("%s/%s/%s" % [PLAY_NODE, box["name"], MESH_NODE])
+		if redrawn:
+			var bounds := AABB(box["center"] - box["size"] / 2.0, box["size"])
+			var cuts := MeshSplit.box_cuts(bounds, lamps)
+			var mesh := (redrawn as MeshInstance3D).mesh as BoxMesh
+			mesh.subdivide_width = cuts.x
+			mesh.subdivide_height = cuts.y
+			mesh.subdivide_depth = cuts.z
+
+
+## The transform to the zone's frame, which is the world's: a node out of the tree has no global one.
+func _place_of(node: Node3D) -> Transform3D:
+	var place := node.transform
+	var parent := node.get_parent_node_3d()
+	while parent != null and parent != self:
+		place = parent.transform * place
+		parent = parent.get_parent_node_3d()
+	return place
+
+
+static func _cut_mesh(mesh: Mesh, place: Transform3D, lamps: Array[Vector3]) -> Mesh:
+	var cut := ArrayMesh.new()
+	var changed := false
+	for i in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(i)
+		var pieces := MeshSplit.split(arrays, place, lamps)
+		changed = changed or not is_same(pieces, arrays)
+		cut.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pieces)
+		cut.surface_set_material(i, mesh.surface_get_material(i))
+	return cut if changed else mesh

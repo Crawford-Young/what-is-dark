@@ -307,3 +307,27 @@ func test_a_defective_fade_builds_no_lamps_and_fades_nothing() -> void:
 		zone.course_spec().validate().any(func(e: String) -> bool: return e.contains("holes"))
 	)
 	DirAccess.remove_absolute(path)
+
+
+## An area lamp's shadow is only right off faces that look small from it (`MeshSplit`).
+func test_what_an_area_lamp_lights_is_cut_small_enough_to_cast_its_shadow() -> void:
+	var zone := await _zone()
+	var lamp := _lamp(zone, "BackLight").global_position
+	for mesh: MeshInstance3D in _drawn(zone, "Backdrop") + _drawn(zone, "Slab"):
+		var faces := mesh.mesh.get_faces()
+		assert_gt(faces.size(), 36, "%s: 12 triangles is an uncut box" % mesh.name)
+		for i in faces.size():
+			var a := mesh.global_transform * faces[i]
+			var b := mesh.global_transform * faces[i + 1 if i % 3 < 2 else i - 2]
+			var near := Geometry3D.get_closest_point_to_segment(lamp, a, b).distance_to(lamp)
+			if a.distance_to(b) > MeshSplit.WIDEST * maxf(near, MeshSplit.NEAREST) + 1e-3:
+				fail_test("%s: edge %s-%s looks too wide from the lamp" % [mesh.name, a, b])
+				return
+
+
+func test_a_v1_zones_meshes_are_the_imported_ones() -> void:
+	var zone := await _zone(FIXTURE)
+	var imported := load("res://tests/fixtures/zone/art.tscn").instantiate() as Node
+	var want := (imported.find_child("Wall", true, false) as MeshInstance3D).mesh
+	assert_eq(_art(zone, "Wall").mesh, want)
+	imported.free()
