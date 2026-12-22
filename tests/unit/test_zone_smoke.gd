@@ -734,7 +734,7 @@ func test_a_turn_over_void_reports_as_a_numbered_corner() -> void:
 	assert_true(keys.has("junction:corner 0"), str(keys))
 
 
-# --- decks beneath and above, and the zig-zag (#30) ----------------------------------------------
+# --- drops, decks beneath and above, and the zig-zag (#30) ----------------------------------------
 
 
 ## The union of every leg's spans at one loop, id -> length, under one method; the two methods must
@@ -774,6 +774,345 @@ func test_a_later_leg_running_beneath_never_answers_the_leg_above() -> void:
 	var spans := await _spans_under_both_methods(audit)
 	assert_almost_eq(float(spans.get("B_A>B_B", -1.0)), 10.0, 0.001, str(spans))
 	_assert_no_far_end(spans, "B_L")
+
+
+## Straight on past leg 0's corner (z -30): leg 2 at the launch's height, and leg 6 running back
+## beneath it 60 m lower. `slabs` is name -> [x, z, top, tilt], tilt in degrees about x and z and
+## optional; they are added in order, and the last layout's are freed first.
+func _launch_past_a_corner(slabs: Dictionary, line: Array = []) -> CourseAudit:
+	_zone._erodable.clear()
+	for slab in _zone.get_children():
+		if str(slab.name).begins_with("J_"):
+			_zone.remove_child(slab)
+			slab.free()
+	_line(line if not line.is_empty() else [
+		Vector3(3000, 60, 0), Vector3(3000, 60, -30), Vector3(3020, 60, -30),
+		Vector3(3020, 60, -300), Vector3(3060, 60, -300), Vector3(3060, 0, -300),
+		Vector3(3060, 0, 20), Vector3(3020, 0, 20), Vector3(3020, 0, -320)
+	])
+	for id: String in slabs:
+		var slab: Array = slabs[id]
+		_slab(id, slab[0], slab[1], slab[2])
+		if slab.size() > 3:
+			(_zone.get_node(id) as Node3D).rotation_degrees = slab[3]
+	return CourseAudit.new(_zone)
+
+
+## `J_A` launches into one span, `far` at `want` metres, and no other; `far` "" means none at all.
+func _assert_launch_answers(spans: Dictionary, far: String, want: float, label: String) -> void:
+	var ids: Array = spans.keys().filter(func(id: String) -> bool: return id.begins_with("J_A>"))
+	assert_eq(ids, ["J_A>" + far] if far != "" else [], label)
+	if far != "":
+		assert_almost_eq(float(spans.get("J_A>" + far, -1.0)), want, 0.001, label)
+
+
+func _erode_along_z(box_name: String, erode_min: float, anchor: int) -> void:
+	var body := _zone.get_node(box_name) as StaticBody3D
+	var mesh := MeshInstance3D.new()
+	mesh.name = "Mesh"
+	var box := BoxMesh.new()
+	box.size = ((body.get_node("Col") as CollisionShape3D).shape as BoxShape3D).size
+	mesh.mesh = box
+	body.add_child(mesh)
+	body.set_meta("erode_axis", 2)
+	body.set_meta("erode_min", erode_min)
+	body.set_meta("erode_anchor", anchor)
+	body.add_to_group("erodable")
+	_zone._cache_erodable()
+
+
+const LAUNCH := [Vector2(2995, 3005), Vector2(-35, 0), 60.0]
+const AHEAD := Vector2(3004, 3036)
+
+
+## Straight on past the corner the only floor is 60 m down, on a later leg of the same heading. It
+## is one span at every loop, a finding until it is declared, and judged once it is: the deck
+## erodes 5 m back from the launch, so a bare run makes it at loop 0 and not at the plateau.
+func test_a_drop_past_a_corner_is_surveyed_and_judged() -> void:
+	var audit := _launch_past_a_corner({"J_A": LAUNCH, "J_L": [AHEAD, Vector2(-100, -42), 0.0]})
+	_erode_along_z("J_L", 53.0, -1)
+	var id := "J_A>J_L"
+	var declared := {id: {"decl": "bare_run"}}
+	var samples := {}
+	var surveys: Array[Dictionary] = []
+	for loop in PLATEAU + 1:
+		var spans := await _spans_under_both_methods(audit, loop)
+		var want := 7.0 + 5.0 * ErosionLogic.world_scale(loop)
+		_assert_launch_answers(spans, "J_L", want, "loop %d" % loop)
+		for survey: Dictionary in [audit.survey_boxes(loop), await audit.survey_rays(loop)]:
+			var label := "%s loop %d" % [survey["method"], loop]
+			surveys.append(survey)
+			var rows := (survey["spans"] as Array).filter(
+				func(span: Dictionary) -> bool: return span["id"] == id
+			)
+			assert_eq(rows.size(), 1, label)
+			if rows.is_empty():
+				continue
+			var row: Dictionary = rows[0]
+			assert_eq(row["drop"], 60.0, label)
+			assert_almost_eq(float(row["landing_width"]), 32.0, 0.001, label)
+			assert_true(bool(row["void_punished"]), label)
+			assert_eq(survey["sample_count"], samples.get_or_add(
+				survey["method"], survey["sample_count"]
+			), label)
+			assert_true(_finding_keys(survey, {}).has("declaration:" + id), label)
+			var keys := _finding_keys(survey, declared)
+			assert_false(keys.has("declaration:" + id), label)
+			assert_eq(keys.has("bare_run_reach:" + id), want > CourseLaw.FLAT_REACH, label)
+	assert_eq(CourseSweep.unsurveyed(surveys, declared), [] as Array[Dictionary])
+
+
+func _finding_keys(survey: Dictionary, declarations: Dictionary) -> Array[String]:
+	var keys: Array[String] = []
+	for f in CourseSweep.sweep(survey, declarations):
+		keys.append("%s:%s" % [f["law"], f["subject"]])
+	return keys
+
+
+## Nothing else lies ahead, and still no span: the deck starts under the launch's own leg, or lies
+## on a leg of another heading, or the floors meet so the course goes on by foot.
+func test_no_drop_from_a_deck_beneath_a_turned_leg_or_a_handoff() -> void:
+	var deck := [AHEAD, Vector2(-120, -60), 0.0]
+	_assert_launch_answers(await _spans_under_both_methods(_launch_past_a_corner({
+		"J_A": [Vector2(2995, 3005), Vector2(-20, 0), 60.0],
+		"J_L": [AHEAD, Vector2(-100, -29), 0.0],
+	})), "", 0.0, "a deck beneath the launch's leg")
+	_assert_launch_answers(await _spans_under_both_methods(_launch_past_a_corner({
+		"J_A": LAUNCH, "J_L": deck,
+	}, [
+		Vector3(3000, 60, 0), Vector3(3000, 60, -30), Vector3(3060, 60, -30),
+		Vector3(3060, 60, -200), Vector3(3060, 0, -200), Vector3(3020, 0, -200),
+		Vector3(3020, 0, -40)
+	])), "", 0.0, "a return leg's deck")
+	_assert_launch_answers(await _spans_under_both_methods(_launch_past_a_corner({
+		"J_A": LAUNCH, "J_L": deck,
+	}, [
+		Vector3(3000, 60, 0), Vector3(3000, 60, -30), Vector3(3100, 60, -30),
+		Vector3(3100, 0, -30), Vector3(3100, 0, -90), Vector3(2950, 0, -90)
+	])), "", 0.0, "a crossing leg's deck")
+	_assert_launch_answers(await _spans_under_both_methods(_launch_past_a_corner({
+		"J_A": LAUNCH, "J_B": [Vector2(2995, 3015), Vector2(-45, -35), 60.0], "J_L": deck,
+	})), "", 0.0, "the course hands off to J_B")
+
+
+## A deck below never takes the answer from the floor the search finds without it, wherever either
+## lies: nearer, farther, beneath, beside, or cut into tiles (long floors are built that way).
+func test_a_deck_below_never_hides_another_floor_past_the_corner() -> void:
+	var wide := [Vector2(2985, 3012), Vector2(-35, 0), 60.0]
+	var level := [AHEAD, Vector2(-90, -54), 60.0]
+	var short_lane := [Vector2(3004, 3008), Vector2(-50, -40), 0.0]
+	var long_lane := [Vector2(3008, 3012), Vector2(-100, -40), 0.0]
+	var layouts := {
+		"the deck nearer": {"J_L": [AHEAD, Vector2(-100, -40), 0.0]},
+		"the deck farther": {"J_L": [AHEAD, Vector2(-140, -95), 0.0]},
+		"the deck nearer and ending short": {"J_L": [AHEAD, Vector2(-45, -40), 0.0]},
+		"two tiles": {
+			"J_L1": [AHEAD, Vector2(-50, -40), 0.0], "J_L2": [AHEAD, Vector2(-100, -50), 0.0]
+		},
+		"a seam at the level floor's edge": {
+			"J_L1": [AHEAD, Vector2(-54, -40), 0.0], "J_L2": [AHEAD, Vector2(-100, -54), 0.0]
+		},
+		"tied lanes, short first": {"J_L1": short_lane, "J_L2": long_lane},
+		"tied lanes, long first": {"J_L1": long_lane, "J_L2": short_lane},
+	}
+	for label: String in layouts:
+		var slabs := {"J_A": wide, "J_N": level}
+		slabs.merge(layouts[label])
+		_assert_launch_answers(
+			await _spans_under_both_methods(_launch_past_a_corner(slabs)), "J_N", 19.0, label
+		)
+	_assert_launch_answers(await _spans_under_both_methods(_launch_past_a_corner({
+		"J_A": LAUNCH, "J_L": [AHEAD, Vector2(-210, -40), 0.0],
+		"J_N": [AHEAD, Vector2(-290, -200), 60.0],
+	})), "J_N", 165.0, "160 m of open deck first")
+	_assert_launch_answers(await _spans_under_both_methods(_launch_past_a_corner({
+		"J_A": LAUNCH, "J_L": [AHEAD, Vector2(-42, -40), 0.0],
+		"J_O": [Vector2(2990, 3005), Vector2(-56, -43), 60.0],
+	})), "J_O", 8.0, "the launch leg's own floor")
+
+
+## The nearest deck answers. A tie goes to the higher top, then to the first name, so the order the
+## boxes are read in never picks. A deck under the launch's lip has no gap to it and is passed over.
+func test_the_nearest_deck_below_answers_whatever_the_order() -> void:
+	var near_lane := [Vector2(3000, 3004), Vector2(-60, -40), 0.0]
+	var side_lane := [Vector2(3004, 3036), Vector2(-60, -40), 0.0]
+	var high_lane := [Vector2(3004, 3036), Vector2(-60, -40), 20.0]
+	var next := [AHEAD, Vector2(-100, -65), 0.0]
+	var layouts := [
+		["J_L1", 5.0, {"J_L1": near_lane, "J_L2": next}],
+		["J_L1", 5.0, {"J_L2": next, "J_L1": near_lane}],
+		["J_L1", 5.0, {"J_L1": near_lane, "J_L2": [AHEAD, Vector2(-100, -65), 20.0]}],
+		["J_L1", 5.0, {"J_L1": near_lane, "J_L2": side_lane}],
+		["J_L1", 5.0, {"J_L2": side_lane, "J_L1": near_lane}],
+		["J_L2", 5.0, {"J_L1": near_lane, "J_L2": high_lane}],
+		["J_L2", 5.0, {"J_L2": high_lane, "J_L1": near_lane}],
+		["J_L2", 30.0, {"J_L1": [AHEAD, Vector2(-50, -33), -5.0], "J_L2": next}],
+		["J_L2", 30.0, {"J_L1": [AHEAD, Vector2(-50, -35), -5.0], "J_L2": next}],
+	]
+	for i in layouts.size():
+		var slabs := {"J_A": LAUNCH}
+		slabs.merge(layouts[i][2])
+		var spans := await _spans_under_both_methods(_launch_past_a_corner(slabs))
+		_assert_launch_answers(spans, layouts[i][0], layouts[i][1], "layout %d" % i)
+
+
+## A floor standing in the gap ends the drop search (owner's "no false span"): the deck beyond it is
+## not where the rider lands. `J_N` is the floor in question, `J_L` the deck 25 m out.
+func test_a_floor_in_the_gap_blocks_the_drop() -> void:
+	var deck := [AHEAD, Vector2(-120, -60), 0.0]
+	var ramp := [Vector2(2995, 3005), Vector2(-36, 0), 55.0, Vector3(-20, 0, 0)]
+	var layouts := {
+		"a step up at the lip": {"J_A": LAUNCH, "J_N": [AHEAD, Vector2(-45, -35), 61.0]},
+		"a step down at the lip": {"J_A": LAUNCH, "J_N": [AHEAD, Vector2(-45, -35), 59.0]},
+		"the deck's own tile under the lip":
+			{"J_A": LAUNCH, "J_N": [AHEAD, Vector2(-60, -20), 0.0]},
+		"a ramp's lip on a deck": {"J_A": ramp, "J_N": [AHEAD, Vector2(-45, -30), 49.0]},
+		"a floor from behind": {"J_A": LAUNCH, "J_N": [AHEAD, Vector2(-45, 10), 60.0]},
+		"a handoff beside the measured line":
+			{"J_A": LAUNCH, "J_N": [Vector2(2995, 3000), Vector2(-45, -35), 60.0]},
+		"a farther deck above the blocker": {
+			"J_A": LAUNCH, "J_N": [AHEAD, Vector2(-50, -20), 5.0],
+			"J_Far": [AHEAD, Vector2(-160, -130), 20.0]
+		},
+	}
+	for label: String in layouts:
+		var slabs: Dictionary = layouts[label]
+		slabs["J_L"] = deck
+		var spans := await _spans_under_both_methods(_launch_past_a_corner(slabs))
+		_assert_launch_answers(spans, "", 0.0, label)
+
+
+## The other side of each bound: none of these is a floor the rider meets before `J_L`. The deck
+## overhead is read off the boxes alone: rays cast down from above it meet it first.
+func test_a_floor_out_of_the_way_never_blocks_the_drop() -> void:
+	var layouts := {
+		"a ledge beside the line": [Vector2(3005.5, 3036), Vector2(-45, -36), 60.0],
+		"a deck overhead": [AHEAD, Vector2(-45, -35), 63.0],
+		"a deck lower than the landing": [AHEAD, Vector2(-50, -20), -10.0],
+		"a floor beside the launch": [AHEAD, Vector2(-35, 10), 59.5],
+		"a turned ledge past the lip only off the line":
+			[Vector2(3006.86, 3012.86), Vector2(-38, -28), 58.5, Vector3(0, 45, 0)],
+	}
+	for label: String in layouts:
+		var slabs := {
+			"J_A": LAUNCH, "J_N": layouts[label], "J_L": [AHEAD, Vector2(-120, -60), 0.0]
+		}
+		var audit := _launch_past_a_corner(slabs)
+		var spans := {}
+		if label == "a deck overhead":
+			for row in audit.survey_boxes(0, 0)["spans"] as Array:
+				spans[str(row["id"])] = float(row["span"])
+		else:
+			spans = await _spans_under_both_methods(audit)
+		_assert_launch_answers(spans, "J_L", 25.0, label)
+
+
+## The return leg's level deck may not answer the outbound leg, and blocks the drop at every loop
+## however far it erodes; a deck beyond it is never reported in its place.
+func test_an_eroding_return_leg_deck_blocks_the_drop_at_every_loop() -> void:
+	var line := [
+		Vector3(3000, 60, 0), Vector3(3000, 60, -30), Vector3(3100, 60, -30),
+		Vector3(3100, 60, -100), Vector3(3020, 60, -100), Vector3(3020, 60, 10),
+		Vector3(2940, 60, 10), Vector3(2940, 0, 10), Vector3(2940, 0, -60),
+		Vector3(3020, 0, -60), Vector3(3020, 0, -140)
+	]
+	_launch_past_a_corner({
+		"J_A": [Vector2(2992, 3015), Vector2(-35, 0), 60.0],
+		"J_N": [Vector2(3012, 3030), Vector2(-70, -48), 60.0],
+		"J_L": [Vector2(3013, 3036), Vector2(-160, -80), 0.0],
+		"J_Far": [Vector2(3013, 3036), Vector2(-190, -170), 0.0],
+	}, line)
+	_erode_along_z("J_N", 4.0, 0)
+	var audit := CourseAudit.new(_zone)
+	for loop in ErosionLogic.PLATEAU_LOOP + 1:
+		for survey: Dictionary in [audit.survey_boxes(loop, 0), await audit.survey_rays(loop, 0)]:
+			var spans := {}
+			for row in survey["spans"] as Array:
+				spans[str(row["id"])] = float(row["span"])
+			_assert_launch_answers(spans, "", 0.0, "loop %d" % loop)
+
+
+## Erosion never swaps the level floor's span for the deck's: not when `J_N` erodes back past the
+## deck's end, not while `J_N` still meets the launch (no span at loop 0), and not when the deck
+## itself erodes back from under it.
+func test_erosion_never_hands_the_level_floors_span_to_the_deck_below() -> void:
+	var layouts := [
+		["J_N", 72.0, -1, 6.0, 7.0, {
+			"J_N": [AHEAD, Vector2(-120, -41), 60.0], "J_L": [AHEAD, Vector2(-42, -36), 0.0]
+		}],
+		["J_N", 75.0, -1, 0.0, 10.0, {
+			"J_N": [AHEAD, Vector2(-120, -35), 60.0], "J_L": [AHEAD, Vector2(-140, -36), 0.0]
+		}],
+		["J_L", 20.0, 1, 30.0, 0.0, {
+			"J_N": [AHEAD, Vector2(-120, -65), 60.0], "J_L": [AHEAD, Vector2(-68, -40), 0.0]
+		}],
+	]
+	for i in layouts.size():
+		var layout: Array = layouts[i]
+		var slabs := {"J_A": LAUNCH}
+		slabs.merge(layout[5])
+		var audit := _launch_past_a_corner(slabs)
+		_erode_along_z(layout[0], layout[1], layout[2])
+		for loop in PLATEAU + 1:
+			var want: float = layout[3] + layout[4] * ErosionLogic.world_scale(loop)
+			_assert_launch_answers(
+				await _spans_under_both_methods(audit, loop), "J_N" if want > 0.0 else "", want,
+				"layout %d loop %d" % [i, loop]
+			)
+
+
+## A drop's depth is measured lip to lip, not between box tops: this ramp's box tops out at 61.1, but
+## its lip is the low end, at 48.8. A deck above the lip, or within a jump's height of it, is no
+## drop. A deck past the box top that starts low is one. A launch and a deck whose boxes share a
+## strip of x their tilted faces don't have no line to measure on, so nothing is reported.
+func test_a_drop_is_as_deep_as_its_lips_are_apart() -> void:
+	var ramp := [Vector2(2995, 3005), Vector2(-36, 0), 55.0, Vector3(-20, 0, 0)]
+	var rolled := [Vector2(2995, 3005), Vector2(-36, 0), 60.0, Vector3(0, 0, -25)]
+	var beyond := Vector2(-90, -50)
+	var layouts := [
+		["", ramp, [AHEAD, beyond, 55.0], "a deck above the lip's reach"],
+		["", ramp, [AHEAD, beyond, 50.0], "a deck just above the lip"],
+		["", ramp, [AHEAD, beyond, 47.0], "a deck just below the lip"],
+		["J_L", ramp, [AHEAD, beyond, 45.0], "a deck deep below the lip"],
+		["J_L", LAUNCH, [AHEAD, beyond, 60.0, Vector3(20, 0, 0)], "a deck climbing from a low lip"],
+		["", rolled, [Vector2(2964, 2995.5), Vector2(-90, -42), 0.0], "no face on the line"],
+	]
+	for layout: Array in layouts:
+		var spans := await _spans_under_both_methods(
+			_launch_past_a_corner({"J_A": layout[1], "J_L": layout[2]})
+		)
+		var ids: Array = spans.keys().filter(
+			func(id: String) -> bool: return id.begins_with("J_A>")
+		)
+		assert_eq(ids, ["J_A>J_L"] if layout[0] != "" else [], layout[3])
+
+
+## A tilted floor's height is its AABB's top, so a deck at its low lip can still count as deep. That
+## deck has no gap to the lip and changes nothing: `J_N` answers as it did without it. With only a
+## deck past a clear gap ahead, a tilted launch drops onto it, lip to lip.
+func test_a_tilted_launch_past_a_corner() -> void:
+	var line := [
+		Vector3(3000, 60, 10), Vector3(3000, 60, -2), Vector3(3030, 60, -2),
+		Vector3(3030, 48, -2), Vector3(3030, 48, -300)
+	]
+	var across := Vector2(3000, 3060)
+	var pitch := deg_to_rad(20.0)
+	var lip := -18.0 - 18.0 * cos(pitch) - 0.5 * sin(pitch)
+	var lip_top := 54.5 + 0.5 * cos(pitch) - 18.0 * sin(pitch)
+	var ramp := [Vector2(2990, 3002), Vector2(-36, 0), 55.0, Vector3(-20, 0, 0)]
+	var rolled := [Vector2(2990, 3002), Vector2(-36, 0), 55.0, Vector3(0, 0, -25)]
+	var level := [across, Vector2(-90, -54), 60.0]
+	_assert_launch_answers(await _spans_under_both_methods(_launch_past_a_corner({
+		"J_A": ramp, "J_L": [across, Vector2(-50, lip), lip_top], "J_N": level,
+	}, line)), "J_N", 54.0 + lip, "the lip meets the deck")
+	_assert_launch_answers(await _spans_under_both_methods(_launch_past_a_corner({
+		"J_A": rolled, "J_L": [across, Vector2(-50, -36), 52.5],
+		"J_N": [across, Vector2(-90, -54), 58.0],
+	}, line)), "J_N", 18.0, "the lip's heights cross the deck's")
+	_assert_launch_answers(await _spans_under_both_methods(_launch_past_a_corner({
+		"J_A": [Vector2(2995, 3005), Vector2(-36, 0), 55.0, Vector3(-20, 0, 0)],
+		"J_L": [AHEAD, Vector2(-90, -42), 0.0],
+	})), "J_L", 42.0 + lip, "a clear gap to the deck")
 
 
 ## The deck straight on past the corner is 60 m UP, out of any jump's reach.

@@ -233,6 +233,31 @@ static func successor_allowed(
 		return true
 	if absf(far_top - near_top) > CourseLaw.JUMP_APEX:
 		return false
+	return _on_a_later_same_heading_leg(legs, leg, far_legs)
+
+
+## Whether a floor is a drop off the end of leg `leg` (#30): on a later leg running the same heading,
+## its near lip (`far_lip`, a height) more than `JUMP_APEX` below the launch's lip (`near_lip`), and
+## starting (`far_z_max`, its near edge in the leg's frame) at or past the corner that ends the
+## leg. A floor starting before that corner runs beneath the leg. The collector asks this only when
+## the successor search found no floor, so a drop never replaces an answer.
+static func is_drop_past_corner(
+	legs: Array[Dictionary], leg: int, far_legs: Array[int], near_lip: float, far_lip: float,
+	far_z_max: float
+) -> bool:
+	if far_legs.has(leg) or far_legs.has(leg + 1):
+		return false
+	if near_lip - far_lip <= CourseLaw.JUMP_APEX:
+		return false
+	var corner: Vector3 = legs[leg]["end"]
+	if far_z_max > frame_xz(legs[leg], corner.x, corner.z)[1] + CourseLaw.EPS:
+		return false
+	return _on_a_later_same_heading_leg(legs, leg, far_legs)
+
+
+static func _on_a_later_same_heading_leg(
+	legs: Array[Dictionary], leg: int, far_legs: Array[int]
+) -> bool:
 	var turns := int(legs[leg]["turns"])
 	for j in far_legs:
 		if j > leg and int(legs[j]["turns"]) == turns:

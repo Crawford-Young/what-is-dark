@@ -803,7 +803,8 @@ func _traversable(row: Dictionary) -> bool:
 ## whose x extent overlaps it, searched among `ahead` — every floor of the course in this frame
 ## that `CourseLegs.successor_allowed` lets answer this leg (#26): its own, the next leg's, and a
 ## later same-heading leg's at jump height, so the floor straight on past a corner is found and a
-## parallel return or stacked leg never is.
+## parallel return or stacked leg never is. Only when that search finds no floor is a drop off the
+## leg's end looked for (`_drop_past_corner`, #30), so the drop adds spans and never changes one.
 ## One candidate per surface keeps `sample_count` loop-invariant even though erosion changes
 ## which candidates survive the filters.
 func _spans(
@@ -815,7 +816,10 @@ func _spans(
 
 	for i in floor_boxes.size():
 		var near: Dictionary = floor_boxes[i]
-		var far := _successor(ahead, near)
+		var found := _successor(ahead, near)
+		var far: Dictionary = found["far"]
+		if far.is_empty() and not bool(found["handoff"]):
+			far = _drop_past_corner(ahead, near)
 		if far.is_empty():
 			continue
 
@@ -863,6 +867,8 @@ func _spans(
 ##   lip above): neither an endpoint nor a terminator — skip and keep searching, or the real
 ##   span past the ledge is silently deleted (cold-review finding 1);
 ## - clear z gap → the span.
+## `far` is the answer, empty when there is none, and `handoff` says the search stopped on foot: the
+## one empty answer that must not go on to look for a drop (#30).
 func _successor(floor_boxes: Array[Dictionary], near: Dictionary) -> Dictionary:
 	var index := -1
 	for j in floor_boxes.size():
@@ -870,7 +876,7 @@ func _successor(floor_boxes: Array[Dictionary], near: Dictionary) -> Dictionary:
 			index = j
 			break
 	if index < 0:
-		return {}
+		return {"far": {}, "handoff": false}
 	for j in range(index + 1, floor_boxes.size()):
 		var far: Dictionary = floor_boxes[j]
 		if not _overlaps(near, far, "x_min", "x_max"):
@@ -881,10 +887,83 @@ func _successor(floor_boxes: Array[Dictionary], near: Dictionary) -> Dictionary:
 			continue
 		if float(far["z_max"]) >= float(near["z_min"]) - CourseLaw.MIN_SPAN:
 			if _faces_meet(near, far):
-				return {}
+				return {"far": {}, "handoff": true}
 			continue
-		return far
-	return {}
+		return {"far": far, "handoff": false}
+	return {"far": {}, "handoff": false}
+
+
+## The nearest floor a rider running straight off this leg's end can drop onto (#30): one that
+## `CourseLegs.is_drop_past_corner` accepts, its depth read lip to lip on the measured line, with a
+## clear z gap to `near`. One that abuts or overlaps `near` in z is passed over. Tiles that
+## start level tie: the higher top wins, then the first name, so box order never picks. A floor
+## standing in the gap (`_blocks_drop`) ends the search with nothing, never with a farther deck.
+func _drop_past_corner(ahead: Array[Dictionary], near: Dictionary) -> Dictionary:
+	var drops: Array[Dictionary] = []
+	var edge := -INF
+	for far in ahead:
+		if not _overlaps(near, far, "x_min", "x_max"):
+			continue
+		if float(far["z_max"]) >= float(near["z_min"]) - CourseLaw.MIN_SPAN:
+			continue
+		var x := _span_probe_x(near, far)
+		var launch := _lip_height(near, x, true)
+		var landing := _lip_height(far, x, false)
+		if is_nan(launch) or is_nan(landing):
+			continue
+		if not CourseLegs.is_drop_past_corner(
+			legs(), _leg_index, _legs_of(far), launch, landing, float(far["z_max"])
+		):
+			continue
+		drops.append(far)
+		edge = maxf(edge, float(far["z_max"]))
+	var best := {}
+	for far in drops:
+		if float(far["z_max"]) < edge - CourseLaw.EPS:
+			continue
+		var wins := best.is_empty() or float(far["top"]) > float(best["top"])
+		if not wins and float(far["top"]) == float(best["top"]):
+			wins = str(far["name"]) < str(best["name"])
+		if wins:
+			best = far
+	for floor_row in ahead:
+		if not best.is_empty() and _blocks_drop(near, best, floor_row):
+			return {}
+	return best
+
+
+## The face's height where it ends on the line at `x`; NAN when the face doesn't reach that line,
+## which `_face_edge_z` would answer from the nearest point it has.
+func _lip_height(row: Dictionary, x: float, toward_min: bool) -> float:
+	var covered := _face_x_range(row)
+	if x < covered.x - CourseLaw.EPS or x > covered.y + CourseLaw.EPS:
+		return NAN
+	return surface_y_at(row, _face_edge_z(row, x, toward_min), x)
+
+
+## Whether a rider dropping from `near` to `far` meets `floor_row` first: at the x the span is
+## measured at, its face lies between the two lips, no lower than the landing and no higher than
+## `JUMP_APEX` over the launch (higher is overhead). Any leg's floor counts, wherever it sorts. One
+## that touches the launch lip from beyond is in the way; one that ends at either lip is not.
+func _blocks_drop(near: Dictionary, far: Dictionary, floor_row: Dictionary) -> bool:
+	if floor_row["name"] == near["name"] or floor_row["name"] == far["name"]:
+		return false
+	var x := _span_probe_x(near, far)
+	var covered := _face_x_range(floor_row)
+	if x < covered.x - CourseLaw.EPS or x > covered.y + CourseLaw.EPS:
+		return false
+	var lip := _face_edge_z(near, x, true)
+	var landing := _face_edge_z(far, x, false)
+	var from := minf(lip, _face_edge_z(floor_row, x, false))
+	var to := maxf(landing, _face_edge_z(floor_row, x, true))
+	if from - to <= CourseLaw.EPS:
+		return false
+	var a := surface_y_at(floor_row, from, x)
+	var b := surface_y_at(floor_row, to, x)
+	return (
+		maxf(a, b) >= surface_y_at(far, landing, x) - CourseLaw.EPS
+		and minf(a, b) <= surface_y_at(near, lip, x) + CourseLaw.JUMP_APEX + CourseLaw.EPS
+	)
 
 
 ## Face heights are linear in x at fixed z, so the interval over the x overlap is spanned by
