@@ -241,7 +241,7 @@ func _check_ordering(parsed: Dictionary, record_errors: Array[String]) -> void:
 # --- typed values ----------------------------------------------------------------------------
 
 
-func _check_keys(
+static func _check_keys(
 	raw: Dictionary, keys: Array[String], record_errors: Array[String], label := ""
 ) -> void:
 	for key in keys:
@@ -253,7 +253,9 @@ func _check_keys(
 
 
 ## The value parsed to its type, or null with an error naming `label`.
-func _typed(raw: Variant, type: String, label: String, record_errors: Array[String]) -> Variant:
+static func _typed(
+	raw: Variant, type: String, label: String, record_errors: Array[String]
+) -> Variant:
 	var value: Variant = null
 	var expected := ""
 	match type:
@@ -310,7 +312,7 @@ func _typed(raw: Variant, type: String, label: String, record_errors: Array[Stri
 	return value
 
 
-func _range(raw: Variant, unit: bool) -> Variant:
+static func _range(raw: Variant, unit: bool) -> Variant:
 	if raw is not Array or (raw as Array).size() != 2:
 		return null
 	if not (ZoneSpec._is_number(raw[0]) and ZoneSpec._is_number(raw[1])) or raw[0] >= raw[1]:
@@ -321,7 +323,7 @@ func _range(raw: Variant, unit: bool) -> Variant:
 
 
 ## A Blender Noise Texture (fBM, normalised): every input stated, defaults included.
-func _noise(raw: Variant, label: String, record_errors: Array[String]) -> Variant:
+static func _noise(raw: Variant, label: String, record_errors: Array[String]) -> Variant:
 	if raw is not Dictionary:
 		return null
 	var before := record_errors.size()

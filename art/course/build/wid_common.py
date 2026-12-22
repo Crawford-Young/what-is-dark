@@ -64,6 +64,23 @@ SCATTER = [0.004, 0.0045, 0.005, 0.006, 0.007, 0.008]
 # so the surfaces you ride stay readable at plateau (stops of exposure lift per loop)
 DOMINANT_GAIN = [1.0, 1.1, 1.3, 1.7, 2.2, 2.8]
 EXPOSURE_LIFT = [0.0, 0.05, 0.15, 0.3, 0.45, 0.6]
+EXPOSURE0 = -0.6           # the shipped exposure, in stops
+
+# The fade's fixed numbers. _fade_group and apply_loop run on them and export.py writes them to
+# sidecar v2's `fade` (#24), so Godot never retypes one.
+LAMP_DIM = 0.3             # share of a lamp's energy lost at full desat
+VALUE_DIM = 0.35           # share of a surface's value lost at full desat
+EMISSION_DIM = 0.4         # share of an emission lost at full desat
+# Noise Texture inputs, on the world position; lacunarity and distortion are the node's defaults
+EDGE_NOISE = {"scale": 0.45, "detail": 6.0, "roughness": 0.65, "lacunarity": 2.0, "distortion": 0.0}
+EDGE_NOISE_DEPTH = 4.0     # metres the void bite wanders by its noise
+EDGE_SLOPE = 3.0           # alpha lost per metre past the bite
+EDGE_DARK_DEPTH = 4.0      # metres past the shrunken core to reach the full darkening
+EDGE_DARK = 0.85           # the full darkening
+HOLE_NOISE = {"scale": 0.55, "detail": 8.0, "roughness": 0.6, "lacunarity": 2.0, "distortion": 0.0}
+HOLE_SLOPE = 25.0          # alpha per unit of noise over the loop's HOLES threshold
+RIM_SLOPE = 6.0            # a hole's scorched rim: brightness per unit of noise over the threshold
+RIM_FLOOR = 0.25           # brightness at the hole's lip
 
 # erosion_logic.gd: world_scale(loop) = clamp(loop / PLATEAU_LOOP, 0, 1)
 PLATEAU_LOOP = 5
@@ -137,8 +154,8 @@ def reset_scene(name, scale=1.0):
     nt.links.new(sca.outputs[0], add.inputs[1])
     nt.links.new(bg.outputs[0], out.inputs["Surface"])
     nt.links.new(add.outputs[0], out.inputs["Volume"])
-    sc.view_settings.exposure = -0.6
-    sc["wid_exposure0"] = -0.6
+    sc.view_settings.exposure = EXPOSURE0
+    sc["wid_exposure0"] = EXPOSURE0
     _bloom(sc)
     for c in COLLECTIONS:
         col = bpy.data.collections.new(c)
@@ -242,6 +259,13 @@ def _fade_group():
                 L.new(v, m.inputs[i])
         return m.outputs[0]
 
+    def noise_fac(settings):
+        n = N.new("ShaderNodeTexNoise")
+        for key, v in settings.items():
+            n.inputs[key.title()].default_value = v
+        L.new(geo.outputs["Position"], n.inputs["Vector"])
+        return n.outputs["Fac"]
+
     # desaturation: memory materials follow their own, later curve
     desat = N.new("ShaderNodeMix")
     desat.data_type = "FLOAT"
@@ -253,7 +277,7 @@ def _fade_group():
     L.new(gi.outputs["Color"], hs.inputs["Color"])
     L.new(math("SUBTRACT", 1.0, d), hs.inputs["Saturation"])
     solid = attr("solid", "OBJECT")
-    dim = math("MULTIPLY", math("MULTIPLY", d, 0.35), math("SUBTRACT", 1.0, solid))
+    dim = math("MULTIPLY", math("MULTIPLY", d, VALUE_DIM), math("SUBTRACT", 1.0, solid))
     L.new(math("SUBTRACT", 1.0, dim), hs.inputs["Value"])
 
     # void bite: distance past the shrunken core along y, roughened by noise
@@ -265,25 +289,16 @@ def _fade_group():
     lo = math("ADD", attr("wid_core_min"), e)
     hi = math("SUBTRACT", attr("wid_core_max"), e)
     past = math("MAXIMUM", math("MAXIMUM", math("SUBTRACT", lo, y), math("SUBTRACT", y, hi)), 0.0)
-    noise = N.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = 0.45 / S
-    noise.inputs["Detail"].default_value = 6.0
-    noise.inputs["Roughness"].default_value = 0.65
-    L.new(geo.outputs["Position"], noise.inputs["Vector"])
-    v = math("SUBTRACT", past, math("MULTIPLY", noise.outputs["Fac"], 4.0 * S))
-    edge_alpha = math("SUBTRACT", 1.0, math("MULTIPLY", v, 3.0 / S, clamp=True))
+    v = math("SUBTRACT", past, math("MULTIPLY", noise_fac(dict(EDGE_NOISE, scale=EDGE_NOISE["scale"] / S)),
+                                      EDGE_NOISE_DEPTH * S))
+    edge_alpha = math("SUBTRACT", 1.0, math("MULTIPLY", v, EDGE_SLOPE / S, clamp=True))
     # holes: a second, finer noise under a per-loop threshold; memory objects keep whole
-    hn = N.new("ShaderNodeTexNoise")
-    hn.inputs["Scale"].default_value = 0.55 / S
-    hn.inputs["Detail"].default_value = 8.0
-    hn.inputs["Roughness"].default_value = 0.6
-    L.new(geo.outputs["Position"], hn.inputs["Vector"])
-    above = math("SUBTRACT", hn.outputs["Fac"], attr("wid_holes"))
-    hole_alpha = math("MAXIMUM", math("MULTIPLY", above, 25.0, clamp=True), gi.outputs["Memory"])
-    rim = math("ADD", 0.25, math("MULTIPLY", math("MULTIPLY", above, 6.0, clamp=True), 0.75))
+    above = math("SUBTRACT", noise_fac(dict(HOLE_NOISE, scale=HOLE_NOISE["scale"] / S)), attr("wid_holes"))
+    hole_alpha = math("MAXIMUM", math("MULTIPLY", above, HOLE_SLOPE, clamp=True), gi.outputs["Memory"])
+    rim = math("ADD", RIM_FLOOR, math("MULTIPLY", math("MULTIPLY", above, RIM_SLOPE, clamp=True), 1.0 - RIM_FLOOR))
     rim = math("MAXIMUM", math("MAXIMUM", rim, gi.outputs["Memory"]), solid)  # no scorch on what you ride
     alpha = math("MAXIMUM", math("MULTIPLY", edge_alpha, hole_alpha), solid)
-    darken = math("SUBTRACT", 1.0, math("MULTIPLY", math("DIVIDE", past, 4.0 * S, clamp=True), 0.85))
+    darken = math("SUBTRACT", 1.0, math("MULTIPLY", math("DIVIDE", past, EDGE_DARK_DEPTH * S, clamp=True), EDGE_DARK))
     darken = math("MULTIPLY", darken, rim)
     col = N.new("ShaderNodeMix")
     col.data_type = "RGBA"
@@ -303,7 +318,7 @@ def _fade_group():
     # panel's gain (object prop, 0 when absent) brightens it as the others die
     alive = math("SUBTRACT", 1.0, attr("dead", "OBJECT"))
     em = math("MULTIPLY", math("MULTIPLY", gi.outputs["Emission"], alive),
-              math("SUBTRACT", 1.0, math("MULTIPLY", d, 0.4)))
+              math("SUBTRACT", 1.0, math("MULTIPLY", d, EMISSION_DIM)))
     em = math("MULTIPLY", em, math("ADD", 1.0, attr("gain", "OBJECT")))
     L.new(math("MULTIPLY", em, darken), go.inputs["Emission"])
     return ng
@@ -615,7 +630,7 @@ def apply_loop(n):
     haze = sc.get("wid_haze", 1.0)  # places that never call set_haze keep the tables as tuned
     sc.world.node_tree.nodes["Fog"].inputs["Density"].default_value = SCATTER[n] * haze / S
     sc.world.node_tree.nodes["Absorb"].inputs["Density"].default_value = ABSORB[n] * haze / S
-    sc.view_settings.exposure = sc.get("wid_exposure0", -0.6) + EXPOSURE_LIFT[n]
+    sc.view_settings.exposure = sc.get("wid_exposure0", EXPOSURE0) + EXPOSURE_LIFT[n]
     for ob in bpy.data.objects:
         if "gone_at" in ob:
             ob.hide_render = n >= ob["gone_at"]
@@ -624,7 +639,7 @@ def apply_loop(n):
             gain = DOMINANT_GAIN[n] if ob.get("dominant") else 1.0
             if ob.type == "LIGHT":
                 ob.hide_render = dead
-                ob.data.energy = ob["energy0"] * (1 - 0.3 * DESAT[n]) * gain
+                ob.data.energy = ob["energy0"] * (1 - LAMP_DIM * DESAT[n]) * gain
             else:
                 ob["dead"] = 1.0 if dead else 0.0
                 ob["gain"] = gain - 1.0

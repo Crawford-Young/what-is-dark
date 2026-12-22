@@ -484,13 +484,14 @@ func test_a_v1_sidecar_loads_exactly_as_before() -> void:
 	var spec := ZoneSpec.parse(_sidecar(), _declarations())
 	assert_eq(spec.errors, [] as Array[String])
 	assert_null(spec.materials, "v1 has no materials block")
+	assert_null(spec.fade, "v1 has no fade")
 	var keys := (spec.boxes[0] as Dictionary).keys()
 	keys.sort()
 	assert_eq(keys, ["center", "erode", "name", "object", "ride", "role", "size", "solid"])
 
 
 func test_v2_keys_on_a_v1_sidecar_are_errors() -> void:
-	for key in ["materials", "pattern_frame"]:
+	for key in ["materials", "pattern_frame", "lights", "nodes", "fade"]:
 		var sidecar := _sidecar()
 		sidecar[key] = _v2()[key]
 		var joined := _joined(ZoneSpec.parse(sidecar, _declarations()))
@@ -501,8 +502,8 @@ func test_v2_keys_on_a_v1_sidecar_are_errors() -> void:
 	assert_string_contains(_joined(ZoneSpec.parse(boxed, _declarations())), "material")
 
 
-func test_a_v2_sidecar_missing_its_materials_or_frame_is_an_error() -> void:
-	for key in ["materials", "pattern_frame"]:
+func test_a_v2_sidecar_missing_a_v2_key_is_an_error() -> void:
+	for key in ["materials", "pattern_frame", "lights", "nodes", "fade"]:
 		var sidecar := _v2()
 		sidecar.erase(key)
 		assert_string_contains(_joined(ZoneSpec.parse(sidecar, {})), "missing \"%s\"" % key, key)
@@ -557,3 +558,16 @@ func test_material_block_defects_surface_in_the_zone_errors() -> void:
 	var spec := ZoneSpec.parse(sidecar, {})
 	assert_string_contains(_joined(spec), "voronoi")
 	assert_string_contains(_joined(spec), "unknown material \"Worktop\"", "its box loses it too")
+
+
+func test_the_v2_fade_is_parsed_and_its_defects_surface_in_the_zone_errors() -> void:
+	var clean := ZoneSpec.parse(_v2(), {})
+	assert_not_null(clean.fade)
+	assert_eq(clean.fade.lights.size(), 2)
+	assert_eq(clean.fade.nodes.size(), 3)
+	var sidecar := _v2()
+	sidecar["lights"][0]["light_r"] = 2
+	sidecar["fade"]["lamp_dim"] = -1
+	var joined := _joined(ZoneSpec.parse(sidecar, {}))
+	assert_string_contains(joined, "light_r")
+	assert_string_contains(joined, "lamp_dim")

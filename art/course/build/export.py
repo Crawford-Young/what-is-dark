@@ -7,7 +7,8 @@ export_all.sh does both places, after selftest.py. Writes:
                                    extras, collections as nodes, no lights or cameras
     data/course/0N-<place>.json    sidecar v1: boxes (role, centre, size, solid, erode, ride),
                                    path, spawn, markers, door_progress, fall_y, fall_depth; v2
-                                   adds boxes[].material, pattern_frame and materials
+                                   adds boxes[].material, pattern_frame, materials, lights,
+                                   nodes and fade
 
 Falls (#26, user ruling "6 m below line"). fall_depth = FALL_DEPTH: a zone resets a rider more than
 that far under the line at their progress. fall_y = the lowest ridden PLAY top (every role but
@@ -22,6 +23,13 @@ DRESS or MEMORY surface, and a surface without one fails the export; the Smoke v
 exempt. boxes[].material is the material on the box's own mesh island, null for an explicit
 collider (nothing draws it). The patterns keep the builder's literals in Blender's world frame, and
 pattern_frame maps a Godot point back into it.
+
+v2 also carries the per-loop fade: `lights` (every lamp in LIGHT, at its loop-0 energy0), `nodes`
+(the fade's props of every exported object, by glb node name) and `fade` (wid_common's tables and
+constants). It fails the export on a lamp the schema cannot say (only rectangle area and point
+lamps, unscaled), a lamp with no light_r or energy0, a light_r outside 0..1, a gone_at that is no
+loop number, or no core range. light_r and the tables are written unrounded, because a lamp dies on
+a strict light_r < dead.
 
 Frame. Godot = (-bx, bz - top, by), with top = the top of the PLAY box the SPAWN stands on. That
 is a turn of 180 degrees about the vertical plus a drop, not a mirror, so the glb gets the same
@@ -347,6 +355,77 @@ def box_materials(play):
     return names
 
 
+# ---------------------------------------------------------------- lamps and fade (sidecar v2)
+
+def _roll_errors(ob):
+    """A light_r is a roll in 0..1: apply_loop compares it with the loop's dead fraction."""
+    roll = ob.get("light_r")
+    if type(roll) not in (int, float) or not 0 <= roll <= 1:
+        return [f"{ob.name}: light_r {roll!r} is not a number in 0..1"]
+    return []
+
+
+def light_records(top):
+    """(records, errors) for the lamps in LIGHT, at loop 0 whatever loop the scene is in."""
+    found, errors = [], []
+    for ob in sorted((o for o in bpy.data.collections["LIGHT"].all_objects if o.type == "LIGHT"), key=lambda o: o.name):
+        lamp, bad = ob.data, _roll_errors(ob)
+        kind = {"AREA": "area", "POINT": "point"}.get(lamp.type)
+        if kind is None:
+            bad.append(f"{ob.name}: a {lamp.type} lamp; only AREA and POINT export")
+        elif kind == "area" and lamp.shape != "RECTANGLE":
+            bad.append(f"{ob.name}: a {lamp.shape} area lamp; only RECTANGLE exports")
+        if type(ob.get("energy0")) not in (int, float):
+            bad.append(f"{ob.name}: no energy0 (make lamps with area_lamp() or point_lamp())")
+        if any(abs(s - 1) > EPS for s in ob.matrix_world.to_scale()):
+            bad.append(f"{ob.name}: a lamp's scale must be 1; size the lamp itself")
+        errors += bad
+        if bad:
+            continue
+        rec = {"name": ob.name, "kind": kind, "position": to_godot(ob.matrix_world.translation, top),
+               "energy0_w": ob["energy0"], "color": [_r(c) for c in lamp.color], "light_r": ob["light_r"],
+               "dominant": bool(ob.get("dominant"))}
+        if kind == "area":   # it shines along its local -Z, with size_y along its local Y
+            turn = ob.matrix_world.to_3x3()
+            rec.update(size_m=[_r(lamp.size), _r(lamp.size_y)], direction=to_godot(turn @ Vector((0, 0, -1)), 0.0),
+                       up=to_godot(turn @ Vector((0, 1, 0)), 0.0))
+        else:
+            rec["radius_m"] = _r(lamp.shadow_soft_size)
+        found.append(rec)
+    return found, errors
+
+
+def node_records():
+    """(records, errors): what apply_loop reads off each exported object, by its glb node name."""
+    found, errors = [], []
+    for ob in sorted({o for c in EXPORTED for o in bpy.data.collections[c].all_objects}, key=lambda o: o.name):
+        gone = ob.get("gone_at")
+        if gone is not None and (type(gone) is not int or not 0 <= gone <= PLATEAU_LOOP):
+            errors.append(f"{ob.name}: gone_at {gone!r} is not a loop number 0..{PLATEAU_LOOP}")
+        if "light_r" in ob:
+            errors += _roll_errors(ob)
+        found.append({"name": ob.name, "gone_at": gone, "solid": bool(ob.get("solid")),
+                      "light_r": ob.get("light_r"), "dominant": bool(ob.get("dominant"))})
+    return found, errors
+
+
+def fade_record():
+    """(record, errors): the numbers behind _fade_group and apply_loop, wid_common's own."""
+    sc = bpy.context.scene
+    core = [sc.get("wid_core_min"), sc.get("wid_core_max")]
+    errors = []
+    if None in core or core[0] >= core[1]:
+        errors.append(f"the scene's core range is {core}: call set_core(y_min, y_max)")
+    return {"desat": DESAT, "mem_desat": MEM_DESAT, "edge_m": EDGE, "dead": DEAD, "holes": HOLES,
+            "dominant_gain": DOMINANT_GAIN, "exposure_lift": EXPOSURE_LIFT,
+            "exposure0": sc.get("wid_exposure0", EXPOSURE0), "core_y_m": core,
+            "lamp_dim": LAMP_DIM, "value_dim": VALUE_DIM, "emission_dim": EMISSION_DIM,
+            "edge_noise": EDGE_NOISE, "edge_noise_m": EDGE_NOISE_DEPTH, "edge_slope": EDGE_SLOPE,
+            "edge_dark_m": EDGE_DARK_DEPTH, "edge_dark": EDGE_DARK,
+            "hole_noise": HOLE_NOISE, "hole_slope": HOLE_SLOPE,
+            "rim_slope": RIM_SLOPE, "rim_floor": RIM_FLOOR}, errors
+
+
 # ---------------------------------------------------------------- the place
 
 def _course(name):
@@ -399,6 +478,12 @@ def build_sidecar(place, play, records):
     if version == 2:
         materials = material_records()
         box_material = box_materials(play)
+        lights, light_errors = light_records(top)
+        nodes, node_errors = node_records()
+        fade, fade_errors = fade_record()
+        errors = light_errors + node_errors + fade_errors
+        if errors:
+            raise ExportError("\n  ".join(errors))
     boxes = []
     for name, r in records:
         rec = sidecar_box(name, r, bool(play[name.rsplit("_", 1)[0]].get("solid", 0)), top)
@@ -414,6 +499,7 @@ def build_sidecar(place, play, records):
     if version == 2:
         sidecar["pattern_frame"] = {"origin": to_godot((0, 0, 0), top), "axes": PATTERN_AXES}
         sidecar["materials"] = materials
+        sidecar.update(lights=lights, nodes=nodes, fade=fade)
     return top, sidecar
 
 
