@@ -153,11 +153,12 @@ the route stands under you. Three straight legs, Godot frame (the spawn's rug to
    spindles would stop a rider who drifts wide.
 3. **−z from the seat.** A second stair, 15 risers of 2 m with a landing, on a block standing
    against the chair, up to the table top (75 m). The door is at 766 m, near the table's far
-   end.
+   end. The finish is no stop: the loop keeps the rider's velocity, so speed carries into the
+   next lap.
 
 **What the barrier takes.** Speed on open floor has no cap: circling in the air on the rug
 builds it for as long as a rider keeps turning, so 35.45 m/s (the harness's `TOP_SPEED`) is a
-measured run, not a limit. Jumping the gap without touching a door takes **77 m/s** at the
+measured run, not a limit. Jumping the gap without touching a door takes about **76 m/s** at the
 lip. A scripted rider circling for up to 15 s, with the void held off, left the lip at 60 m/s
 at best; perfect strafing for 15 s from a run gives 65 on paper. At plateau the void catches
 him long before that (30 m/s at best).
