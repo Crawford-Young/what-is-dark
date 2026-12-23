@@ -681,6 +681,21 @@ func test_an_object_with_a_box_is_never_gone() -> void:
 	assert_eq(ZoneSpec.parse(loose, {}).errors, [] as Array[String], "scenery has no collider")
 
 
+## Glass draws see-through, and nothing a rider can stand on or ride may: a box is a collider whatever
+## its role, and a `ride: false` prop still carries feet.
+func test_no_box_wears_glass() -> void:
+	for box_name in ["Slab_0", "Slab_1", "Wall_0"]:
+		var sidecar := _v2()
+		var worn: String = _v2_box(sidecar, box_name)["material"]
+		sidecar["materials"][worn]["transmission"] = 0.01
+		assert_string_contains(
+			_joined(ZoneSpec.parse(sidecar, {})), "%s: wears %s, which is glass" % [box_name, worn]
+		)
+	var loose := _v2()
+	loose["materials"]["TeaTowel"]["transmission"] = 1.0
+	assert_eq(ZoneSpec.parse(loose, {}).errors, [] as Array[String], "no box wears it")
+
+
 ## The fade is v2's alone, so a v1 box may say what it likes.
 func test_a_v1_box_may_be_non_solid() -> void:
 	var sidecar := _sidecar()

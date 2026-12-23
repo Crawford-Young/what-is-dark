@@ -110,6 +110,28 @@ bm_.to_mesh(open_.data)
 bm_.free()
 check(any("Open_0" in e and "not an axis-aligned box" in e for e in errors_of([open_])), "a box missing a face fails")
 
+# Godot culls back faces: a face turned inward would leave its collider standing where nothing is drawn
+def turned(name, **kwargs):
+    """A box whose faces from `which` on look inward."""
+    which = kwargs.pop("which", 0)
+    ob = boxes_object(name, [((0, 0, 0), (1, 1, 1), 0), ((3, 0, 0), (1, 1, 1), 0)], [mat], "PLAY", role="prop")
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.reverse_faces(bm, faces=bm.faces[6 + which:12])   # the second box's
+    bm.to_mesh(ob.data)
+    bm.free()
+    return ob
+
+
+for which, what in ((0, "a box turned inside out"), (5, "a box with one face turned inward")):
+    got = errors_of([turned("Turned", which=which)])
+    check(len(got) == 1 and "_1" in got[0] and "inward" in got[0], f"{what} fails, naming it alone, got {got}")
+mirror = box("Mirror", (2, 0, 0), (1, 1, 1), mat, "PLAY", role="prop")
+mirror.scale = (-1, 1, 1)   # Godot turns the culling round with the object, so it still faces outward
+bpy.context.view_layer.update()
+check(errors_of([mirror]) == [], f"a mirrored box still faces outward, got {errors_of([mirror])}")
+
 # explicit colliders: records that approximate a non-box mesh, checked against its bounds instead
 leaf = boxes_object("Leaf", [((0, 0, 0), (2.0, 0.2, 2.0), 0)], [mat], "PLAY")
 leaf.rotation_euler = (0, 0, 0.6)
@@ -889,6 +911,8 @@ for what, change, says in (
         ("a lamp's own node colour", put_nodes("Color", (1.0, 0.0, 0.0, 1.0)), "nodes"),
         ("a muted lamp node", mute_glow, "nodes"),
         ("a lamp node wired to nothing", lambda ob: ob.data.node_tree.links.clear(), "nodes"),
+        ("a lamp lit for EEVEE alone", lambda ob: setattr(ob.data.node_tree.nodes["Light Output"], "target", "EEVEE"),
+         "nodes"),
         ("a portal", lambda ob: setattr(ob.data.cycles, "is_portal", True), "is_portal"),
         ("a lamp hidden from reflections", lambda ob: setattr(ob, "visible_glossy", False), "visible_glossy"),
         ("a lamp hidden from surfaces", lambda ob: setattr(ob, "visible_diffuse", False), "visible_diffuse"),
@@ -1367,6 +1391,56 @@ for role in sorted(ROLES_TEST | {"ceiling"}):
         check(open_error(role, ride, version=1) is None, f"v1 draws no fade: a non-solid {role} exports")
 err = open_error("prop", explicit=True, solid=1.0, gone_at=0)
 check(GONE in (err or ""), f"a hand-laid box is a box too, and loop 0 a loop: got {err}")
+
+
+
+# glass draws see-through, and nothing a rider can stand on or ride may: any box, whatever its role, is a collider
+def boxed_glass(explicit, version=2, transmission=0.01, role="prop"):
+    place_scene(version)
+    m = material("Pane", C1, transmission=transmission)
+    kw = {} if explicit or role == "none" else {"ride": False}
+    ob = box("Culprit", (0, 0, 25), (1, 1, 1), m, "PLAY", role=None if explicit else role, **kw)
+    if explicit:
+        explicit_colliders(ob, [((0, 0, 25), (1, 1, 1))], role)
+    ob["solid"] = 1.0
+    bpy.context.view_layer.update()
+    return sidecar_of()[2]
+
+
+for explicit in (False, True):
+    err = boxed_glass(explicit)
+    check("Culprit: wears Pane, which is glass" in (err or ""), f"glass on a box, explicit {explicit}: got {err}")
+    check(boxed_glass(explicit, transmission=0.0) is None, f"an opaque box exports, explicit {explicit}")
+check(boxed_glass(False, version=1) is None, "v1 carries no materials, so no glass")
+check(boxed_glass(False, role="none") is None, "a PLAY mesh with no box is scenery, and may be glass")
+
+
+# the glb holds what the exporter can select: anything else would lose its mesh and keep its collider
+def layer_of(name):
+    return bpy.context.view_layer.layer_collection.children[name]
+
+
+UNSEEN = (("hidden in the viewport", lambda ob, c: ob.hide_set(True)),
+          ("unselectable", lambda ob, c: setattr(ob, "hide_select", True)),
+          ("disabled in the viewport", lambda ob, c: setattr(ob, "hide_viewport", True)),
+          ("in an unselectable collection", lambda ob, c: setattr(coll(c), "hide_select", True)),
+          ("in a disabled collection", lambda ob, c: setattr(coll(c), "hide_viewport", True)),
+          ("in an excluded collection", lambda ob, c: setattr(layer_of(c), "exclude", True)))
+for version in (1, 2):
+    for name, home in (("Leaf", "PLAY"), ("Deco", "DRESS")):
+        for what, change in UNSEEN:
+            place_scene(version)
+            change(bpy.data.objects[name], home)
+            bpy.context.view_layer.update()
+            err = sidecar_of()[2]
+            check(f"{name}: " in (err or "") and "left out of the glb" in err, f"v{version}, {name} {what}: got {err}")
+            layer_of(home).exclude = False
+            coll(home).hide_select = coll(home).hide_viewport = False
+place_scene(2)
+layer_of("DRESS").hide_viewport = True   # the outliner's eye on a collection: its objects still reach the glb
+bpy.context.view_layer.update()
+check(sidecar_of()[2] is None, f"a collection closed to the eye alone exports, got {sidecar_of()[2]}")
+layer_of("DRESS").hide_viewport = False
 
 # one refusal lists every defect, whichever block it is in
 line_course({"DOOR": None})

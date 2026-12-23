@@ -250,6 +250,7 @@ func _parse_boxes(raw: Variant, v2: bool) -> void:
 			boxes.append(box)
 	if v2:
 		_check_redrawn_materials()
+		_check_glass()
 		_check_solid()
 
 
@@ -262,6 +263,18 @@ func _check_redrawn_materials() -> void:
 			errors.append(
 				"%s: material cannot be null: %s erodes, so Godot redraws every box of it"
 				% [box["name"], box["object"]]
+			)
+
+
+## Glass draws see-through, and nothing a rider can stand on or ride may. A hand-laid box (null) names
+## no material: the exporter, which sees the mesh it stands in for, refuses that one.
+func _check_glass() -> void:
+	for box in boxes:
+		var worn: Variant = box[MATERIAL_KEY]
+		if worn != null and materials.materials[worn]["transmission"] > 0.0:
+			errors.append(
+				"%s: wears %s, which is glass, and a rider must see what stops them"
+				% [box["name"], worn]
 			)
 
 

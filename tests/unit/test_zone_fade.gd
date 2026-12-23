@@ -439,16 +439,35 @@ func test_a_place_without_lamps_keeps_the_scenes_light() -> void:
 	var zone := await _zone()
 	assert_true((zone.get_node("KeyLight") as Light3D).visible, "v2, no lamps")
 	# Blender's exposure and tone curve are set for its lamps; under the stand-in sun they only darken.
+	# No bounced light or bloom either: the ambient, the reflections and the glow stay the scene's.
 	var own := zone.get_node("WorldEnvironment") as WorldEnvironment
+	var fresh := (ResourceLoader.load(FIXTURE_V2, "", ResourceLoader.CACHE_MODE_IGNORE_DEEP)
+		as PackedScene).instantiate()
+	var shipped := (fresh.get_node("WorldEnvironment") as WorldEnvironment).environment
+	fresh.free()
+	assert_ne(own.environment, shipped, "a copy of its own to compare with")
 	for loop in [0, 5]:
 		_at_loop(zone, loop)
 		assert_eq(own.environment.tonemap_mode, Environment.TONE_MAPPER_LINEAR)
 		assert_eq(own.environment.tonemap_exposure, 1.0, "loop %d" % loop)
+		get_viewport().size_changed.emit()
+		assert_eq(_all_but_fog(own.environment), _all_but_fog(shipped), "loop %d" % loop)
+		for material in _materials(zone).values():
+			assert_eq(material.get_shader_parameter("bounce_count"), 0, "loop %d" % loop)
 	assert_eq(_art(zone, "Wall").get_instance_shader_parameter("solid"), 0.0, "the fade still plays")
 	# Only an area lamp's shadow needs the cuts.
 	assert_eq(_art(zone, "Backdrop").mesh.get_faces().size(), 36, "an uncut box")
 	assert_eq(_slab_mesh(zone).subdivide_width, 0)
 	DirAccess.remove_absolute(path)
+
+
+## The course itself sets the fog, loop by loop.
+func _all_but_fog(env: Environment) -> Dictionary:
+	var out := {}
+	for property in env.get_property_list():
+		if property["usage"] & PROPERTY_USAGE_STORAGE and not property["name"].begins_with("fog_"):
+			out[property["name"]] = env.get(property["name"])
+	return out
 
 
 func _slab_mesh(zone: Zone) -> BoxMesh:
