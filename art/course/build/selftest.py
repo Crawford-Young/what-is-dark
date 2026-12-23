@@ -1026,6 +1026,55 @@ got = ((sidecar_of()[1] or {}).get("fade") or {}).get("exposure0")
 check(got == -1.25, f"exposure0 is the scene's, got {got}")
 
 
+# glass: Godot draws it from the record's transmission and roughness, at Blender's default IOR
+def glass_error(change, **kwargs):
+    """The export's refusal of a place whose Deco wears a material `change` touched."""
+    place_scene(2)
+    m = material("Pane", C1, **{"transmission": 0.8, "rough": 0.1, **kwargs})
+    change(m, m.node_tree.nodes, m.node_tree.links)
+    bpy.data.objects["Deco"].data.materials[0] = m
+    return sidecar_of()[2]
+
+
+def pane_dial(name, value):
+    return lambda m, N, L: setattr(N["Principled BSDF"].inputs[name], "default_value", value)
+
+
+def pane_fed(name):
+    return lambda m, N, L: L.new(N.new("ShaderNodeValue").outputs[0], N["Principled BSDF"].inputs[name])
+
+
+def pane_end(name, idname):
+    return lambda m, N, L: L.new(N.new(idname).outputs[0], N["Material Output"].inputs[name])
+
+
+def pane_keyed(m, N, L):
+    N["Principled BSDF"].inputs["Transmission Weight"].keyframe_insert("default_value", frame=1)
+
+
+for what, change, kwargs in (("as material() makes it", lambda m, N, L: None, {}),
+                             ("glowing, coated metal", lambda m, N, L: None, {"emission": 2.0, "coat": 0.5, "metal": 0.1}),
+                             ("opaque, at another IOR", pane_dial("IOR", 1.33), {"transmission": 0.0})):
+    err = glass_error(change, **kwargs)
+    check(err is None, f"glass {what} exports, got {err}")
+for what, change, says in (
+        ("another IOR", pane_dial("IOR", 1.33), "IOR"), ("a thin film", pane_dial("Thin Film Thickness", 300.0), "Thin Film"),
+        ("a specular tint", pane_dial("Specular Tint", (1.0, 0.2, 0.2, 1.0)), "Specular Tint"),
+        ("less transmission than its record", pane_dial("Transmission Weight", 0.2), "Transmission Weight"),
+        ("another roughness than its record", pane_dial("Roughness", 0.6), "Roughness"),
+        ("transmission fed by a node", pane_fed("Transmission Weight"), "Transmission Weight"),
+        ("an IOR fed by a node", pane_fed("IOR"), "IOR"),
+        ("a volume", pane_end("Volume", "ShaderNodeVolumeAbsorption"), "Volume"),
+        ("displacement", pane_end("Displacement", "ShaderNodeDisplacement"), "Displacement"),
+        ("another surface", pane_end("Surface", "ShaderNodeBsdfGlass"), "Surface"),
+        ("a keyframe", pane_keyed, "animated")):
+    err = glass_error(change)
+    check(err is not None and "Pane" in err and says in err and "CRASHED" not in err,
+          f"glass with {what}: refused by its {says}, got {err}")
+err = glass_error(pane_dial("Transmission Weight", 0.5), transmission=0.0)
+check(err is not None and "Transmission Weight" in err, f"glass the record calls opaque: refused, got {err}")
+
+
 # the glare: the bloom the scene's compositor puts round what is bright
 def glare_of(change=lambda sc, node, tree: None):
     """(the glare block or "none", refusal) of a place whose compositor `change` touched."""

@@ -344,7 +344,54 @@ def material_records():
                               " are untagged, or it was not made by material())")
             else:
                 found[m.name] = json.loads(m["wid_material"])
+    for name, record in found.items():
+        errors += _glass_errors(bpy.data.materials[name], record)
     return dict(sorted(found.items())), errors
+
+
+# What material() sets or wires on the Principled node; the record speaks for each.
+RECORDED_INPUTS = {"Base Color", "Metallic", "Roughness", "Alpha", "Normal", "Transmission Weight", "Coat Weight",
+                   "Coat Roughness", "Emission Color", "Emission Strength"}
+
+
+def _glass_errors(m, record):
+    """What Blender would let through or bend otherwise than the record says: Godot draws glass from its
+    transmission and roughness alone, at a fresh Principled node's IOR."""
+    tree = m.node_tree
+    out = tree.get_output_node("CYCLES")
+    node = out.inputs["Surface"].links[0].from_node if out and out.inputs["Surface"].is_linked else None
+    if node is None or node.bl_idname != "ShaderNodeBsdfPrincipled":
+        return [f"material {m.name}: glass whose Surface is no Principled node"] if record["transmission"] else []
+    weight = node.inputs["Transmission Weight"]
+    if not record["transmission"] and not weight.is_linked and weight.default_value == 0.0:
+        return []
+    errors = [f"material {m.name}: glass with a {name}, which the sidecar cannot say"
+              for name in ("Volume", "Displacement") if out.inputs[name].is_linked]
+    if tree.animation_data:
+        errors.append(f"material {m.name}: glass that is animated, and the sidecar holds one moment")
+    fresh_tree = bpy.data.node_groups.new("FreshPrincipled", "ShaderNodeTree")
+    fresh = fresh_tree.nodes.new(node.bl_idname)
+    want = {s.identifier: _socket_value(s) for s in fresh.inputs
+            if hasattr(s, "default_value") and s.name not in RECORDED_INPUTS}
+    bpy.data.node_groups.remove(fresh_tree)
+    want[weight.identifier] = record["transmission"]
+    if record["roughness_pattern"] is None:
+        want[node.inputs["Roughness"].identifier] = record["roughness"]
+    for s in node.inputs:
+        if s.identifier not in want:
+            continue
+        if s.is_linked:
+            errors.append(f"material {m.name}: glass whose {s.name} is fed by a node")
+        elif not _same_value(_socket_value(s), want[s.identifier]):
+            errors.append(f"material {m.name}: glass with {s.name} {_socket_value(s)}, and the sidecar says"
+                          f" {want[s.identifier]}")
+    return errors
+
+
+def _same_value(a, b):
+    """Blender holds a dial in 32 bits, and a record what the builder wrote."""
+    pairs = zip(a, b) if isinstance(a, tuple) else [(a, b)]
+    return all(x == y or not isinstance(x, str) and abs(x - y) < 1e-6 for x, y in pairs)
 
 
 def box_materials(play):

@@ -4,7 +4,7 @@
 //
 // Needs noise_texture() from blender_noise.gdshaderinc, included before it.
 
-// Blender blends by alpha; this is an opaque shader, so a surface is cut where alpha is under half.
+// Blender blends by alpha, and so does glass; the opaque shader cuts where alpha is under half.
 // The band Blender blends over is thin: 1/edge_slope m at the void's edge, 1/hole_slope of noise at
 // a hole's.
 const float FADE_CUT = 0.5;

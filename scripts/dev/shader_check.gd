@@ -3,11 +3,11 @@ extends SceneTree
 ## `loop_fade.gdshaderinc` and `blender_noise.gdshaderinc` at the points of
 ## `tests/fixtures/zone/fade_reference.json`, one pixel a point, and compares every output with what
 ## Cycles worked out from the node group itself; then compares the share of a wall under each loop's
-## hole threshold, and `bounce.gdshaderinc` with light worked out by hand. Then the course shader
-## itself (`PatternMaterial`'s): a glowing box's faces, drawn at the plateau, must show the holes and
-## the glow the checked fade gives those same points, and stay whole where a rider can stand; and the
-## look kitchen's window sill must have no hole in its top. Exits 1 on any miss, and prints how much it
-## looked at.
+## hole threshold, and `bounce.gdshaderinc` and `course_glass.gdshader` with light worked out by hand.
+## Then the course shader itself (`PatternMaterial`'s): a glowing box's faces, drawn at the plateau,
+## must show the holes and the glow the checked fade gives those same points, and stay whole where a
+## rider can stand; and the look kitchen's window sill must have no hole in its top. Exits 1 on any
+## miss, and prints how much it looked at.
 ##
 ## Needs a renderer (a display, or xvfb and a software Vulkan), so it is no part of `just test`.
 
@@ -38,6 +38,7 @@ const FACES: Array[Dictionary] = [
 	{"what": "collider, 52 degrees up", "up": 52.0, "keep": true, "whole": true},
 	{"what": "collider, top", "up": 90.0, "keep": true, "whole": true},
 ]
+const GLINT_TOLERANCE := 0.15
 const OUTPUTS := {"color": "vec4(c, 1.0)", "rest": "vec4(a, g, 0.0, 1.0)"}
 const CODE := """shader_type canvas_item;
 render_mode unshaded, blend_disabled;
@@ -73,6 +74,9 @@ void fragment() {
 }
 """
 
+## Any v2 materials block: the glass check changes a plain record of it.
+const MATERIALS := "res://tests/fixtures/zone/sidecar_v2.json"
+const BACKDROP := Vector3(0.2, 0.4, 0.8)
 const BOUNCE_CODE := """shader_type canvas_item;
 render_mode unshaded, blend_disabled;
 #include "res://shaders/bounce.gdshaderinc"
@@ -126,6 +130,7 @@ func _run() -> void:
 	await _check_course_shader()
 	await _check_sill()
 	await _check_bounce()
+	await _check_glass()
 	_finish()
 
 
@@ -149,6 +154,156 @@ func _check_surfaces(ref: Dictionary, spec: FadeSpec, points: PackedVector3Array
 					_compare(got[k], want[k], "loop %d, %s, point %d, %s" % [
 						loop, case, i, ["red", "green", "blue", "alpha", "emission"][k],
 					])
+
+
+## What a pixel shows of a scene in front of BACKDROP: `panes` is a list of [z, material changes],
+## `fog` a fog density, and `lamp` a light to put in it.
+func _look(panes: Array, fog := 0.0, lamp: Light3D = null) -> Color:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(8, 8)
+	viewport.use_hdr_2d = true
+	viewport.own_world_3d = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.position.z = 10.0
+	camera.environment = Environment.new()
+	camera.environment.background_mode = Environment.BG_COLOR
+	camera.environment.background_color = Color.BLACK
+	camera.environment.fog_enabled = fog > 0.0
+	camera.environment.fog_density = fog
+	camera.environment.fog_light_color = Color.WHITE
+	viewport.add_child(camera)
+	var backdrop := StandardMaterial3D.new()
+	backdrop.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	backdrop.albedo_color = Color(BACKDROP.x, BACKDROP.y, BACKDROP.z).linear_to_srgb()
+	viewport.add_child(_pane(-5.0, backdrop))
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MATERIALS))
+	var spec := MaterialSpec.parse(raw["materials"], raw["pattern_frame"])
+	for pane: Array in panes:
+		var record := (spec.materials["HoodBulb"] as Dictionary).duplicate(true)
+		record["emission"] = 0.0
+		record["pattern"]["color"] = Color.WHITE
+		var fade := {}
+		for key in pane[1]:
+			if key == "color":
+				record["pattern"]["color"] = pane[1][key]
+			elif record.has(key):
+				record[key] = pane[1][key]
+			else:
+				fade[key] = pane[1][key]
+		var material := PatternMaterial.build(record, spec)
+		for key in fade:
+			material.set_shader_parameter(key, fade[key])
+		viewport.add_child(_pane(pane[0], material))
+	if lamp:
+		viewport.add_child(lamp)
+	root.add_child(viewport)
+	for i in 3:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	var seen := viewport.get_texture().get_image().get_pixel(4, 4)
+	viewport.queue_free()
+	return seen
+
+
+static func _pane(z: float, material: Material) -> MeshInstance3D:
+	var pane := MeshInstance3D.new()
+	pane.mesh = QuadMesh.new()
+	(pane.mesh as QuadMesh).size = Vector2(4, 4)
+	# Cut, as `MeshSplit` cuts the art: an area lamp's shadow map misses a large face.
+	(pane.mesh as QuadMesh).subdivide_width = 15
+	(pane.mesh as QuadMesh).subdivide_depth = 15
+	pane.position.z = z
+	pane.material_override = material
+	return pane
+
+
+## Glass lets through its share, less what its face reflects (4 % head on), and adds what it glows.
+func _check_glass() -> void:
+	var behind := BACKDROP
+	var red := {
+		"transmission": 0.5, "emission": 1.0, "emission_color": Color(0.3, 0.0, 0.0),
+	}
+	var green := red.merged({"emission_color": Color(0.0, 0.3, 0.0)}, true)
+	# 1 m past the core's end: half eaten away, or wholly.
+	var bitten := {
+		"fade_on": true, "fade_memory": true, "fade_core": Vector2(1.0, 100.0), "edge_slope": 0.5,
+	}
+	var gone := bitten.merged({"edge_slope": 5.0}, true)
+	var hole := {
+		"fade_on": true, "fade_core": Vector2(-100.0, 100.0), "fade_holes": 2.0, "hole_slope": 25.0,
+	}
+	var red_light := Vector3(0.3, 0.0, 0.0)
+	var through_both := red_light + 0.48 * (Vector3(0.0, 0.3, 0.0) + 0.48 * behind)
+	var clear := {"transmission": 1.0}
+	var tinted := {"transmission": 1.0, "color": Color(1.0, 0.5, 0.0)}
+	var cases := [
+		["nothing in front", [], behind],
+		["clear glass", [[0.0, clear]], 0.96 * behind],
+		["half-clear glass that glows", [[0.0, red]], red_light + 0.48 * behind],
+		["tinted glass", [[0.0, tinted]], 0.48 * behind],
+		["glass half eaten", [[0.0, red.merged(bitten)]], 0.5 * red_light + 0.74 * behind],
+		["glass eaten away", [[0.0, red.merged(gone)]], behind],
+		["a hole in glass", [[0.0, red.merged(hole)]], behind],
+		["glass before glass", [[1.0, red], [0.0, green]], through_both],
+		["the same, added the other way round", [[0.0, green], [1.0, red]], through_both],
+		["glass behind an opaque pane", [[1.0, {}], [0.0, red]], Vector3.ZERO],
+		["an opaque pane behind glass", [[1.0, red], [0.0, {}]], red_light],
+	]
+	for case: Array in cases:
+		_compare_light(await _look(case[1]), case[2], case[0])
+	# Fog is laid over what stands behind already: glass may only bring the share it hides.
+	var fogged := await _look([], 0.05)
+	var far := Vector3(fogged.r, fogged.g, fogged.b)
+	var fog_on_pane := await _look([[0.0, {}]], 0.05)
+	var near := Vector3(fog_on_pane.r, fog_on_pane.g, fog_on_pane.b)
+	if near.x < 0.2 or far.x < 0.2:
+		_failures.append("the fog cases drew no fog: %s, %s" % [near, far])
+	_compare_light(await _look([[0.0, clear]], 0.05), 0.96 * far + 0.04 * near, "clear glass in fog")
+	# A highlight is as strong on a clear pane as on an opaque one: black shows nothing else. Godot
+	# brightens a rough, reflective surface a little (10 % here), so this one is held to a share.
+	for kind: String in ["round", "flat"]:
+		var black := {"color": Color.BLACK, "roughness": 0.5}
+		var glint := await _look([[0.0, black]], 0.0, _lamp(kind))
+		if glint.r < 0.05:
+			_failures.append("a %s lamp drew no highlight: %s" % [kind, glint])
+		var on_glass := await _look([[0.0, clear.merged({"roughness": 0.5})]], 0.0, _lamp(kind))
+		var share := (on_glass.r - 0.96 * behind.x) / maxf(glint.r, 1e-6)
+		_compared += 1
+		if absf(share - 1.0) > GLINT_TOLERANCE:
+			_failures.append("a %s lamp's highlight on glass: %.2f of an opaque one's" % [kind, share])
+	# Glass stops a lamp as Cycles has it do (what its frames show past it is no lamp's own light), and
+	# stops nothing once it is eaten. The lamp stands aside, so its highlight is out of the pixel.
+	for kind: String in ["round", "flat"]:
+		var smooth := {"transmission": 1.0, "roughness": 0.0}
+		var eaten := smooth.merged(gone.merged({"fade_core": Vector2(1000.0, 2000.0)}, true))
+		var wall := [0.0, {}]
+		var lit := (await _look([wall], 0.0, _lamp(kind, 1.5))).g
+		if lit < 0.02:
+			_failures.append("a %s lamp lit no wall: %.4f" % [kind, lit])
+		var shaded := await _look([wall, [1.5, smooth]], 0.0, _lamp(kind, 1.5))
+		_compare(shaded.g, 0.0, "a wall behind glass, off a %s lamp" % kind)
+		var cleared := await _look([wall, [1.5, eaten]], 0.0, _lamp(kind, 1.5))
+		_compare(cleared.g, lit, "a wall behind eaten glass, off a %s lamp" % kind)
+
+
+static func _lamp(kind: String, aside := 0.0) -> Light3D:
+	var lamp: Light3D
+	if kind == "round":
+		lamp = OmniLight3D.new()
+		(lamp as OmniLight3D).omni_range = 20.0
+	else:
+		lamp = AreaLight3D.new()
+		(lamp as AreaLight3D).area_range = 20.0
+	lamp.position = Vector3(aside, 0.0, 3.0)
+	lamp.shadow_enabled = true
+	return lamp
+
+
+func _compare_light(got: Color, want: Vector3, what: String) -> void:
+	for k in 3:
+		_compare(got[k], want[k], "%s, %s" % [what, ["red", "green", "blue"][k]])
 
 
 func _check_bounce() -> void:
