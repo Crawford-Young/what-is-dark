@@ -613,14 +613,24 @@ func _box_row(
 
 
 func _capsule_diameter() -> float:
+	var capsule := _capsule()
+	return capsule.radius * 2.0 if capsule != null else 0.0
+
+
+func _capsule_height() -> float:
+	var capsule := _capsule()
+	return capsule.height if capsule != null else 0.0
+
+
+func _capsule() -> CapsuleShape3D:
 	var player := _course.get_node_or_null("Player") as CharacterBody3D
 	if player == null:
-		return 0.0
+		return null
 	for child in player.get_children():
 		var col := child as CollisionShape3D
 		if col != null and col.shape is CapsuleShape3D:
-			return (col.shape as CapsuleShape3D).radius * 2.0
-	return 0.0
+			return col.shape as CapsuleShape3D
+	return null
 
 
 # --- surfaces, walls, ramps, props ------------------------------------------------------------
@@ -895,9 +905,10 @@ func _successor(floor_boxes: Array[Dictionary], near: Dictionary) -> Dictionary:
 
 ## The nearest floor a rider running straight off this leg's end can drop onto (#30): one that
 ## `CourseLegs.is_drop_past_corner` accepts, its depth read lip to lip on the measured line, with a
-## clear z gap to `near`. One that abuts or overlaps `near` in z is passed over. Tiles that
-## start level tie: the higher top wins, then the first name, so box order never picks. A floor
-## standing in the gap (`_blocks_drop`) ends the search with nothing, never with a farther deck.
+## clear z gap to `near`. One that abuts or overlaps `near` in z, or whose face shares no x with
+## `near`'s, is passed over. Tiles that start level tie: the higher top wins, then the first name,
+## so box order never picks. A floor standing in the gap (`_blocks_drop`) ends the search with
+## nothing, never with a farther deck.
 func _drop_past_corner(ahead: Array[Dictionary], near: Dictionary) -> Dictionary:
 	var drops: Array[Dictionary] = []
 	var edge := -INF
@@ -907,12 +918,12 @@ func _drop_past_corner(ahead: Array[Dictionary], near: Dictionary) -> Dictionary
 		if float(far["z_max"]) >= float(near["z_min"]) - CourseLaw.MIN_SPAN:
 			continue
 		var x := _span_probe_x(near, far)
-		var launch := _lip_height(near, x, true)
-		var landing := _lip_height(far, x, false)
-		if is_nan(launch) or is_nan(landing):
+		# Faces that share no x put `x` midway between them, off both: asking one is enough.
+		if not _on_face(far, x):
 			continue
 		if not CourseLegs.is_drop_past_corner(
-			legs(), _leg_index, _legs_of(far), launch, landing, float(far["z_max"])
+			legs(), _leg_index, _legs_of(far),
+			_lip_height(near, x, true), _lip_height(far, x, false), float(far["z_max"])
 		):
 			continue
 		drops.append(far)
@@ -932,25 +943,29 @@ func _drop_past_corner(ahead: Array[Dictionary], near: Dictionary) -> Dictionary
 	return best
 
 
-## The face's height where it ends on the line at `x`; NAN when the face doesn't reach that line,
-## which `_face_edge_z` would answer from the nearest point it has.
-func _lip_height(row: Dictionary, x: float, toward_min: bool) -> float:
+## Whether the face reaches the line at `x`. Off it, `_face_edge_z` answers from the nearest point.
+func _on_face(row: Dictionary, x: float) -> bool:
 	var covered := _face_x_range(row)
-	if x < covered.x - CourseLaw.EPS or x > covered.y + CourseLaw.EPS:
-		return NAN
+	return x >= covered.x - CourseLaw.EPS and x <= covered.y + CourseLaw.EPS
+
+
+## The face's height where it ends on the line at `x`.
+func _lip_height(row: Dictionary, x: float, toward_min: bool) -> float:
 	return surface_y_at(row, _face_edge_z(row, x, toward_min), x)
 
 
 ## Whether a rider dropping from `near` to `far` meets `floor_row` first: at the x the span is
-## measured at, its face lies between the two lips, no lower than the landing and no higher than
-## `JUMP_APEX` over the launch (higher is overhead). Any leg's floor counts, wherever it sorts. One
-## that touches the launch lip from beyond is in the way; one that ends at either lip is not.
+## measured at, its face lies between the two lips, its top no lower than the landing, and either
+## its top is within a jump (`JUMP_APEX`) of the launch lip or its underside within the rider's own
+## height of it. The underside is held to standing height, not to a jump's: whoever runs straight
+## off passes under anything higher, and a jump that meets it still falls into the gap, so it is
+## overhead. Any leg's floor counts, wherever it sorts. One that touches the launch lip from beyond
+## is in the way; one that ends at either lip is not.
 func _blocks_drop(near: Dictionary, far: Dictionary, floor_row: Dictionary) -> bool:
 	if floor_row["name"] == near["name"] or floor_row["name"] == far["name"]:
 		return false
 	var x := _span_probe_x(near, far)
-	var covered := _face_x_range(floor_row)
-	if x < covered.x - CourseLaw.EPS or x > covered.y + CourseLaw.EPS:
+	if not _on_face(floor_row, x):
 		return false
 	var lip := _face_edge_z(near, x, true)
 	var landing := _face_edge_z(far, x, false)
@@ -960,10 +975,17 @@ func _blocks_drop(near: Dictionary, far: Dictionary, floor_row: Dictionary) -> b
 		return false
 	var a := surface_y_at(floor_row, from, x)
 	var b := surface_y_at(floor_row, to, x)
-	return (
-		maxf(a, b) >= surface_y_at(far, landing, x) - CourseLaw.EPS
-		and minf(a, b) <= surface_y_at(near, lip, x) + CourseLaw.JUMP_APEX + CourseLaw.EPS
-	)
+	if maxf(a, b) < surface_y_at(far, landing, x) - CourseLaw.EPS:
+		return false
+	var launch := surface_y_at(near, lip, x)
+	if minf(a, b) <= launch + CourseLaw.JUMP_APEX + CourseLaw.EPS:
+		return true
+	# The bottom face's plane under the top's lower end. On a tilted box that plane runs on past the
+	# lowest corner, so the box's own bottom bounds it.
+	var up: Vector3 = (floor_row["basis"] as Basis).y.normalized()
+	var depth := (floor_row["size"] as Vector3).y / up.y
+	var underside := maxf(minf(a, b) - depth, float(floor_row["bottom"]))
+	return underside <= launch + _capsule_height() + CourseLaw.EPS
 
 
 ## Face heights are linear in x at fixed z, so the interval over the x overlap is spanned by
@@ -995,14 +1017,15 @@ func _faces_meet(near: Dictionary, far: Dictionary) -> bool:
 	)
 
 
-## The top face's height at a footprint point, from the box basis: `top` for a level box, the
-## face plane elsewhere. Both coordinates are clamped into the footprint so an edge query never
-## extrapolates past the face. The x term is a deliberate extension of the design's z-only
-## signature: the shipped surf ramps carry compound rotations, and on a rolled face the height
-## varies across x by metres — a z-only read misses the probe point by up to the half-width.
+## The top face's height at a footprint point, on the face plane however slight the tilt: 2.5
+## degrees over 30 m puts the box's top 1.3 m over the low lip. Both coordinates are clamped into
+## the footprint so an edge query never extrapolates past the face. The x term is a deliberate
+## extension of the design's z-only signature: the shipped surf ramps carry compound rotations, and
+## on a rolled face the height varies across x by metres — a z-only read misses the probe point by
+## up to the half-width.
 func surface_y_at(row: Dictionary, z: float, x: float) -> float:
 	var up: Vector3 = (row["basis"] as Basis).y.normalized()
-	if bool(row["level"]) or absf(up.y) < CourseLaw.EPS:
+	if absf(up.y) < CourseLaw.EPS:
 		return float(row["top"])
 	var size: Vector3 = row["size"]
 	var face := Vector3(

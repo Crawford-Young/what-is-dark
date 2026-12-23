@@ -756,16 +756,16 @@ func test_the_kitchen_look_carries_its_place_control() -> void:
 # --- leg frames on built fixtures (#26) --------------------------------------------------------
 
 
-## A level slab (top at `top`, 1 m thick) built straight onto the zone, outside its sidecar: the
-## collector walks every `StaticBody3D` under the course, so it is audited like any other box.
-func _slab(box_name: String, x: Vector2, z: Vector2, top := 0.0) -> void:
+## A level slab (top at `top`, `thick` m deep) built straight onto the zone, outside its sidecar:
+## the collector walks every `StaticBody3D` under the course, so it is audited like any other box.
+func _slab(box_name: String, x: Vector2, z: Vector2, top := 0.0, thick := 1.0) -> void:
 	var body := StaticBody3D.new()
 	body.name = box_name
-	body.position = Vector3((x.x + x.y) * 0.5, top - 0.5, (z.x + z.y) * 0.5)
+	body.position = Vector3((x.x + x.y) * 0.5, top - thick * 0.5, (z.x + z.y) * 0.5)
 	var col := CollisionShape3D.new()
 	col.name = "Col"
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(x.y - x.x, 1.0, z.y - z.x)
+	shape.size = Vector3(x.y - x.x, thick, z.y - z.x)
 	col.shape = shape
 	body.add_child(col)
 	_zone.add_child(body)
@@ -886,8 +886,8 @@ func test_a_later_leg_running_beneath_never_answers_the_leg_above() -> void:
 
 
 ## Straight on past leg 0's corner (z -30): leg 2 at the launch's height, and leg 6 running back
-## beneath it 60 m lower. `slabs` is name -> [x, z, top, tilt], tilt in degrees about x and z and
-## optional; they are added in order, and the last layout's are freed first.
+## beneath it 60 m lower. `slabs` is name -> [x, z, top, turn, thick], the turn (degrees) and the
+## thickness optional; they are added in order, and the last layout's are freed first.
 func _launch_past_a_corner(slabs: Dictionary, line: Array = []) -> CourseAudit:
 	_zone._erodable.clear()
 	for slab in _zone.get_children():
@@ -901,7 +901,7 @@ func _launch_past_a_corner(slabs: Dictionary, line: Array = []) -> CourseAudit:
 	])
 	for id: String in slabs:
 		var slab: Array = slabs[id]
-		_slab(id, slab[0], slab[1], slab[2])
+		_slab(id, slab[0], slab[1], slab[2], slab[4] if slab.size() > 4 else 1.0)
 		if slab.size() > 3:
 			(_zone.get_node(id) as Node3D).rotation_degrees = slab[3]
 	return CourseAudit.new(_zone)
@@ -1041,7 +1041,8 @@ func test_a_deck_below_never_hides_another_floor_past_the_corner() -> void:
 
 
 ## The nearest deck answers. A tie goes to the higher top, then to the first name, so the order the
-## boxes are read in never picks. A deck under the launch's lip has no gap to it and is passed over.
+## boxes are read in never picks; 3 m farther out is no tie. A deck under the launch's lip, or 3 cm
+## past it, has no gap to it and is passed over.
 func test_the_nearest_deck_below_answers_whatever_the_order() -> void:
 	var near_lane := [Vector2(3000, 3004), Vector2(-60, -40), 0.0]
 	var side_lane := [Vector2(3004, 3036), Vector2(-60, -40), 0.0]
@@ -1057,6 +1058,8 @@ func test_the_nearest_deck_below_answers_whatever_the_order() -> void:
 		["J_L2", 5.0, {"J_L2": high_lane, "J_L1": near_lane}],
 		["J_L2", 30.0, {"J_L1": [AHEAD, Vector2(-50, -33), -5.0], "J_L2": next}],
 		["J_L2", 30.0, {"J_L1": [AHEAD, Vector2(-50, -35), -5.0], "J_L2": next}],
+		["J_L2", 30.0, {"J_L1": [AHEAD, Vector2(-50, -35.03), -5.0], "J_L2": next}],
+		["J_L2", 5.0, {"J_L1": [AHEAD, Vector2(-60, -43), 20.0], "J_L2": near_lane}],
 	]
 	for i in layouts.size():
 		var slabs := {"J_A": LAUNCH}
@@ -1083,6 +1086,18 @@ func test_a_floor_in_the_gap_blocks_the_drop() -> void:
 			"J_A": LAUNCH, "J_N": [AHEAD, Vector2(-50, -20), 5.0],
 			"J_Far": [AHEAD, Vector2(-160, -130), 20.0]
 		},
+		"a floor falling through the landing's height":
+			{"J_A": LAUNCH, "J_N": [AHEAD, Vector2(-50, -20), 0.5, Vector3(-5, 0, 0)]},
+		"a thin deck falling into a jump's reach":
+			{"J_A": LAUNCH, "J_N": [AHEAD, Vector2(-45, -35), 62.8, Vector3(-5, 0, 0), 0.4]},
+		"a thick floor, 64 down to 56":
+			{"J_A": LAUNCH, "J_N": [AHEAD, Vector2(-45, -35), 64.0, Vector3.ZERO, 8.0]},
+		"a thick floor, 62.6 down to 59.6":
+			{"J_A": LAUNCH, "J_N": [AHEAD, Vector2(-45, -35), 62.6, Vector3.ZERO, 3.0]},
+		"an underside 1.7 m over the lip":
+			{"J_A": LAUNCH, "J_N": [AHEAD, Vector2(-45, -35), 65.0, Vector3.ZERO, 3.3]},
+		"an underside falling to 1.55 m over the lip":
+			{"J_A": LAUNCH, "J_N": [AHEAD, Vector2(-45, -35), 65.0, Vector3(-5, 0, 0), 3.0]},
 	}
 	for label: String in layouts:
 		var slabs: Dictionary = layouts[label]
@@ -1091,8 +1106,8 @@ func test_a_floor_in_the_gap_blocks_the_drop() -> void:
 		_assert_launch_answers(spans, "", 0.0, label)
 
 
-## The other side of each bound: none of these is a floor the rider meets before `J_L`. The deck
-## overhead is read off the boxes alone: rays cast down from above it meet it first.
+## The other side of each bound: none of these is a floor the rider meets before `J_L`. The rider
+## stands 1.8 m tall, and runs under anything that clears that.
 func test_a_floor_out_of_the_way_never_blocks_the_drop() -> void:
 	var layouts := {
 		"a ledge beside the line": [Vector2(3005.5, 3036), Vector2(-45, -36), 60.0],
@@ -1101,18 +1116,20 @@ func test_a_floor_out_of_the_way_never_blocks_the_drop() -> void:
 		"a floor beside the launch": [AHEAD, Vector2(-35, 10), 59.5],
 		"a turned ledge past the lip only off the line":
 			[Vector2(3006.86, 3012.86), Vector2(-38, -28), 58.5, Vector3(0, 45, 0)],
+		"a turned ledge over the gap only off the line":
+			[Vector2(2993.5, 3053.5), Vector2(-49, -43), 20.0, Vector3(0, -45, 0)],
+		"a thick deck, its underside 1.9 m over the lip":
+			[AHEAD, Vector2(-45, -35), 65.0, Vector3.ZERO, 3.1],
+		"a thick tilted deck, its lowest corner 1.98 m over the lip":
+			[AHEAD, Vector2(-45, -35), 66.6, Vector3(-20, 0, 0), 3.0],
+		"a deck overhead that is low only behind the lip":
+			[AHEAD, Vector2(-45, 15), 63.0, Vector3(5, 0, 0)],
 	}
 	for label: String in layouts:
 		var slabs := {
 			"J_A": LAUNCH, "J_N": layouts[label], "J_L": [AHEAD, Vector2(-120, -60), 0.0]
 		}
-		var audit := _launch_past_a_corner(slabs)
-		var spans := {}
-		if label == "a deck overhead":
-			for row in audit.survey_boxes(0, 0)["spans"] as Array:
-				spans[str(row["id"])] = float(row["span"])
-		else:
-			spans = await _spans_under_both_methods(audit)
+		var spans := await _spans_under_both_methods(_launch_past_a_corner(slabs))
 		_assert_launch_answers(spans, "J_L", 25.0, label)
 
 
@@ -1172,11 +1189,14 @@ func test_erosion_never_hands_the_level_floors_span_to_the_deck_below() -> void:
 
 ## A drop's depth is measured lip to lip, not between box tops: this ramp's box tops out at 61.1, but
 ## its lip is the low end, at 48.8. A deck above the lip, or within a jump's height of it, is no
-## drop. A deck past the box top that starts low is one. A launch and a deck whose boxes share a
-## strip of x their tilted faces don't have no line to measure on, so nothing is reported.
+## drop, however slightly the launch falls. A deck past the box top that starts low is one. A launch
+## and a deck whose boxes share a strip of x their tilted faces don't have no line to measure on, so
+## nothing is reported.
 func test_a_drop_is_as_deep_as_its_lips_are_apart() -> void:
 	var ramp := [Vector2(2995, 3005), Vector2(-36, 0), 55.0, Vector3(-20, 0, 0)]
 	var rolled := [Vector2(2995, 3005), Vector2(-36, 0), 60.0, Vector3(0, 0, -25)]
+	var gentle := [Vector2(2995, 3005), Vector2(-36, -6), 60.0, Vector3(-2.5, 0, 0)]
+	var long := [Vector2(2995, 3005), Vector2(-36, 264), 60.0, Vector3(-0.2, 0, 0)]
 	var beyond := Vector2(-90, -50)
 	var layouts := [
 		["", ramp, [AHEAD, beyond, 55.0], "a deck above the lip's reach"],
@@ -1184,6 +1204,9 @@ func test_a_drop_is_as_deep_as_its_lips_are_apart() -> void:
 		["", ramp, [AHEAD, beyond, 47.0], "a deck just below the lip"],
 		["J_L", ramp, [AHEAD, beyond, 45.0], "a deck deep below the lip"],
 		["J_L", LAUNCH, [AHEAD, beyond, 60.0, Vector3(20, 0, 0)], "a deck climbing from a low lip"],
+		["", gentle, [AHEAD, beyond, 57.5], "1.8 m under the lip, 3.1 m under the box top"],
+		["J_L", gentle, [AHEAD, beyond, 56.5], "2.8 m under a nearly level lip"],
+		["", long, [AHEAD, beyond, 57.6], "300 m falling 0.2 degrees, 1.9 m under the lip"],
 		["", rolled, [Vector2(2964, 2995.5), Vector2(-90, -42), 0.0], "no face on the line"],
 	]
 	for layout: Array in layouts:
