@@ -1,0 +1,242 @@
+extends GutTest
+## The rides list and the way into a ride and back (issue #26), through the same calls the
+## download makes. The built program checks itself on all seven rides: `--check-rides`.
+
+const MENU := "res://scenes/rides.tscn"
+const WAIT := 10.0
+
+var _files: Array[String] = []
+
+
+func before_each() -> void:
+	get_tree().change_scene_to_file(MENU)
+	await wait_until(func() -> bool: return _menu() != null, WAIT)
+
+
+func after_each() -> void:
+	if _session():
+		_session().free()
+	get_tree().unload_current_scene()
+	for path in _files:
+		DirAccess.remove_absolute(path)
+	_files.clear()
+	await wait_process_frames(2)
+
+
+func _menu() -> RidesMenu:
+	return get_tree().current_scene as RidesMenu
+
+
+func _session() -> RideSession:
+	return get_tree().root.get_node_or_null(RideSession.NODE_NAME) as RideSession
+
+
+func _press(key: Key) -> void:
+	for pressed in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.physical_keycode = key
+		event.pressed = pressed
+		get_tree().root.push_input(event)
+
+
+func _start(id: String) -> void:
+	for i in RideEntries.all().size():
+		if RideEntries.all()[i]["id"] == id:
+			_menu().start(i)
+	await wait_until(func() -> bool: return _session() != null and _session().is_riding(), WAIT)
+	_files.append(_session().recorder.path)
+
+
+func _go_back() -> void:
+	_press(RideSession.BACK_KEY)
+	await wait_until(func() -> bool: return _menu() != null and _session() == null, WAIT)
+
+
+func _cells(line: String) -> Dictionary:
+	var cells := line.split(",")
+	var by_column := {}
+	for i in RideLog.COLUMNS.size():
+		by_column[RideLog.COLUMNS[i]] = cells[i]
+	return by_column
+
+
+func test_the_list_has_a_row_per_ride_with_all_its_words() -> void:
+	var rows := _menu().ride_buttons()
+	assert_eq(rows.size(), RideEntries.all().size())
+	for i in rows.size():
+		var words := ""
+		for label: Label in rows[i].get_parent().find_children("*", "Label", true, false):
+			words += label.text + "\n"
+		for field in ["title", "judge", "keys"]:
+			assert_string_contains(words, RideEntries.all()[i][field])
+
+
+func test_the_list_starts_on_the_first_ride_and_the_arrows_move() -> void:
+	assert_true(_menu().ride_buttons()[0].has_focus())
+	_press(KEY_DOWN)
+	assert_true(_menu().ride_buttons()[1].has_focus())
+	_press(KEY_UP)
+	assert_true(_menu().ride_buttons()[0].has_focus())
+
+
+func test_enter_starts_the_ride_in_focus_and_the_back_key_returns_to_it() -> void:
+	_menu().ride_buttons()[5].grab_focus()
+	_press(KEY_ENTER)
+	await wait_until(func() -> bool: return _session() != null and _session().is_riding(), WAIT)
+	_files.append(_session().recorder.path)
+	assert_eq(get_tree().current_scene.scene_file_path, "res://scenes/pursuit_lab.tscn")
+	await _go_back()
+	assert_not_null(_menu())
+	assert_true(_menu().ride_buttons()[5].has_focus(), "the ride just ridden is in focus")
+
+
+## The list's own words must fit: no scrolling at the smallest window the page is made for.
+func test_the_list_fits_its_window() -> void:
+	var before := get_tree().root.size
+	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(3840, 2160)]:
+		get_tree().root.size = window
+		await wait_process_frames(4)
+		var page := _menu().get_node("Page") as Control
+		assert_lte(page.get_combined_minimum_size().y, float(window.y), "%s high" % window)
+		assert_lte(page.get_combined_minimum_size().x, float(window.x), "%s wide" % window)
+		assert_almost_eq(
+			float(_menu().get_theme_default_font_size()) / window.y,
+			float(RidesMenu.FONT_SIZE) / RidesMenu.FONT_WINDOW, 0.001, "text grows with the window"
+		)
+	get_tree().root.size = before
+
+
+func test_a_course_ride_records_the_lap_and_l_steps_the_loop() -> void:
+	await _start("kitchen")
+	var course := get_tree().current_scene as Kitchen
+	await wait_physics_frames(30)
+	_press(KEY_L)
+	await wait_until(func() -> bool: return course.loop_logic.loop_count == 1, WAIT)
+	await wait_physics_frames(60)
+	assert_eq(course.loop_logic.loop_count, 1, "one press is one loop")
+	var rows := _session().recorder.rows
+	var path := _session().recorder.path
+	await _go_back()
+
+	var lines := FileAccess.get_file_as_string(path).strip_edges().split("\n")
+	assert_eq(lines[0], RideLog.header())
+	assert_eq(lines.size() - 1, rows, "a line per tick, all on disk")
+	assert_gt(rows, 90)
+	var last := _cells(lines[-1])
+	assert_eq(last["loop"], "1")
+	assert_ne(last["progress_m"], "")
+	assert_ne(last["void_gap_m"], "")
+	assert_eq(last["station"], "")
+	assert_eq(int(_cells(lines[2])["tick"]) - int(_cells(lines[1])["tick"]), 1)
+
+
+func test_a_lab_ride_records_its_station_and_leaves_the_lap_empty() -> void:
+	await _start("gate-lab")
+	await wait_physics_frames(10)
+	var sample := RideRecorder.sample(get_tree().current_scene)
+	assert_eq(sample["station"], "RETRACT-15")
+	for column in ["progress_m", "loop", "void_gap_m"]:
+		assert_false(sample.has(column), column)
+
+
+func test_the_pursuit_lab_records_its_void() -> void:
+	await _start("pursuit-lab")
+	await wait_physics_frames(10)
+	var lab: Node = get_tree().current_scene
+	var sample := RideRecorder.sample(lab)
+	assert_almost_eq(
+		float(sample["void_gap_m"]), lab.player_progress() - lab.void_logic.progress, 0.001
+	)
+	assert_eq(sample["loop"], 0)
+
+
+## `riding` is the player's own rule read from outside: against a wall, in the air, moving on.
+func test_a_sample_tells_a_wall_ride_from_a_fall() -> void:
+	await _start("gate-lab")
+	var player := get_tree().current_scene.get_node("Player") as Player
+	player.teleport(Vector3(7.6, 6.0, 0.0), Vector3.FORWARD)
+	player.velocity = Vector3(1.0, 0.0, -15.0)
+	await wait_physics_frames(6)
+	var ridden := RideRecorder.sample(get_tree().current_scene)
+	assert_true(ridden["riding"])
+	assert_false(ridden["on_floor"])
+	assert_almost_eq(float(ridden["view_yaw_deg"]), 0.0, 0.01)
+	player.teleport(Vector3(0.0, 6.0, 0.0), Vector3.RIGHT)
+	player.velocity = Vector3(15.0, 0.0, 0.0)
+	await wait_physics_frames(3)
+	var falling := RideRecorder.sample(get_tree().current_scene)
+	assert_false(falling["riding"])
+	assert_almost_eq(float(falling["view_yaw_deg"]), -90.0, 0.01)
+
+
+## However few ticks a slow machine gets through, a killed program loses about a second.
+func test_a_second_of_ride_is_on_disk_before_it_closes() -> void:
+	var lab: Node = add_child_autofree(load("res://scenes/obstacle_lab.tscn").instantiate())
+	var recorder := RideRecorder.new()
+	recorder.open("slow-machine")
+	_files.append(recorder.path)
+	recorder.record(lab)
+	OS.delay_msec(1100)
+	recorder.record(lab)
+	var lines := FileAccess.get_file_as_string(recorder.path).strip_edges().split("\n")
+	recorder.close()
+	assert_eq(lines.size(), 3, "header and both rows")
+
+
+## A big ride takes seconds to open, and the list stands still meanwhile.
+func test_the_list_says_a_ride_is_opening() -> void:
+	_menu().start(4)
+	assert_string_contains((_menu().get_node("%Note") as Label).text, "Opening Obstacle lab")
+	await wait_until(func() -> bool: return _session() != null and _session().is_riding(), WAIT)
+	_files.append(_session().recorder.path)
+	await _go_back()
+
+
+func test_the_hint_goes_away_and_nothing_else_is_drawn() -> void:
+	await _start("gate-lab")
+	assert_eq(_session().find_children("*", "Label", true, false).size(), 1)
+	_session().end_hint()
+	await wait_process_frames(2)
+	assert_eq(_session().find_children("*", "CanvasItem", true, false).size(), 0)
+
+
+## A ride starts from the shipped place each time: the loop and the fog of the last one are gone.
+func test_nothing_carries_over_to_the_next_ride() -> void:
+	var children := get_tree().root.get_child_count()
+	await _start("kitchen")
+	var course := get_tree().current_scene as Kitchen
+	for i in 5:
+		course.loop_logic.advance_loop()
+	course.apply_erosion()
+	await _go_back()
+	assert_eq(get_tree().root.get_child_count(), children)
+	assert_eq(Input.mouse_mode, Input.MOUSE_MODE_VISIBLE)
+	await _start("kitchen")
+	course = get_tree().current_scene as Kitchen
+	assert_eq(course.loop_logic.loop_count, 0)
+	assert_false((course.get_node("WorldEnvironment") as WorldEnvironment).environment.fog_enabled)
+
+
+## No scene, and no action of the game, listens to the key that leaves a ride.
+func test_the_back_key_belongs_to_no_scene() -> void:
+	var event := InputEventKey.new()
+	event.keycode = RideSession.BACK_KEY
+	event.physical_keycode = RideSession.BACK_KEY
+	event.pressed = true
+	var actions: Array[StringName] = [&"ui_cancel"]
+	for action in InputMap.get_actions():
+		if not str(action).begins_with("ui_"):
+			actions.append(action)
+	assert_gt(actions.size(), 6)
+	for action in actions:
+		assert_false(InputMap.event_is_action(event, action), action)
+	var name_in_code := "KEY_" + OS.get_keycode_string(RideSession.BACK_KEY).to_upper()
+	var read := 0
+	for dir in ["res://scripts", "res://scripts/logic"]:
+		for file in DirAccess.get_files_at(dir):
+			if file.ends_with(".gd"):
+				read += 1
+				var code := FileAccess.get_file_as_string(dir.path_join(file))
+				assert_false(name_in_code in code, "%s uses %s" % [file, name_in_code])
+	assert_gt(read, 30, "the scripts were read")

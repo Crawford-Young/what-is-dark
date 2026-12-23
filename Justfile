@@ -33,6 +33,10 @@ import:
 export-course:
     sh art/course/build/export_all.sh
 
+# build the rides download for Windows into build/ (issue #26); needs Godot's export templates
+export-rides:
+    GODOT="{{godot}}" sh tools/rides/export.sh
+
 # audit a course against its declared intent (course-law harness); course names live in audit_cli.gd
 audit course="slice":
     "{{godot}}" --headless --path . -s scripts/dev/audit_cli.gd -- {{course}}

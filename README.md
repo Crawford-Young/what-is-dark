@@ -27,6 +27,18 @@ Isolated evaluation env for CS2-style Source movement (bhop + surf), verdict **A
 - `scripts/momentum_lab.gd` + `scenes/momentum_lab.tscn` — greybox stations (bhop runway, strafe field, surf stage) + HUD; keys 1/2/3 teleport between stations, R resets
 - Constants deliberately break CS2 parity in two user-approved places: `JUMP_SPEED` (airtime parity at game gravity) and `AIR_CAP` 1.5 (2× air-turn window)
 
+## Rides download
+
+One Windows program with every ride that is waiting for a verdict: pick one from a list, ride it, press Backspace for the list again. Nothing to install, no checkout needed.
+
+1. On GitHub, open **Actions**, then **CI**, and pick the newest green run on `main`.
+2. Under **Artifacts** at the bottom of that page, download `what-is-dark-rides-windows` (about 40 MB; GitHub asks you to be signed in, and keeps it for 90 days).
+3. Unpack the zip and run `WhatIsDarkRides.exe`. Windows warns because the program is not signed: **More info**, then **Run anyway**.
+
+Every ride is written to a CSV file on that computer, one line per physics tick: position, speed, view direction, floor and wall contact, and on the courses the progress, the loop and how far behind the dark is. That is 0.5 to 0.7 MB a minute. **Open the recordings folder** on the list shows the files (`%APPDATA%\Godot\app_userdata\What Is Dark\rides`). They hold no name and are not sent anywhere.
+
+`just export-rides` builds the same folder into `build/`. It needs Godot's export templates.
+
 ## Controls
 
 Derived from `project.godot` `[input]`, `scripts/player.gd` and `scripts/course.gd`.
@@ -40,7 +52,8 @@ Derived from `project.godot` `[input]`, `scripts/player.gd` and `scripts/course.
 | Open a gate by aiming at its Target, from up to 200 m, once it has appeared (gate lab only so far) | Left mouse button |
 | Free the mouse cursor | Esc |
 | Take the cursor back | Left mouse button |
-| Start the next loop at once (slice, kitchen and look lab, debug builds only) | L |
+| Start the next loop at once (slice, kitchen and look lab; debug builds and the rides download only) | L |
+| Back to the list (rides download only) | Backspace |
 
 Wall traversal has no dedicated bind. Hitting a side wall while airborne and moving forward faster than 4 m/s rides it **automatically** — no input required — and the ride ends once you drop to 4 m/s or slower. **Press** Jump during the ride to kick off it; holding Jump through the ride fires nothing, since the kick reads the press edge. Riding preserves along-wall speed with a capped sink; the kick keeps your horizontal speed, pushes you 6 m/s off the wall and adds upward velocity. In the kitchen, the lips of the chasms and barriers never ride; the slice's still do.
 
@@ -61,6 +74,7 @@ The shipped course is audited against its own declared intent. `just audit` inst
 - `just export-course` — rebuild every Blender place from its builder and export its glb + sidecar (needs Blender; see the pipeline section of `CLAUDE.md`)
 - `just audit [course]` — course-law audit of `slice` (the default) or `kitchen`: walk the live course against its declared intent (see the harness section above)
 - `just shader-check` — the course shaders: the per-loop fade against values worked out by Blender, bounce and glass against values worked out by hand, and that no hole opens where a rider can stand (needs a display; `xvfb-run -a just shader-check` without one)
+- `just export-rides` — build the rides download (above) for Windows into `build/`
 - `just launch` — 600-frame headless launch smoke, fails on any error or warning (the same gate CI runs)
 - `just import` — import assets headlessly (after adding new assets, or after any `.tscn` edit)
 - `just momentum-lab` — run the momentum lab scene directly
@@ -70,4 +84,4 @@ The shipped course is audited against its own declared intent. `just audit` inst
 - `just obstacle-lab` — obstacle lab: full-height screens whose only lines are slot, window and arch openings, on a solid straight (speed-cost) and mid-gap over void (hard-stop) (N/P cycle, R restarts)
 - `just pursuit-lab` — pursuit lab: the pace-leash void on a 1400 m straight with a two-ramp speed feeder; the HUD reads gap, target, player and void rates, and posture (N/P cycle, R restarts, 0/2/5 pick the loop)
 
-CI runs the same gates on every PR against `main` (GitHub Actions, pinned to Godot 4.7.1): asset import, the GUT suite, and a 600-frame headless launch that fails on any error or warning. The test step does not trust the exit code — GUT drops a test file that fails to parse and still exits 0, so CI checks the suite size and the pass count as well.
+CI runs the same gates on every PR against `main` (GitHub Actions, pinned to Godot 4.7.1): asset import, the GUT suite, and a 600-frame headless launch that fails on any error or warning. The test step does not trust the exit code — GUT drops a test file that fails to parse and still exits 0, so CI checks the suite size and the pass count as well. CI also builds the rides download on every PR and every push to `main`, then starts it on a Windows machine and opens every ride from its list.
