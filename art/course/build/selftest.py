@@ -1465,10 +1465,65 @@ def host(ob, kind):
     ob.parent.instance_type = kind
 
 
-def twice(ob, home):
-    """In a collection Blender doesn't render, and still in its own, which it does."""
-    nest(ob, home, "hide_render")
-    coll(home).objects.link(ob)
+def fresh_coll(name):
+    """A new collection at the scene's top level, under exactly that name."""
+    if old := bpy.data.collections.get(name):
+        bpy.data.collections.remove(old)
+    bpy.context.scene.collection.children.link(bpy.data.collections.new(name))
+    return coll(name)
+
+
+def beside(ob, *switches):
+    """In a second collection too, one that isn't exported, with `switches` on."""
+    side = fresh_coll("Side")
+    side.objects.link(ob)
+    bpy.context.view_layer.update()
+    for switch in switches:
+        setattr(side if switch == "hide_render" else layer_of("Side"), switch, True)
+
+
+def only_hidden(ob, home):
+    """Its own collection excluded, and the other one it is in not rendered."""
+    beside(ob, "hide_render")
+    layer_of(home).exclude = True
+
+
+def emitter(ob, shown):
+    ob.modifiers.new("Dust", "PARTICLE_SYSTEM")
+    ob.show_instancer_for_render = shown
+
+
+def grandchild(ob):
+    """Under a parent that instances only its own children, with an EMPTY between."""
+    host(ob, "VERTS")
+    between = bpy.data.objects.new("Between", None)
+    bpy.context.scene.collection.objects.link(between)
+    between.parent, ob.parent = ob.parent, between
+
+
+def wrap(ob):
+    """DRESS inside a collection that is a holdout itself: it doesn't reach what is in DRESS."""
+    root, outer = bpy.context.scene.collection, fresh_coll("Outer")
+    outer.children.link(coll("DRESS"))
+    root.children.unlink(coll("DRESS"))
+    bpy.context.view_layer.update()
+    layer_of("Outer").holdout, layer_of("Outer").children["DRESS"].holdout = True, False
+
+
+def room(deep):
+    """A Room in DRESS: an EMPTY that instances a collection with the mesh Desk, one more room down if deep."""
+    held, desk = bpy.data.collections.new("Held"), box("Desk", (0, 0, 30), (1, 1, 1), bpy.data.materials["DressM"], "DRESS")
+    coll("DRESS").objects.unlink(desk)
+    held.objects.link(desk)
+    for name in ("Alcove", "Room") if deep else ("Room",):
+        ob = bpy.data.objects.new(name, None)
+        ob.instance_type, ob.instance_collection = "COLLECTION", held
+        if name == "Room":
+            coll("DRESS").objects.link(ob)
+        else:
+            held = bpy.data.collections.new("Wing")
+            held.objects.link(ob)
+    return ob, desk
 
 
 UNDRAWN = {"hide_render": lambda ob, c: setattr(ob, "hide_render", True),
@@ -1481,7 +1536,10 @@ UNDRAWN = {"hide_render": lambda ob, c: setattr(ob, "hide_render", True),
            "PLAY has holdout": lambda ob, c: setattr(layer_of(c), "holdout", True),
            "PLAY has indirect_only": lambda ob, c: setattr(layer_of(c), "indirect_only", True),
            "Inner has hide_render": lambda ob, c: nest(ob, c, "hide_render"),
-           "Inner has holdout": lambda ob, c: nest(ob, c, "holdout")}
+           "Inner has holdout": lambda ob, c: nest(ob, c, "holdout"),
+           "Side has holdout": lambda ob, c: beside(ob, "holdout"),
+           "Side has indirect_only": lambda ob, c: beside(ob, "indirect_only"),
+           "Side has hide_render": only_hidden}
 for version in (1, 2):
     for name, home in (("Leaf", "PLAY"), ("Deco", "DRESS")):
         for what, change in UNDRAWN.items():
@@ -1505,19 +1563,51 @@ for loop, gone, hidden, free in ((3, 2, True, True), (2, 2, True, True), (1, 2, 
     err = sidecar_of()[2]
     check((err is None) if free else "Deco: not drawn" in (err or ""), f"loop {loop}, gone at {gone}, hidden {hidden}: got {err}")
 
-for what, change in (("in two collections, one of them not rendered", lambda ob: twice(ob, "DRESS")),
-                     ("an instancer that is drawn itself", lambda ob: instance(ob, "FACES", True)),
-                     ("the child of a parent that instances nothing", lambda ob: host(ob, "NONE"))):
+DRAWN = {"in a second collection, not rendered": lambda ob: beside(ob, "hide_render"),
+         "in a second collection, a holdout but excluded": lambda ob: beside(ob, "holdout", "exclude"),
+         "in a holdout's inner collection": wrap,
+         "an instancer that is drawn itself": lambda ob: instance(ob, "FACES", True),
+         "an emitter that is drawn itself": lambda ob: emitter(ob, True),
+         "no instancer, so its switch says nothing": lambda ob: setattr(ob, "show_instancer_for_render", False),
+         "the child of a parent that instances nothing": lambda ob: host(ob, "NONE"),
+         "the grandchild of an instancer": grandchild}
+for what, change in DRAWN.items():
     place_scene(2)
     change(bpy.data.objects["Deco"])
     bpy.context.view_layer.update()
-    check(sidecar_of()[2] is None, f"Blender draws an object {what}, got {sidecar_of()[2]}")
+    check(_undrawn_errors() == [], f"Blender draws it: {what}, got {_undrawn_errors()}")
+place_scene(2)
+emitter(bpy.data.objects["Deco"], False)
+bpy.context.view_layer.update()
+check("Deco: not drawn" in "".join(_undrawn_errors()), "an emitter that isn't drawn itself is refused")
 place_scene(2)
 pivot = bpy.data.objects.new("Pivot", None)   # nothing to draw, so nothing is missing from the picture
 coll("DRESS").objects.link(pivot)
 pivot.hide_render = True
 bpy.context.view_layer.update()
-check(sidecar_of()[2] is None, f"a hidden EMPTY exports, got {sidecar_of()[2]}")
+check(sidecar_of()[2] is None, f"a hidden EMPTY that instances nothing exports, got {sidecar_of()[2]}")
+
+# an EMPTY that instances a collection draws it, and the glb holds what is inside, hidden or not
+ROOM = {"Room: ": [("hide_render", lambda r, d: setattr(r, "hide_render", True)),
+                   ("is_holdout", lambda r, d: setattr(r, "is_holdout", True)),
+                   ("visible_camera off", lambda r, d: setattr(r, "visible_camera", False)),
+                   ("its parent Host instances it", lambda r, d: host(r, "FACES")),
+                   ("Inner has hide_render", lambda r, d: nest(r, "DRESS", "hide_render"))],
+        "Room, Desk in it: ": [("hide_render", lambda r, d: setattr(d, "hide_render", True)),
+                               ("is_shadow_catcher", lambda r, d: setattr(d, "is_shadow_catcher", True)),
+                               ("its collection has hide_render",
+                                lambda r, d: setattr(d.users_collection[0], "hide_render", True))],
+        None: [("untouched", lambda r, d: None),
+               ("no holdout inside a room", lambda r, d: setattr(d, "is_holdout", True)),
+               ("a room's own instancer switch", lambda r, d: setattr(r, "show_instancer_for_render", False))]}
+for deep in (False, True):
+    for says, changes in ROOM.items():
+        for what, change in changes:
+            place_scene(2)
+            change(*room(deep))
+            bpy.context.view_layer.update()
+            err = "".join(_undrawn_errors())
+            check(err == "" if says is None else says in err and what in err, f"room, deep {deep}, {what}: got {err!r}")
 
 # one refusal lists every defect, whichever block it is in
 line_course({"DOOR": None})
