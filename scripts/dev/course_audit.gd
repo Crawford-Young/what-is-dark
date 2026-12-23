@@ -41,6 +41,8 @@ const RAY_STEP := 0.05
 ## How far inside a surface a reference ray starts, and how far below a lip a fill counts.
 const RAY_MARGIN := 0.5
 const RAY_FILL_DEPTH := 0.4
+## A box turned by less than this (0.08 degrees) has its face's edges read straight off its bounds.
+const UNTURNED_EPS := 1e-6
 
 var _course: Course
 var _manifest: Dictionary
@@ -575,13 +577,16 @@ func _bodies(node: Node) -> Array[StaticBody3D]:
 	return bodies
 
 
+## A scale on the body or above it goes into `size`, and `basis` is the turn alone, so every reader
+## of the row sees the box's real size.
 func _box_row(
 	box_name: String, body: StaticBody3D, col: CollisionShape3D, aggregate: bool
 ) -> Dictionary:
 	var shape := col.shape as BoxShape3D
-	var basis := col.global_transform.basis
+	var world := col.global_transform.basis
 	var centre := col.global_position
-	var size := shape.size
+	var size := shape.size * Vector3(world.x.length(), world.y.length(), world.z.length())
+	var basis := Basis(world.x.normalized(), world.y.normalized(), world.z.normalized())
 	# Half-extents along the world axes, so a yaw-rotated box still reports the footprint it
 	# actually occupies rather than its local size.
 	var half := Vector3(
@@ -943,7 +948,8 @@ func _drop_past_corner(ahead: Array[Dictionary], near: Dictionary) -> Dictionary
 	return best
 
 
-## Whether the face reaches the line at `x`. Off it, `_face_edge_z` answers from the nearest point.
+## Whether the face reaches the line at `x`. Off it, `_face_edge_z` still answers, from
+## the face extended or its nearest point, so ask here first where that matters.
 func _on_face(row: Dictionary, x: float) -> bool:
 	var covered := _face_x_range(row)
 	return x >= covered.x - CourseLaw.EPS and x <= covered.y + CourseLaw.EPS
@@ -957,12 +963,12 @@ func _lip_height(row: Dictionary, x: float, toward_min: bool) -> float:
 ## Whether a rider dropping from `near` to `far` meets `floor_row` first. The box is cut along the
 ## line the span is measured on, and only the part of the cut over the gap counts, so a corner
 ## behind the lip or off the line never does. That part blocks when it reaches up to the landing and
-## either its underside is within the rider's own height of the launch lip, or the top face there
-## comes within a jump (`JUMP_APEX`) of it. The underside is held to standing height, not to a
-## jump's: whoever runs straight off passes under anything higher, and a jump that meets it still
-## falls into the gap, so it is overhead. Any leg's floor counts, wherever it sorts and however far
-## out it stands. One that touches the launch lip from beyond is in the way; one that ends at either
-## lip is not.
+## either its underside is within the rider's own height of the launch lip, or its top face, where
+## that is over the gap too, comes within a jump (`JUMP_APEX`) of it. The underside is held to
+## standing height, not to a jump's: whoever runs straight off passes under anything higher, and a
+## jump that meets it still falls into the gap, so it is overhead. Any leg's floor counts, wherever
+## it sorts and however far out it stands. One that touches the launch lip from beyond is in the
+## way; one that ends at either lip is not.
 func _blocks_drop(near: Dictionary, far: Dictionary, floor_row: Dictionary) -> bool:
 	if floor_row["name"] == near["name"] or floor_row["name"] == far["name"]:
 		return false
@@ -977,6 +983,8 @@ func _blocks_drop(near: Dictionary, far: Dictionary, floor_row: Dictionary) -> b
 		return true
 	var from := minf(lip, _face_edge_z(floor_row, x, false))
 	var to := maxf(landing, _face_edge_z(floor_row, x, true))
+	if to >= from:
+		return false
 	var low := minf(surface_y_at(floor_row, from, x), surface_y_at(floor_row, to, x))
 	return low <= launch + CourseLaw.JUMP_APEX + CourseLaw.EPS
 
@@ -990,7 +998,7 @@ func _solid_over(row: Dictionary, x: float, to: float, from: float) -> PackedFlo
 	if x < float(row["x_min"]) - CourseLaw.EPS or x > float(row["x_max"]) + CourseLaw.EPS:
 		return []
 	var at := clampf(x, float(row["x_min"]) + CourseLaw.EPS, float(row["x_max"]) - CourseLaw.EPS)
-	var basis := (row["basis"] as Basis).orthonormalized()
+	var basis := row["basis"] as Basis
 	var half := (row["size"] as Vector3) * 0.5
 	var center := Vector3(
 		(float(row["x_min"]) + float(row["x_max"])) * 0.5,
@@ -1105,7 +1113,7 @@ func _face_edge(row: Dictionary, at: float, solve_x: bool, toward_min: bool) -> 
 	var up := basis.y.normalized()
 	var lo_key := "z_min" if solve_x else "x_min"
 	var hi_key := "z_max" if solve_x else "x_max"
-	if absf(basis.x.x) > 1.0 - CourseLaw.EPS and up.y > 1.0 - CourseLaw.EPS:
+	if absf(basis.x.x) > 1.0 - UNTURNED_EPS and up.y > 1.0 - UNTURNED_EPS:
 		return float(row[lo_key]) if toward_min else float(row[hi_key])
 
 	var size: Vector3 = row["size"]
@@ -1165,7 +1173,7 @@ func _span_probe_x(near: Dictionary, far: Dictionary) -> float:
 func _face_x_range(row: Dictionary) -> Vector2:
 	var basis: Basis = row["basis"]
 	var up := basis.y.normalized()
-	if absf(basis.x.x) > 1.0 - CourseLaw.EPS and up.y > 1.0 - CourseLaw.EPS:
+	if absf(basis.x.x) > 1.0 - UNTURNED_EPS and up.y > 1.0 - UNTURNED_EPS:
 		return Vector2(float(row["x_min"]), float(row["x_max"]))
 	var size: Vector3 = row["size"]
 	var fcx := (float(row["x_min"]) + float(row["x_max"])) * 0.5 + up.x * size.y * 0.5
