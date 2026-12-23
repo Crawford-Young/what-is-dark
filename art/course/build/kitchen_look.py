@@ -485,7 +485,8 @@ FACE_Y = (math.radians(90), 0, math.radians(180))   # facing +y, back up the gal
 
 box("Floor", (0, (Y0 + Y1) / 2, -0.1), (2 * XB + 0.8, Y0 - Y1, 0.2), M["floor"], "DRESS")
 box("Ceiling", (0, (Y0 + Y1) / 2, CEIL + 0.15), (2 * XB + 0.8, Y0 - Y1, 0.3), M["ceil"], "DRESS")
-# The room walls are scenery: the void opens holes in them at loops 3 to 5, so nothing may ride them.
+# The room walls are scenery: the void opens holes in their sides at loops 3 to 5, so nothing rides
+# them.
 box("WallNear", (0, Y0 + 0.2, CEIL / 2), (2 * XB + 0.8, 0.4, CEIL), M["paint"], "PLAY", role="prop", ride=False)
 box("WallEnd", (0, Y1 - 0.2, CEIL / 2), (2 * XB + 0.8, 0.4, CEIL), M["paint"], "PLAY", role="prop", ride=False)
 

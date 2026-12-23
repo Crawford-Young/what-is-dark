@@ -49,7 +49,9 @@ axis-aligned box (8 corners, 6 quads); an unknown role (course_decl.gd ROLES); a
 role but course_decl.gd's EROD_ROLE, or on the vertical axis; a marker whose respawn point does
 not stand on a marker_floor box (at most MARKER_FOOTING above its top). A mesh that is no box
 (wid_explicit, e.g. the fridge door ajar) carries hand-laid colliders instead: each must lie
-inside the mesh's world bounds and none may erode, and the mesh is exported as drawn.
+inside the mesh's world bounds and none may erode, and the mesh is exported as drawn. On v2 also: a
+box whose object has a gone_at, or is not solid unless it is a prop or ceiling with ride=False
+(_open_errors), and a LIGHT collection that is not at the scene's top level.
 
 A place with no racing line (the school, for now) says so with the scene prop wid_line = False:
 its sidecar has an empty path and markers, and no door_progress key at all.
@@ -422,7 +424,9 @@ def _setting_errors(ob):
 
 def _layers_of(ob, layer=None):
     """The view layer's collections on the way down to `ob`, LIGHT first; [] when it is not in there."""
-    layer = layer or bpy.context.view_layer.layer_collection.children["LIGHT"]
+    layer = layer or bpy.context.view_layer.layer_collection.children.get("LIGHT")
+    if layer is None:   # not at the top level: light_records() says so
+        return []
     below = [found for child in layer.children if (found := _layers_of(ob, child))]
     return [layer] + sum(below, []) if below or ob.name in layer.collection.objects else []
 
@@ -461,6 +465,9 @@ def light_records(top):
     shipped = {o for c in EXPORTED for o in bpy.data.collections[c].all_objects}
     found, errors = [], [f"{o.name}: a lamp outside the LIGHT collection never reaches the sidecar"
                          for o in bpy.context.scene.objects if o.type == "LIGHT" and o not in home]
+    if home and "LIGHT" not in bpy.context.view_layer.layer_collection.children:
+        errors.append(f"LIGHT must sit at the scene's top level, or what hides it goes unseen "
+                      f"({', '.join(sorted(o.name for o in home))})")
     for ob in sorted((o for o in home if o.type == "LIGHT"), key=lambda o: o.name):
         lamp, bad = ob.data, _roll_errors(ob) + _flag_errors(ob, "dominant") + _setting_errors(ob) + _unseen_errors(ob)
         if ob in shipped:
@@ -495,19 +502,18 @@ def light_records(top):
 
 
 def _open_errors(records, play):
-    """The fade opens see-through holes in whatever is not solid, and a gone_at takes the object away: a box
-    a rider can stand on or ride may have neither. Only a prop or a ceiling with ride=False may. Godot's
+    """No hole may open where a rider gets a foot or a ride. Godot keeps every upward face of an object with a
+    box solid (Zone, course_pattern.gdshader), so what is left to refuse is a side: only a prop or a ceiling
+    with ride=False may be non-solid. And no object with a box may go: its collider would stay, invisible.
     ZoneSpec holds the same rule; there a box and its node could also disagree, here both read one prop."""
     errors = []
     for name, r in records:
         ob = play[name.rsplit("_", 1)[0]]
-        if r.get("ride") is False and r.get("role") in NOT_RIDDEN:
-            continue
-        if not ob.get("solid"):
+        if not (ob.get("solid") or r.get("ride") is False and r.get("role") in NOT_RIDDEN):
             errors.append(f"{name}: must be solid: a rider can use a {r.get('role')}, and the fade would open "
-                          f"holes in it (a prop or ceiling with ride=False may)")
+                          f"holes in its sides (a prop or ceiling with ride=False may)")
         if ob.get("gone_at") is not None:
-            errors.append(f"{name}: must be solid, but {ob.name} has a gone_at")
+            errors.append(f"{name}: its object {ob.name} has a gone_at, and its collider would stay, invisible")
     return errors
 
 
@@ -603,7 +609,6 @@ def build_sidecar(place, play, records):
         nodes, node_errors = node_records()
         fade, fade_errors = fade_record()
         errors += material_errors + box_errors + light_errors + node_errors + fade_errors
-    if version == 2:
         errors += _open_errors(records, play)
     if errors:
         raise ExportError("\n  ".join(errors))

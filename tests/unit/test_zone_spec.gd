@@ -668,13 +668,17 @@ func test_a_box_and_its_object_must_agree_on_solid() -> void:
 	assert_string_contains(_joined(ZoneSpec.parse(orphan, {})), "Leaf_0: its object Leaf has no node")
 
 
-func test_an_object_a_rider_can_use_is_never_gone() -> void:
-	var sidecar := _v2()
-	_node(sidecar, "Slab")["gone_at"] = 5
-	assert_string_contains(_joined(ZoneSpec.parse(sidecar, {})), "Slab_0: must be solid, but Slab is gone")
-	sidecar = _v2()
-	_node(sidecar, "Wall")["gone_at"] = 5
-	assert_eq(ZoneSpec.parse(sidecar, {}).errors, [] as Array[String], "a no-ride prop may go")
+## Its collider would stay behind, invisible: the no-ride prop's (Wall) as much as the floor's (Slab).
+func test_an_object_with_a_box_is_never_gone() -> void:
+	for object in ["Slab", "Wall"]:
+		for gone_at in [0, 5]:
+			var sidecar := _v2()
+			_node(sidecar, object)["gone_at"] = gone_at
+			var joined := _joined(ZoneSpec.parse(sidecar, {}))
+			assert_string_contains(joined, "%s_0: its object %s is gone at loop" % [object, object])
+	var loose := _v2()
+	_node(loose, "Backdrop")["gone_at"] = 5
+	assert_eq(ZoneSpec.parse(loose, {}).errors, [] as Array[String], "scenery has no collider")
 
 
 ## The fade is v2's alone, so a v1 box may say what it likes.

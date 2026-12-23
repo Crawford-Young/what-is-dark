@@ -263,8 +263,10 @@ func _check_redrawn_materials() -> void:
 			)
 
 
-## The fade opens see-through holes in whatever is not solid, so nothing a rider can stand on or
-## ride may be non-solid or go: only a prop or a ceiling with `ride: false` may.
+## No hole may open where a rider gets a foot or a ride. `Zone` keeps every upward face of an object
+## with a box whole, so what is left to refuse is a side a rider could ride: only a prop or a ceiling
+## with `ride: false` may be non-solid. And no object with a box may go, whatever it is: its collider
+## would stay, invisible.
 func _check_solid() -> void:
 	var nodes := {}
 	for node in fade.nodes if fade else []:
@@ -273,7 +275,7 @@ func _check_solid() -> void:
 		var ridden: bool = box["ride"] or not NOT_RIDDEN.has(box["role"])
 		if ridden and not box["solid"]:
 			errors.append(
-				"%s: must be solid: a rider can use a %s%s, and the fade would open holes in it"
+				"%s: must be solid: a rider can use a %s%s, and the fade would open holes in its sides"
 				% [box["name"], box["role"], "" if box["ride"] else " with ride false"]
 			)
 		if fade == null or not fade.errors.is_empty():
@@ -287,9 +289,9 @@ func _check_solid() -> void:
 				"%s: solid is %s, but its object %s says %s"
 				% [box["name"], box["solid"], box["object"], node["solid"]]
 			)
-		if ridden and node["gone_at"] != null:
+		if node["gone_at"] != null:
 			errors.append(
-				"%s: must be solid, but %s is gone at loop %d"
+				"%s: its object %s is gone at loop %d, and its collider would stay, invisible"
 				% [box["name"], box["object"], node["gone_at"]]
 			)
 

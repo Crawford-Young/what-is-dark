@@ -843,6 +843,14 @@ def light_layer():
     return bpy.context.view_layer.layer_collection.children["LIGHT"]
 
 
+def nest_light(_ob):
+    """Hang LIGHT under a collection of its own, as a tidied-up outliner would."""
+    root, rig = bpy.context.scene.collection, bpy.data.collections.new("Rig")
+    root.children.link(rig)
+    rig.children.link(coll("LIGHT"))
+    root.children.unlink(coll("LIGHT"))
+
+
 def hung(change):
     """Parent the lamp to a mesh of nothing, then change that."""
     def hang(ob):
@@ -893,6 +901,7 @@ for what, change, says in (
         ("a lamp also in DRESS", lambda ob: coll("DRESS").objects.link(ob), "LIGHT collection alone"),
         ("an extra lamp node", lambda ob: ob.data.node_tree.nodes.new("ShaderNodeBlackbody"), "nodes"),
         ("a lamp in DRESS", rehome("DRESS"), "LIGHT collection"),
+        ("a LIGHT inside another collection", nest_light, "top level"),
         ("a lamp at the scene root", rehome(None), "LIGHT collection")):
     err = lamp_error(change)
     check(err is not None and "BadLamp" in err and says in err, f"{what} fails naming it and {says}, got {err}")
@@ -1197,27 +1206,36 @@ for key, bad in (("wid_core_min", "x"), ("wid_core_max", "x"), ("wid_core_min", 
     _, _, err = sidecar_of()
     check(err is not None and key in err, f"{key} {bad!r} fails the export by name, got {err}")
 
-# a rider never stands on what the fade can open: only a prop or a ceiling with ride=False may be non-solid
-def open_error(role, ride=None, version=2, **props):
+# the fade opens the sides of what is not solid, so only a prop or a ceiling with ride=False may be; and no box
+# at all may lose its object, which would leave an invisible collider
+def open_error(role, ride=None, version=2, explicit=False, **props):
     place_scene(version)
     kw = {} if ride is None else {"ride": ride}
-    ob = box("Culprit", (0, 0, 25), (1, 1, 1), material("OpenM", C1), "PLAY", role=role, **kw)
+    m = material("OpenM", C1)
+    if explicit:
+        ob = box("Culprit", (0, 0, 25), (1, 1, 1), m, "PLAY")
+        explicit_colliders(ob, [((0, 0, 25), (1, 1, 1))], role)
+    else:
+        ob = box("Culprit", (0, 0, 25), (1, 1, 1), m, "PLAY", role=role, **kw)
     for key, v in props.items():
         ob[key] = v
     bpy.context.view_layer.update()
     return sidecar_of()[2]
 
 
+GONE = "Culprit_0: its object Culprit has a gone_at"
 for role in sorted(ROLES_TEST | {"ceiling"}):
     for ride in ((None,) if role == "ride_wall" else (None, False)):
         free = role in ("prop", "ceiling") and ride is False
         err = open_error(role, ride)
         check((err is None) if free else "Culprit_0: must be solid" in (err or ""), f"{role}, ride {ride}: got {err}")
-        err = open_error(role, ride, solid=1.0, gone_at=3)
-        check((err is None) if free else "Culprit_0: must be solid, but Culprit has a gone_at" in (err or ""),
-              f"{role}, ride {ride}, gone at 3: got {err}")
+        for solid in (0.0, 1.0):
+            err = open_error(role, ride, solid=solid, gone_at=3)
+            check(GONE in (err or ""), f"{role}, ride {ride}, solid {solid}, gone at 3: got {err}")
         check(open_error(role, ride, solid=1.0) is None, f"a solid {role}, ride {ride}, exports")
         check(open_error(role, ride, version=1) is None, f"v1 draws no fade: a non-solid {role} exports")
+err = open_error("prop", explicit=True, solid=1.0, gone_at=0)
+check(GONE in (err or ""), f"a hand-laid box is a box too, and loop 0 a loop: got {err}")
 
 # one refusal lists every defect, whichever block it is in
 line_course({"DOOR": None})
