@@ -41,6 +41,15 @@ const RAY_STEP := 0.05
 ## How far inside a surface a reference ray starts, and how far below a lip a fill counts.
 const RAY_MARGIN := 0.5
 const RAY_FILL_DEPTH := 0.4
+## The line before a barrier is read in pieces this long, each standing at its highest point.
+const LINE_STEP := 1.0
+## A slope is read in patches this high at most, each reached at its foot, jumped from at its top.
+const FOOTING_STEP := 0.25
+## How far out over the gap a floor can start and still be part of the far edge: as far as erosion
+## may open a chasm. One farther out is a block riders can cross from (`_blocks_before`).
+const EDGE_DEPTH := CourseLaw.CHASM_PLATEAU_MAX
+## What a barrier's span row carries besides its lengths: see `_barrier_shape`.
+const BARRIER_KEYS: Array[String] = ["ramps_before", "blocks_before"]
 ## A box turned by less than this (0.08 degrees) has its face's edges read straight off its bounds.
 const UNTURNED_EPS := 1e-6
 
@@ -339,7 +348,7 @@ func _ray_span(
 	var left := _bisect_x(space, far, z_land, x_centre, float(far["x_min"]) - 1.0)
 	var right := _bisect_x(space, far, z_land, x_centre, float(far["x_max"]) + 1.0)
 
-	return {
+	var row := {
 		"id": id,
 		"span": span,
 		"drop": box_span["drop"],
@@ -354,6 +363,10 @@ func _ray_span(
 		"void_punished": box_span["void_punished"],
 		"marker_break_before": box_span["marker_break_before"],
 	}
+	for key in BARRIER_KEYS:
+		if box_span.has(key):
+			row[key] = box_span[key]
+	return row
 
 
 ## The E6 rule, live: a chasm's opening is confirmed by walking every lane's aligned range with
@@ -855,8 +868,9 @@ func _spans(
 		if near_floor != "" and near_floor == _floor_of(str(far["name"]), floors_map):
 			continue
 
-		spans.append({
-			"id": "%s>%s" % [str(near["name"]), str(far["name"])],
+		var id := "%s>%s" % [str(near["name"]), str(far["name"])]
+		var span := {
+			"id": id,
 			"span": length,
 			# Collector sign convention, consumed by `level_kick_span_ok`: POSITIVE = descending.
 			# Sloped endpoints feed their AABB `top` here — a documented approximation (T8a design
@@ -875,8 +889,236 @@ func _spans(
 			"z_to": z_to,
 			"void_punished": _void_between(near, far, boxes),
 			"marker_break_before": _marker_between(marker_zs, near, far),
-		})
+		}
+		var decl := declarations().get(id, {}) as Dictionary
+		if str(decl.get("decl", "")) == CourseSweep.BARRIER_VERB:
+			span.merge(_barrier_shape(near, far, span, boxes))
+		spans.append(span)
 	return spans
+
+
+## What stands around a barrier that its lengths don't show (#26), for `CourseSweep` to judge.
+## A ramp is before it on an earlier leg, or on this one with some part short of the far lip: one in
+## the gap or alongside it counts too, and one ridden after it on the lap doesn't.
+func _barrier_shape(
+	near: Dictionary, far: Dictionary, span: Dictionary, boxes: Array[Dictionary]
+) -> Dictionary:
+	var ramps: Array[String] = []
+	for row in boxes:
+		if str(row["role"]) != ROLE_RAMP:
+			continue
+		var on := _legs_of(row)
+		var earlier := on.any(func(leg: int) -> bool: return leg < _leg_index)
+		var short := float(row["z_max"]) > float(span["z_to"]) + CourseLaw.EPS
+		if earlier or (on.has(_leg_index) and short):
+			ramps.append(str(row["name"]))
+	return {
+		"ramps_before": ramps,
+		"blocks_before": _blocks_before(near, _far_floors(far, span, boxes), span, boxes),
+	}
+
+
+## The floors that make up the far edge: the one the span ends on, and every other that a rider could
+## come down on and jump across from, however far behind it, under it or aside: how far a rider gets
+## is `_blocks_before`'s to say. Its front is past the near lip, and at most `EDGE_DEPTH` before the
+## span's own. A floor outside that, or two jumps away, is a block there: the same finding, named the
+## other way round.
+func _far_floors(
+	far: Dictionary, span: Dictionary, boxes: Array[Dictionary]
+) -> Array[Dictionary]:
+	var foremost := minf(float(far["z_max"]) + EDGE_DEPTH, float(span["z_from"]) - CourseLaw.EPS)
+	return boxes.filter(func(row: Dictionary) -> bool:
+		return float(row["z_max"]) <= foremost and _can_hop(row, far))
+
+
+## Everything a rider can get onto before the far edge that makes the crossing easier than the span
+## says, each by its best jump: `height` is what it adds to the drop and `setback` to the gap,
+## measured straight across to the floor of the far edge it is `onto`. The near floor is one of
+## them where any part of that edge is easier to reach than the lip on the span's own line.
+##
+## They start from the near floor and from anywhere on the line before it, at the line's own height,
+## so a higher floor the route comes down from is theirs already. From there they hop, face to
+## face, as far and as high as a jump at the end of a run-up carries them (`barrier_holds`), at full
+## speed each time and with nothing in the way, so a block too many is read rather than one too few.
+## `CourseLaw.barrier_holds` lists what isn't read.
+func _blocks_before(
+	near: Dictionary, floors: Array[Dictionary], span: Dictionary, boxes: Array[Dictionary]
+) -> Array[Dictionary]:
+	var body := _capsule_diameter()
+	var waiting: Array[Dictionary] = []
+	for row in boxes:
+		if not floors.has(row):
+			waiting.append_array(_footing(row))
+
+	var gap := float(span["span"])
+	var drop := float(span["barrier_drop"])
+	var plain := CourseLaw.barrier_speed(gap, drop, body)
+	var slowest := {}
+	var blocks := {}
+	var ground := _line_before(float(span["z_from"]))
+	ground.append_array(_footing(near))
+	while not ground.is_empty():
+		var from: Dictionary = ground.pop_back()
+		var out_of_reach: Array[Dictionary] = []
+		for patch in waiting:
+			if _hop_reaches(from, patch, body):
+				ground.append(patch)
+			else:
+				out_of_reach.append(patch)
+		waiting = out_of_reach
+		if not from.has("name"):
+			continue
+		var from_name := str(from["name"])
+		for floor_row in floors:
+			for onto in _footing(floor_row):
+				var far_gap := _apart(from, onto)
+				var far_drop := float(from["high"]) - float(onto["low"])
+				var speed := CourseLaw.barrier_speed(far_gap, far_drop, body)
+				if speed < minf(plain, slowest.get(from_name, INF)) - CourseLaw.EPS:
+					slowest[from_name] = speed
+					blocks[from_name] = {
+						"name": from_name, "onto": floor_row["name"],
+						"height": far_drop - drop, "setback": far_gap - gap,
+					}
+	var rows: Array[Dictionary] = []
+	rows.assign(blocks.values())
+	return rows
+
+
+func _can_hop(from: Dictionary, onto: Dictionary) -> bool:
+	var body := _capsule_diameter()
+	return _footing(from).any(func(a: Dictionary) -> bool:
+		return _footing(onto).any(func(b: Dictionary) -> bool: return _hop_reaches(a, b, body)))
+
+
+## Whether a jump at the end of a run-up carries a rider from one patch of footing to another. The
+## first test is the second one without the distance, and spares most pairs from it.
+func _hop_reaches(from: Dictionary, onto: Dictionary, body: float) -> bool:
+	var drop := float(from["high"]) - float(onto["low"])
+	if drop < -CourseLaw.climb_reach(body):
+		return false
+	return not CourseLaw.barrier_holds(_apart(from, onto), drop, body)
+
+
+## Where a rider can stand on the box: every face within the floor limit of level, whichever of the
+## six it is, and every edge that points up as near as that, since the round underside of the body
+## lands on those too (a corner that points up is the end of such an edge). Each is cut into patches
+## `FOOTING_STEP` high at most: `points` in plan, `low` and `high`. Nowhere on a wall or a ceiling.
+## Kept on the row once worked out.
+func _footing(row: Dictionary) -> Array[Dictionary]:
+	if row.has("footing"):
+		return row["footing"]
+	var patches: Array[Dictionary] = []
+	row["footing"] = patches
+	if _is_wall(row) or str(row["role"]) == ROLE_CEILING:
+		return patches
+	var basis := row["basis"] as Basis
+	var half := (row["size"] as Vector3) * 0.5
+	var center := Vector3(
+		(float(row["x_min"]) + float(row["x_max"])) * 0.5,
+		(float(row["top"]) + float(row["bottom"])) * 0.5,
+		(float(row["z_min"]) + float(row["z_max"])) * 0.5,
+	)
+	var up := Vector3(basis.x.y, basis.y.y, basis.z.y)
+	for pinned: Array in [[0], [1], [2], [0, 1], [1, 2], [0, 2]]:
+		var corner := half
+		var steepness := 0.0
+		var points_up := true
+		for axis: int in pinned:
+			points_up = points_up and absf(up[axis]) > CourseLaw.EPS
+			steepness += up[axis] * up[axis]
+			corner[axis] = half[axis] * signf(up[axis])
+		if not points_up or sqrt(steepness) < cos(deg_to_rad(CourseLaw.RAMP_MIN_DEG)):
+			continue
+		var outline: Array[Vector3] = [corner]
+		for axis in 3:
+			if pinned.has(axis):
+				continue
+			var across := outline.duplicate()
+			across.reverse()
+			for point: Vector3 in across:
+				point[axis] = -point[axis]
+				outline.append(point)
+		var face := PackedVector3Array()
+		for point in outline:
+			face.append(center + basis * point)
+		patches.append_array(_patches(face, str(row["name"])))
+	return patches
+
+
+static func _patches(face: PackedVector3Array, box_name: String) -> Array[Dictionary]:
+	var bottom := INF
+	var top := -INF
+	for point in face:
+		bottom = minf(bottom, point.y)
+		top = maxf(top, point.y)
+	var patches: Array[Dictionary] = []
+	var count := maxi(ceili((top - bottom - CourseLaw.EPS) / FOOTING_STEP), 1)
+	for i in count:
+		var low := lerpf(bottom, top, float(i) / count)
+		var high := lerpf(bottom, top, float(i + 1) / count)
+		var cut := _cut_at(_cut_at(face, low, 1.0), high, -1.0) if count > 1 else face
+		var points := PackedVector2Array()
+		for point in cut:
+			points.append(Vector2(point.x, point.z))
+		patches.append({"name": box_name, "points": points, "low": low, "high": high})
+	return patches
+
+
+## The part of a flat outline above `height`, or below it with `side` −1.
+static func _cut_at(outline: PackedVector3Array, height: float, side: float) -> PackedVector3Array:
+	var kept := PackedVector3Array()
+	for i in outline.size():
+		var a := outline[i]
+		var b := outline[(i + 1) % outline.size()]
+		if (a.y - height) * side >= -CourseLaw.EPS:
+			kept.append(a)
+		if (a.y - height) * (b.y - height) < 0.0:
+			kept.append(a.lerp(b, (height - a.y) / (b.y - a.y)))
+	return kept
+
+
+## The metres between two patches in plan, 0 where they meet.
+static func _apart(a: Dictionary, b: Dictionary) -> float:
+	var from := a["points"] as PackedVector2Array
+	var to := b["points"] as PackedVector2Array
+	if from.size() > 2 and Geometry2D.is_point_in_polygon(to[0], from):
+		return 0.0
+	if to.size() > 2 and Geometry2D.is_point_in_polygon(from[0], to):
+		return 0.0
+	var nearest := INF
+	for i in from.size():
+		for j in to.size():
+			var pair := Geometry2D.get_closest_points_between_segments(
+				from[i], from[(i + 1) % from.size()], to[j], to[(j + 1) % to.size()]
+			)
+			nearest = minf(nearest, pair[0].distance_to(pair[1]))
+	return nearest
+
+
+## The course line up to this leg's `lip`, as patches of footing at most `LINE_STEP` long.
+func _line_before(lip: float) -> Array[Dictionary]:
+	var pieces: Array[Dictionary] = []
+	var offset := 0.0
+	for i in _line.size() - 1:
+		var length := _line[i].distance_to(_line[i + 1])
+		var count := maxi(ceili(length / LINE_STEP), 1)
+		var on_leg := offset + length * 0.5 > float(_leg["from"])
+		if offset + length * 0.5 > float(_leg["to"]):
+			break
+		offset += length
+		for j in count:
+			var a := _line[i].lerp(_line[i + 1], float(j) / count)
+			var b := _line[i].lerp(_line[i + 1], float(j + 1) / count)
+			var at := CourseLegs.frame_xz(_leg, a.x, a.z)
+			var to := CourseLegs.frame_xz(_leg, b.x, b.z)
+			if on_leg and maxf(at[1], to[1]) < lip:
+				continue
+			pieces.append({
+				"points": PackedVector2Array([Vector2(at[0], at[1]), Vector2(to[0], to[1])]),
+				"low": minf(a.y, b.y), "high": maxf(a.y, b.y),
+			})
+	return pieces
 
 
 ## The handoff rule (T8a design part 1). Walking candidates ahead in z_max-descending order,

@@ -766,7 +766,7 @@ func _assert_findings(course: Course, expected: Array[String]) -> void:
 ## The two chasm crossings run along x in the world; each is −z only in its own leg's frame.
 const CROSSING_LEGS := {"WorktopR0_1>WorktopL1_4": 1, "WorktopL1_4>WorktopR1_1": 3}
 
-## What the audit reports on the look lab. No gate on the room (it is no course): the ten keys pin
+## What the audit reports on the look lab. No gate on the room (it is no course): these keys pin
 ## that the laws still report on a turned route, each in its own leg's frame.
 const LOOK_FINDINGS: Array[String] = [
 	# User ruling (#23): baselined as a tooling false positive, and it stays one (#25). Each
@@ -791,6 +791,15 @@ const LOOK_FINDINGS: Array[String] = [
 	"barrier_reach:WorktopR0_1>WorktopR1_1",
 	"barrier_reach:WorktopR1_0>WorktopR2_0",
 	"barrier_reach:WorktopR1_1>WorktopR2_1",
+	# #26: the four right-run gaps, crossed from what riders can get onto first. For all four that
+	# is `WallL_3`, the low wall under the window, and the left run's worktops, a hop across the
+	# room. For the two into `WorktopR2_*` it is also the microwave and the near worktops
+	# themselves: the left run's next worktop is nearer to those than the one the span ends on.
+	# The two left-run gaps have none: nothing makes them shorter than they are.
+	"barrier_block:WorktopR0_0>WorktopR1_0",
+	"barrier_block:WorktopR0_1>WorktopR1_1",
+	"barrier_block:WorktopR1_0>WorktopR2_0",
+	"barrier_block:WorktopR1_1>WorktopR2_1",
 	# Director ruling (#26): real edge at loop 5 on the 10× kitchen's −x leg (an eroding strip
 	# under the marker's tangent offsets); 10× kitchen retired in step 3, the 100× builder keeps
 	# marker floors non-eroding. Marker 2 (x −4.5) stands on the −x leg, so its offsets run along

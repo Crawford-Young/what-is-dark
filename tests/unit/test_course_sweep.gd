@@ -110,9 +110,19 @@ func test_a_bare_run_span_past_flat_reach_fails() -> void:
 	assert_eq(_laws(CourseSweep.sweep(survey, decls)), ["bare_run_reach"] as Array[String])
 
 
+## A barrier's row with no ramp and no block before it.
+func _barrier(span: float, barrier_drop: float, overrides := {}) -> Dictionary:
+	var row := {
+		"id": "A>B", "span": span, "landing_width": 12.0, "barrier_drop": barrier_drop,
+		"ramps_before": [], "blocks_before": [],
+	}
+	row.merge(overrides, true)
+	return row
+
+
 func test_a_barrier_inside_flat_reach_fails() -> void:
 	var survey := _survey({
-		"spans": [{"id": "A>B", "span": 8.0, "landing_width": 12.0, "barrier_drop": 0.0}]
+		"spans": [_barrier(8.0, 0.0)]
 	})
 	var decls := {"A>B": {"decl": "barrier"}}
 	assert_eq(_laws(CourseSweep.sweep(survey, decls)), ["barrier_reach"] as Array[String])
@@ -122,7 +132,7 @@ func test_a_barrier_inside_flat_reach_fails() -> void:
 ## the ruling needs: the gap, its drop, the speed that crosses it and the speed a run-up builds.
 func test_a_barrier_past_flat_reach_but_inside_the_run_ups_reach_fails() -> void:
 	var survey := _survey({
-		"spans": [{"id": "A>B", "span": 50.0, "landing_width": 12.0, "barrier_drop": 1.5}]
+		"spans": [_barrier(50.0, 1.5)]
 	})
 	var findings := CourseSweep.sweep(survey, {"A>B": {"decl": "barrier"}})
 	assert_eq(_laws(findings), ["barrier_reach"] as Array[String])
@@ -136,7 +146,7 @@ func test_a_barrier_past_flat_reach_but_inside_the_run_ups_reach_fails() -> void
 ## The drop is read off the span: the kitchen's 76 m holds over its 4 m drop, and the same gap over
 ## a deeper one is crossed.
 func test_the_same_barrier_over_a_deeper_drop_fails() -> void:
-	var span := {"id": "A>B", "span": 76.0, "landing_width": 12.0, "barrier_drop": 4.0}
+	var span := _barrier(76.0, 4.0)
 	var decls := {"A>B": {"decl": "barrier"}}
 	assert_eq(CourseSweep.sweep(_survey({"spans": [span]}), decls), [] as Array[Dictionary])
 	span["barrier_drop"] = 8.0
@@ -147,9 +157,7 @@ func test_the_same_barrier_over_a_deeper_drop_fails() -> void:
 ## The rider's highest take-off is what the law reads: a span whose lips lie level is still crossed
 ## off a near floor that stands 4 m over its own lip, whatever its `drop` says.
 func test_a_barrier_is_judged_from_the_near_floors_top() -> void:
-	var span := {
-		"id": "A>B", "span": 60.0, "landing_width": 12.0, "drop": 0.0, "barrier_drop": 0.0
-	}
+	var span := _barrier(60.0, 0.0, {"drop": 0.0})
 	var decls := {"A>B": {"decl": "barrier"}}
 	assert_eq(CourseSweep.sweep(_survey({"spans": [span]}), decls), [] as Array[Dictionary])
 	span["barrier_drop"] = 4.0
@@ -159,7 +167,7 @@ func test_a_barrier_is_judged_from_the_near_floors_top() -> void:
 
 ## The body is the surveyed player's, not a number of the law's own.
 func test_a_barrier_is_judged_with_the_surveyed_body() -> void:
-	var spans := [{"id": "A>B", "span": 76.0, "landing_width": 12.0, "barrier_drop": 4.0}]
+	var spans := [_barrier(76.0, 4.0)]
 	var decls := {"A>B": {"decl": "barrier"}}
 	var wide := _survey({"spans": spans, "capsule_diameter": 2.0})
 	assert_eq(_laws(CourseSweep.sweep(wide, decls)), ["barrier_reach"] as Array[String])
@@ -169,10 +177,64 @@ func test_a_barrier_is_judged_with_the_surveyed_body() -> void:
 ## and compound laws have nothing to judge — a narrow far strip is not a trap there.
 func test_a_barrier_past_reach_is_silent_even_onto_a_narrow_strip() -> void:
 	var survey := _survey({
-		"spans": [{"id": "A>B", "span": 60.0, "landing_width": 0.5, "barrier_drop": 0.0}]
+		"spans": [_barrier(60.0, 0.0, {"landing_width": 0.5})]
 	})
 	var decls := {"A>B": {"decl": "barrier"}}
 	assert_eq(CourseSweep.sweep(survey, decls).size(), 0)
+
+
+func _sweep_barrier(overrides: Dictionary) -> Array[Dictionary]:
+	var survey := _survey({"spans": [_barrier(76.0, 4.0, overrides)]})
+	return CourseSweep.sweep(survey, {"A>B": {"decl": "barrier"}})
+
+
+## #26: no width answers a surf ramp before the barrier, so each one is named.
+func test_a_barrier_after_a_surf_ramp_fails_and_names_it() -> void:
+	var findings := _sweep_barrier({"ramps_before": ["RampA", "RampB"]})
+	assert_eq(_laws(findings), ["barrier_ramp"] as Array[String])
+	assert_eq(_sev(findings, "barrier_ramp"), "FAIL")
+	assert_string_contains(str(findings[0]["detail"]), "RampA, RampB")
+
+
+## #26: a jump from on top of a block is judged by the barrier's own law, over the block's distance
+## and height on top of the gap's. A run-up reaches 80.70 m from 1.8 m up over the 4 m drop, and
+## 75.79 m from 0.2 m up: [height, setback, fails].
+func test_a_barrier_is_judged_from_the_blocks_before_it() -> void:
+	for case: Array in [
+		[1.8, 4.6, true], [1.8, 4.8, false],
+		[0.3, 0.0, true], [0.2, 0.0, false],
+		[0.0, -0.8, false], [0.0, -0.9, true],
+		[-1.0, -4.2, false], [-1.0, -4.5, true],
+	]:
+		var block := {"name": "Bin", "onto": "B", "height": case[0], "setback": case[1]}
+		var findings := _sweep_barrier({"blocks_before": [block]})
+		var want: Array = ["barrier_block"] if case[2] else []
+		assert_eq(_laws(findings), want as Array[String], str(case))
+
+
+## One finding a barrier: it names every block that beats it, in order, and no other, with the
+## figures of the one that takes the least speed.
+func test_a_barrier_names_the_blocks_that_beat_it() -> void:
+	var findings := _sweep_barrier({"blocks_before": [
+		{"name": "Low", "onto": "B", "height": 0.2, "setback": 0.0},
+		{"name": "Bin", "onto": "B", "height": 1.8, "setback": 1.0},
+		{"name": "Tin", "onto": "C", "height": 3.0, "setback": 2.0},
+	]})
+	assert_eq(_laws(findings), ["barrier_block"] as Array[String])
+	assert_eq(_sev(findings, "barrier_block"), "FAIL")
+	var detail := str(findings[0]["detail"])
+	assert_string_contains(detail, "Bin, Tin")
+	assert_false(detail.contains("Low"), detail)
+	assert_string_contains(detail, "Tin to C is 78.00 m with a 7.00 m drop")
+	# The span ends on B, so the finding says what C has to do with it.
+	assert_string_contains(detail, "C is part of the same far edge as B")
+	assert_string_contains(detail, "%.2f m/s" % CourseLaw.barrier_speed(78.0, 7.0, CAPSULE))
+	assert_string_contains(detail, "%.2f m/s" % CourseLaw.run_up_speed())
+	# From high enough, the fall alone is long enough to cross.
+	var near_by := {"name": "Bin", "onto": "B", "height": 9.0, "setback": -75.9}
+	detail = str(_sweep_barrier({"blocks_before": [near_by]})[0]["detail"])
+	assert_string_contains(detail, "takes no speed at all")
+	assert_false(detail.contains("far edge"), detail)
 
 
 func test_a_carried_span_beyond_its_declared_entry_speed_fails() -> void:
@@ -816,7 +878,7 @@ func test_a_barrier_is_not_a_link_in_the_precision_chain() -> void:
 	var spans := _chain_spans(4, -1)
 	var decls := _chain_decls(spans)
 	spans[2]["span"] = 60.0
-	spans[2]["barrier_drop"] = 0.0
+	spans[2].merge(_barrier(0.0, 0.0))
 	decls[spans[2]["id"]] = {"decl": "barrier"}
 	var laws := _laws(CourseSweep.sweep(_survey({"spans": spans}), decls))
 	assert_false(laws.has("precision_chain"), "two, a barrier, then one — no run of four")
