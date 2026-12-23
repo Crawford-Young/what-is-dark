@@ -190,6 +190,34 @@ func test_a_gone_detail_leaves_its_children_and_its_shadow_goes_with_it() -> voi
 		assert_ne(fringe.layers, 0, "the fringe at loop %d" % loop)
 
 
+## The renderer pairs a mesh with the lamps that reach it and can only undo that under the layers the
+## pair was made with, so the layers may change only while the mesh is hidden. Headless makes no
+## pairs: what goes wrong otherwise shows in `just shader-check`.
+func test_a_mesh_is_out_of_the_renderer_while_its_layers_change() -> void:
+	var zone := await _zone()
+	var rug := _art(zone, "Rug")
+	var shipped := rug.layers
+	var seen: Array = []
+	rug.visibility_changed.connect(func() -> void: seen.append([rug.visible, rug.layers]))
+	_at_loop(zone, 2)
+	assert_eq(seen, [], "nothing to change yet")
+	_at_loop(zone, 3)
+	assert_eq(seen, [[false, shipped], [true, 0]], "going")
+	_at_loop(zone, 5)
+	assert_eq(seen.size(), 2, "gone already")
+	_at_loop(zone, 0)
+	assert_eq(seen.slice(2), [[false, 0], [true, shipped]], "coming back")
+
+
+func test_a_mesh_that_ships_hidden_stays_hidden() -> void:
+	var zone := await _zone()
+	var rug := _art(zone, "Rug")
+	rug.hide()
+	for loop in [3, 0]:
+		_at_loop(zone, loop)
+		assert_false(rug.visible, "at loop %d" % loop)
+
+
 func test_every_object_carries_its_state_to_the_shader() -> void:
 	var zone := await _zone()
 	var spec := _spec()

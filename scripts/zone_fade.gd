@@ -103,9 +103,22 @@ func _apply_glare() -> void:
 func _apply_state(node: Dictionary, state: Dictionary) -> void:
 	for mesh: MeshInstance3D in _drawn.get(node["name"], []):
 		if _layers.has(mesh):
-			mesh.layers = 0 if state["hidden"] else _layers[mesh]
+			set_layers(mesh, 0 if state["hidden"] else _layers[mesh])
 		for key in PER_OBJECT:
 			mesh.set_instance_shader_parameter(key, state[key])
+
+
+## Changes a node's layers while it is hidden. The renderer pairs each mesh with the lamps that reach
+## it, and undoes a pair only while the two still share a layer (Godot 4.7.1, `renderer_scene_cull.cpp`
+## `_instance_unpair`). Layers changed on a drawn mesh leave the pair behind when the lamp is freed:
+## engine errors, and a crash if the mesh is touched after that. Hiding it undoes its pairs first.
+static func set_layers(node: VisualInstance3D, layers: int) -> void:
+	if node.layers == layers:
+		return
+	var shown := node.visible
+	node.hide()
+	node.layers = layers
+	node.visible = shown
 
 
 func _set_uniforms(material_name: String, uniforms: Dictionary) -> void:

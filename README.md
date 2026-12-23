@@ -73,7 +73,7 @@ The shipped course is audited against its own declared intent. `just audit` inst
 - `just kitchen-look` — run the look lab: the dressed 10× kitchen, kept to grade the materials against Blender, not a place in the game
 - `just export-course` — rebuild every Blender place from its builder and export its glb + sidecar (needs Blender; see the pipeline section of `CLAUDE.md`)
 - `just audit [course]` — course-law audit of `slice` (the default) or `kitchen`: walk the live course against its declared intent (see the harness section above)
-- `just shader-check` — the course shaders: the per-loop fade against values worked out by Blender, bounce and glass against values worked out by hand, and that no hole opens where a rider can stand (needs a display; `xvfb-run -a just shader-check` without one)
+- `just shader-check` — the course shaders: the per-loop fade against values worked out by Blender, bounce and glass against values worked out by hand, that no hole opens where a rider can stand, and that leaving a lit place raises no engine error (needs a display; `xvfb-run -a just shader-check` without one)
 - `just export-rides` — build the rides download (above) for Windows into `build/`
 - `just launch` — 600-frame headless launch smoke, fails on any error or warning (the same gate CI runs)
 - `just import` — import assets headlessly (after adding new assets, or after any `.tscn` edit)
