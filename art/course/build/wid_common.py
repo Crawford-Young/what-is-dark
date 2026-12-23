@@ -12,8 +12,9 @@ The fade is visual only (places.md, "The fade, every loop"):
     a place's dominant lights roll 1.0 and never die, so plateau keeps one line of light;
   - from loop 2, walls and dressing open ragged holes onto the void (wid_holes);
   - objects with `solid` = 1 (the surfaces you ride: floors, ride walls, ramps) never
-    dissolve, open holes or darken with the desat. A surface you can stand on is never
-    invisible, and the v2 export refuses a box a rider can use that is not solid;
+    dissolve, open holes or darken with the desat; the v2 export refuses a ridden box that is
+    not solid. A no-ride prop that is not solid opens all over here; Godot keeps its upward
+    faces whole, because a rider can stand on them;
   - dominant lamps (and their panels) brighten per loop by DOMINANT_GAIN while the scene's
     exposure lifts by EXPOSURE_LIFT: the void stays black, the ridden line stays lit.
 
