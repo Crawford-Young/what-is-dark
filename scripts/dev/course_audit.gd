@@ -954,38 +954,82 @@ func _lip_height(row: Dictionary, x: float, toward_min: bool) -> float:
 	return surface_y_at(row, _face_edge_z(row, x, toward_min), x)
 
 
-## Whether a rider dropping from `near` to `far` meets `floor_row` first: at the x the span is
-## measured at, its face lies between the two lips, its top no lower than the landing, and either
-## its top is within a jump (`JUMP_APEX`) of the launch lip or its underside within the rider's own
-## height of it. The underside is held to standing height, not to a jump's: whoever runs straight
-## off passes under anything higher, and a jump that meets it still falls into the gap, so it is
-## overhead. Any leg's floor counts, wherever it sorts. One that touches the launch lip from beyond
-## is in the way; one that ends at either lip is not.
+## Whether a rider dropping from `near` to `far` meets `floor_row` first. The box is cut along the
+## line the span is measured on, and only the part of the cut over the gap counts, so a corner
+## behind the lip or off the line never does. That part blocks when it reaches up to the landing and
+## either its underside is within the rider's own height of the launch lip, or the top face there
+## comes within a jump (`JUMP_APEX`) of it. The underside is held to standing height, not to a
+## jump's: whoever runs straight off passes under anything higher, and a jump that meets it still
+## falls into the gap, so it is overhead. Any leg's floor counts, wherever it sorts and however far
+## out it stands. One that touches the launch lip from beyond is in the way; one that ends at either
+## lip is not.
 func _blocks_drop(near: Dictionary, far: Dictionary, floor_row: Dictionary) -> bool:
 	if floor_row["name"] == near["name"] or floor_row["name"] == far["name"]:
 		return false
 	var x := _span_probe_x(near, far)
-	if not _on_face(floor_row, x):
-		return false
 	var lip := _face_edge_z(near, x, true)
 	var landing := _face_edge_z(far, x, false)
-	var from := minf(lip, _face_edge_z(floor_row, x, false))
-	var to := maxf(landing, _face_edge_z(floor_row, x, true))
-	if from - to <= CourseLaw.EPS:
-		return false
-	var a := surface_y_at(floor_row, from, x)
-	var b := surface_y_at(floor_row, to, x)
-	if maxf(a, b) < surface_y_at(far, landing, x) - CourseLaw.EPS:
+	var solid := _solid_over(floor_row, x, landing, lip)
+	if solid.is_empty() or solid[1] < surface_y_at(far, landing, x) - CourseLaw.EPS:
 		return false
 	var launch := surface_y_at(near, lip, x)
-	if minf(a, b) <= launch + CourseLaw.JUMP_APEX + CourseLaw.EPS:
+	if solid[0] <= launch + _capsule_height() + CourseLaw.EPS:
 		return true
-	# The bottom face's plane under the top's lower end. On a tilted box that plane runs on past the
-	# lowest corner, so the box's own bottom bounds it.
-	var up: Vector3 = (floor_row["basis"] as Basis).y.normalized()
-	var depth := (floor_row["size"] as Vector3).y / up.y
-	var underside := maxf(minf(a, b) - depth, float(floor_row["bottom"]))
-	return underside <= launch + _capsule_height() + CourseLaw.EPS
+	var from := minf(lip, _face_edge_z(floor_row, x, false))
+	var to := maxf(landing, _face_edge_z(floor_row, x, true))
+	var low := minf(surface_y_at(floor_row, from, x), surface_y_at(floor_row, to, x))
+	return low <= launch + CourseLaw.JUMP_APEX + CourseLaw.EPS
+
+
+## [lowest, highest] point of the box's solid at `x`, over z from `to` up to `from`; empty where it
+## has none, or no more than `EPS` of z. The box meets the plane at `x` in a convex outline, whose
+## corners lie on the box's edges, so its extremes over the range are at those corners or where a
+## line between two of them crosses an end of the range. A line along the box's very side is read
+## `EPS` inside it.
+func _solid_over(row: Dictionary, x: float, to: float, from: float) -> PackedFloat64Array:
+	if x < float(row["x_min"]) - CourseLaw.EPS or x > float(row["x_max"]) + CourseLaw.EPS:
+		return []
+	var at := clampf(x, float(row["x_min"]) + CourseLaw.EPS, float(row["x_max"]) - CourseLaw.EPS)
+	var basis := (row["basis"] as Basis).orthonormalized()
+	var half := (row["size"] as Vector3) * 0.5
+	var center := Vector3(
+		(float(row["x_min"]) + float(row["x_max"])) * 0.5,
+		(float(row["top"]) + float(row["bottom"])) * 0.5,
+		(float(row["z_min"]) + float(row["z_max"])) * 0.5,
+	)
+	var outline: Array[Vector2] = []
+	for i in 8:
+		var a := center + basis * (half * _corner_sign(i))
+		for axis in 3:
+			if i & (1 << axis):
+				continue
+			var b := center + basis * (half * _corner_sign(i | (1 << axis)))
+			if (a.x < at) != (b.x < at):
+				var cut := a.lerp(b, (at - a.x) / (b.x - a.x))
+				outline.append(Vector2(cut.z, cut.y))
+	var found := PackedVector2Array()
+	for i in outline.size():
+		if outline[i].x >= to and outline[i].x <= from:
+			found.append(outline[i])
+		for j in i:
+			for end: float in [to, from]:
+				var span := outline[j].x - outline[i].x
+				if (outline[i].x - end) * (outline[j].x - end) < 0.0:
+					found.append(outline[i].lerp(outline[j], (end - outline[i].x) / span))
+	if found.is_empty():
+		return []
+	var low := found[0]
+	var high := found[0]
+	for point in found:
+		low = low.min(point)
+		high = high.max(point)
+	if high.x - low.x <= CourseLaw.EPS:
+		return []
+	return [low.y, high.y]
+
+
+static func _corner_sign(i: int) -> Vector3:
+	return Vector3(1.0 if i & 1 else -1.0, 1.0 if i & 2 else -1.0, 1.0 if i & 4 else -1.0)
 
 
 ## Face heights are linear in x at fixed z, so the interval over the x overlap is spanned by
@@ -1019,7 +1063,7 @@ func _faces_meet(near: Dictionary, far: Dictionary) -> bool:
 
 ## The top face's height at a footprint point, on the face plane however slight the tilt: 2.5
 ## degrees over 30 m puts the box's top 1.3 m over the low lip. Both coordinates are clamped into
-## the footprint so an edge query never extrapolates past the face. The x term is a deliberate
+## the footprint so an edge query never extrapolates past the box. The x term is a deliberate
 ## extension of the design's z-only signature: the shipped surf ramps carry compound rotations, and
 ## on a rolled face the height varies across x by metres — a z-only read misses the probe point by
 ## up to the half-width.
