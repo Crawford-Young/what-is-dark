@@ -1098,6 +1098,17 @@ func test_a_floor_in_the_gap_blocks_the_drop() -> void:
 			{"J_A": LAUNCH, "J_N": [AHEAD, Vector2(-45, -35), 65.0, Vector3.ZERO, 3.3]},
 		"an underside falling to 1.55 m over the lip":
 			{"J_A": LAUNCH, "J_N": [AHEAD, Vector2(-45, -35), 65.0, Vector3(-5, 0, 0), 3.0]},
+		"a deck climbing out of the gap, its underside 1.71 m over the lip":
+			{"J_A": LAUNCH, "J_N": [AHEAD, Vector2(-45, -25), 64.804, Vector3(20, 0, 0), 3.0]},
+		"a floor whose side runs along the line":
+			{"J_A": LAUNCH, "J_N": [Vector2(2995, 3004.5), Vector2(-45, -35), 64.0, Vector3.ZERO, 8.0]},
+		"a floor climbing to the landing's height only as it reaches it":
+			{"J_A": LAUNCH, "J_N": [AHEAD, Vector2(-90, -20), -0.04, Vector3(5, 0, 0)]},
+		"only a rolled block's side on the line": {
+			"J_A": LAUNCH, "J_N": [Vector2(3004.5, 3024.5), Vector2(-45, -35), 60.0, Vector3(0, 0, -20), 8.0]
+		},
+		"only a tilted block's end over the gap":
+			{"J_A": LAUNCH, "J_N": [AHEAD, Vector2(-36, -16), 60.0, Vector3(-20, 0, 0), 8.0]},
 	}
 	for label: String in layouts:
 		var slabs: Dictionary = layouts[label]
@@ -1124,6 +1135,10 @@ func test_a_floor_out_of_the_way_never_blocks_the_drop() -> void:
 			[AHEAD, Vector2(-45, -35), 66.6, Vector3(-20, 0, 0), 3.0],
 		"a deck overhead that is low only behind the lip":
 			[AHEAD, Vector2(-45, 15), 63.0, Vector3(5, 0, 0)],
+		"a deck overhead that is low only past the landing":
+			[AHEAD, Vector2(-75, -35), 63.33, Vector3(-3.8, 0, 0), 0.4],
+		"a thick deck whose lowest corner is behind the lip, 2.85 m over it past the lip":
+			[AHEAD, Vector2(-35.29, -25.29), 66.0, Vector3(-20, 0, 0), 3.0],
 	}
 	for label: String in layouts:
 		var slabs := {
