@@ -45,18 +45,37 @@ func test_a_course_gets_laps() -> void:
 	assert_string_ends_with(lines[1], "Loops ridden: 0.")
 
 
-func test_every_ride_of_the_list_is_answered_or_says_it_is_not_yet() -> void:
-	for entry in RideEntries.all():
-		var id: String = entry["id"]
-		var said: bool = RideReport.NOT_YET in RideReport.lines(id + "_x.csv", _kitchen_ride(), null)
-		assert_eq(said, not RideReport.answers().has(id), id)
-		if not id.ends_with("-lab"):
-			assert_true(RideReport.answers().has(id), id)
+func test_every_ride_of_the_list_has_an_answer() -> void:
+	var listed := RideEntries.all().map(func(entry: Dictionary) -> String: return entry["id"])
+	var answered := RideReport.answers().keys()
+	listed.sort()
+	answered.sort()
+	assert_eq(answered, listed)
+
+
+## The caller builds the lab, and only for a recording that can be read.
+func test_a_lab_is_read_against_the_survey_it_is_given() -> void:
+	var asked: Array[String] = []
+	var survey := func(id: String) -> RideLab:
+		asked.append(id)
+		var lab := RideLab.new()
+		lab.stations["BLOCKS-3"] = Vector3.ZERO
+		return lab
+	var said := RideReport.lines("gate-lab_x.csv", "a,b\n1,2\n", null, survey)
+	assert_string_contains(said[1], "Not a ride recording this tool can read: it has no time_s, tick, x")
+	assert_eq(asked, [] as Array[String])
+	said = RideReport.lines("gate-lab_x.csv", _kitchen_ride(), null, survey)
+	assert_eq(said[1], "No answer: this lab has no start called \"\".")
+	var ride: Maker = Maker.new(RidePlace.new(), Vector3.ZERO)
+	ride.go(Vector3(0, 0, -5), 20.0, {"station": "BLOCKS-3"})
+	said = RideReport.lines("gate-lab_x.csv", ride.text(), null, survey)
+	assert_string_starts_with(said[1], "No try at the stepping blocks")
+	assert_eq(asked, ["gate-lab", "gate-lab"] as Array[String])
 
 
 func test_the_frames_are_answered_for_any_ride() -> void:
 	var frames := FRAMES + "0.016,16.0,,,unknown,,1x1,unknown,on\n"
-	var words := "\n".join(RideReport.lines("surf-lab_x.csv", _kitchen_ride(), frames))
+	var words := "\n".join(RideReport.lines("surf-lab_x.csv", _kitchen_ride(), frames, LabSurvey.of))
 	assert_string_contains(words, "Frames: ")
 	words = "\n".join(RideReport.lines("surf-lab_x_frames.csv", null, frames))
 	assert_string_contains(words, "The ride's own file is missing")
@@ -142,7 +161,10 @@ func test_the_program_ends_with_2_when_nothing_was_a_recording() -> void:
 	_store(folder.path_join("kitchen_semi.csv"), "tick;x\n1;2\n")
 	assert_eq(_report_on(folder), 2, "no recording among the files")
 	_store(folder.path_join("kitchen_x.csv"), _kitchen_ride())
-	assert_eq(_report_on(folder), 0, "one of them is")
+	_store(folder.path_join("surf-lab_x.csv"), _kitchen_ride())
+	var printed := []
+	assert_eq(_report_on(folder, printed), 0, "one of them is")
+	assert_string_contains(printed[0], "No answer: this lab has no start called", "the lab was built")
 	for file_name in DirAccess.get_files_at(folder):
 		DirAccess.remove_absolute(folder.path_join(file_name))
 	DirAccess.remove_absolute(folder)
@@ -154,11 +176,11 @@ func _store(path: String, text: String) -> void:
 	file.close()
 
 
-func _report_on(folder: String) -> int:
+func _report_on(folder: String, printed := []) -> int:
 	return OS.execute(OS.get_executable_path(), [
 		"--headless", "--path", ProjectSettings.globalize_path("res://"), "-s",
 		"scripts/dev/ride_report_cli.gd", "--", folder, folder,
-	])
+	], printed)
 
 
 ## A browser that has the file already saves a second one as "name (1).csv".

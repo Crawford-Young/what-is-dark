@@ -38,7 +38,8 @@ func _initialize() -> void:
 		var ride: Variant = _text(folder, pair["ride"])
 		var frames: Variant = _text(folder, pair["frames"])
 		found = found or RideReport.is_recording(ride) or RideReport.is_recording(frames)
-		print("\n".join(RideReport.lines(RideReport.named(pair) + ".csv", ride, frames)) + "\n")
+		var shown := RideReport.named(pair) + ".csv"
+		print("\n".join(RideReport.lines(shown, ride, frames, LabSurvey.of)) + "\n")
 	if not found:
 		_stop("no recording in %s" % path)
 		return

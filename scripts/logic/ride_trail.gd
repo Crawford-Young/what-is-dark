@@ -126,7 +126,7 @@ func _find_resets() -> void:
 			})
 		elif looped:
 			resets.append(_loop_end(i))
-		elif _is_moved(i) or _is_let_go(i):
+		elif is_moved(i) or _is_let_go(i):
 			resets.append(_ending(i))
 	var last := table.size - 1
 	if last < 0:
@@ -137,7 +137,8 @@ func _find_resets() -> void:
 		resets.append(_loop_end(table.size))
 
 
-func _is_moved(i: int) -> bool:
+## Is row `i` further from the row before it than their speed explains?
+func is_moved(i: int) -> bool:
 	var fastest := maxf(_velocity(i).length(), _velocity(i - 1).length())
 	return at(i).distance_to(at(i - 1)) > fastest * seconds(i - 1, i) + _JUMP_SLACK
 

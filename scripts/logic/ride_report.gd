@@ -3,7 +3,6 @@ extends RefCounted
 ## What a recording says about its ride, in sentences (issue #26). `scripts/dev/ride_report_cli.gd`
 ## reads the files; this picks the answers: the ride's own from `answers()`, then the frames'.
 
-const NOT_YET := "No answers for this ride yet."
 ## A file's name in its parts: the ride's own, `_frames` for its frames file, and the " (1)" a
 ## browser puts behind a second copy.
 const _NAME := "^(.*?)(_frames)?( ?\\(\\d+\\))?\\.csv$"
@@ -14,13 +13,18 @@ const NEEDED: Array[String] = [
 ]
 
 
-## Ride id → the answer to that ride's question, a call from its `RideTable` to its sentences. A
-## lab goes here with a script of its own; what it needs of the table it checks itself.
-static func answers() -> Dictionary:
+## Ride id → the answer to that ride's question, a call from its `RideTable` to its sentences. Every
+## ride of `RideEntries` has one; a lab's has a script of its own. `survey` builds a lab's scene to
+## read it, which no script here may do: from a ride's id to its `RideLab` (`LabSurvey.of`).
+static func answers(survey := Callable()) -> Dictionary:
 	return {
 		"kitchen": _course.bind("kitchen", RideKitchen.lines),
 		"kitchen-dressed": _course.bind("kitchen-dressed", RideLaps.lines),
 		"first-course": _course.bind("first-course", RideLaps.lines),
+		"pursuit-lab": _lab.bind("pursuit-lab", survey, RidePursuit.NEEDED, RidePursuit.lines),
+		"gate-lab": _lab.bind("gate-lab", survey, RideLab.NEEDED, RideGate.lines),
+		"obstacle-lab": _lab.bind("obstacle-lab", survey, RideLab.NEEDED, RideObstacle.lines),
+		"surf-lab": _lab.bind("surf-lab", survey, RideLab.NEEDED, RideSurf.lines),
 	}
 
 
@@ -76,14 +80,17 @@ static func is_recording(source: Variant) -> bool:
 
 
 ## The report on one ride. `ride` and `frames` are the two files' text, null for a missing file.
-static func lines(file_name: String, ride: Variant, frames: Variant) -> Array[String]:
+## A lab's ride needs the `survey`, see `answers()`.
+static func lines(
+	file_name: String, ride: Variant, frames: Variant, survey := Callable()
+) -> Array[String]:
 	var id := ride_id(file_name)
 	var table: RideTable = RideTable.parse(ride) if ride != null else null
 	var said: Array[String] = [_heading(id, file_name, table)]
 	if table == null:
 		said.append("The ride's own file is missing: only its frames are here.")
 	else:
-		said.append_array(_ride_lines(id, table))
+		said.append_array(_ride_lines(id, table, survey))
 	if frames == null:
 		said.append("No frames file beside this ride, so nothing on how smoothly it ran.")
 	else:
@@ -101,20 +108,35 @@ static func _heading(id: String, file_name: String, table: RideTable) -> String:
 	return ", ".join(parts) + ":"
 
 
-static func _ride_lines(id: String, table: RideTable) -> Array[String]:
+static func _ride_lines(id: String, table: RideTable, survey: Callable) -> Array[String]:
 	var said := table.problems.duplicate()
 	if table.size > 0 and table.in_order:
 		if id.is_empty():
 			said.append("Its name does not say which ride this is: it should start with the ride's id.")
-		elif not answers().has(id):
-			said.append(NOT_YET)
 		else:
-			said.append_array(answers()[id].call(table))
+			said.append_array(answers(survey)[id].call(table))
 	return said
 
 
 static func _course(table: RideTable, id: String, answer: Callable) -> Array[String]:
 	var lacking := table.missing(NEEDED)
 	if not lacking.is_empty():
-		return ["Not a ride recording this tool can read: it has no %s." % ", ".join(lacking)]
+		return _foreign(lacking)
 	return answer.call(RideTrail.new(table, RidePlace.for_ride(id)))
+
+
+static func _lab(
+	table: RideTable, id: String, survey: Callable, needed: Array, answer: Callable
+) -> Array[String]:
+	var lacking := table.missing(needed)
+	if not lacking.is_empty():
+		return _foreign(lacking)
+	var lab: RideLab = survey.call(id)
+	var start := lab.start_at(table, 0)
+	if not lab.stations.has(start):
+		return ["No answer: this lab has no start called \"%s\"." % start]
+	return answer.call(RideTrail.new(table, lab.place), lab)
+
+
+static func _foreign(lacking: Array[String]) -> Array[String]:
+	return ["Not a ride recording this tool can read: it has no %s." % ", ".join(lacking)]
