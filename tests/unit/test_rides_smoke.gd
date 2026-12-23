@@ -185,7 +185,7 @@ func test_neither_file_says_whose_computer_it_is() -> void:
 	for path: String in paths:
 		var text := FileAccess.get_file_as_string(path)
 		assert_gt(text.count("\n"), 5)
-		assert_eq(RidesCheck.found_in(text, personal), "", path)
+		assert_eq(RidesCheck.found_in(RidesCheck.values(RidesCheck.rows_of(path)), personal), "", path)
 		assert_false("/" in text or "\\" in text, "a file path in %s" % path)
 	assert_eq(RidesCheck.found_in("x C:\\Users\\Ada y", PackedStringArray(["ada"])), "ada")
 
