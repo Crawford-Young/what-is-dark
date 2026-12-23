@@ -376,6 +376,74 @@ func test_player_click_on_the_target_activates_a_blocks_gate() -> void:
 	assert_eq(gate.logic.state, GateLogic.State.OPENING)
 
 
+## How many of `points`, on the face of `body` that looks along `normal`, the player's camera
+## frames with a clear line. The face is checked too: a ray to a top above the eye hits the
+## block's own front, and that top is not seen.
+func _points_seen(player: Player, body: StaticBody3D, normal: Vector3, points: Array[Vector3]) -> int:
+	var camera := player.get_node("Head/Camera") as Camera3D
+	var eye := camera.global_position
+	var seen := 0
+	for point in points:
+		var query := PhysicsRayQueryParameters3D.create(eye, point + eye.direction_to(point) * 0.05)
+		query.exclude = [player.get_rid()]
+		var hit := player.get_world_3d().direct_space_state.intersect_ray(query)
+		if hit.is_empty() or hit["collider"] != body or hit["normal"].dot(normal) < 0.99:
+			continue
+		if camera.is_position_in_frustum(point):
+			seen += 1
+	return seen
+
+
+## Centre and four corners (0.05 m in) of the box face at `centre` spanned by half-extents u, v.
+func _face_points(centre: Vector3, u: Vector3, v: Vector3) -> Array[Vector3]:
+	var points: Array[Vector3] = [centre]
+	for corner in [u + v, u - v, v - u, -u - v]:
+		points.append(centre + corner)
+	return points
+
+
+func test_blocks_target_is_framed_and_unblocked_the_moment_the_line_reveals_it() -> void:
+	var lab: Node3D = load("res://scenes/gate_lab.tscn").instantiate()
+	add_child_autofree(lab)
+	var player: Player = lab.get_node("Player")
+	player.frozen = true
+	for label in BLOCK_LANES:
+		var s := _blocks_station(lab, label)
+		var gate: GateNode = s["gate"]
+		lab._station = lab.STATIONS.find(s)
+		player.teleport(Vector3(gate.position.x, 0.0, s["line_z"] - 0.1), s["face"])
+		await wait_physics_frames(3)
+		assert_true(gate.is_revealed(), "%s: the line reveals it" % label)
+		var target := gate.get_node("Target") as StaticBody3D
+		assert_true(target.is_visible_in_tree(), "%s: the Target is drawn" % label)
+		var half := gate.target_size / 2.0
+		var points := _face_points(target.global_position + Vector3(0.0, 0.0, half.z),
+			Vector3(half.x - 0.05, 0.0, 0.0), Vector3(0.0, half.y - 0.05, 0.0))
+		assert_eq(_points_seen(player, target, Vector3.BACK, points), 5,
+			"%s: Target points seen, eyes level" % label)
+
+
+func test_every_block_top_is_framed_and_unblocked_from_the_near_lip() -> void:
+	var lab: Node3D = load("res://scenes/gate_lab.tscn").instantiate()
+	add_child_autofree(lab)
+	var player: Player = lab.get_node("Player")
+	player.frozen = true
+	for label in BLOCK_LANES:
+		var gate: GateNode = _blocks_station(lab, label)["gate"]
+		gate.reveal()
+		gate.try_activate()
+		gate.logic.tick(GateLogic.ANIM_DURATION)
+		player.teleport(gate.global_position + Vector3(0.0, 0.0, 0.1), Vector3.FORWARD)
+		await wait_physics_frames(3)
+		var half := gate.block_size / 2.0
+		for i in gate.block_count:
+			var body := gate.get_node("Block%d" % i) as StaticBody3D
+			var points := _face_points(body.global_position + Vector3(0.0, half.y, 0.0),
+				Vector3(half.x - 0.05, 0.0, 0.0), Vector3(0.0, 0.0, half.z - 0.05))
+			assert_eq(_points_seen(player, body, Vector3.UP, points), 5,
+				"%s Block%d top points seen" % [label, i])
+
+
 func test_a_block_never_activates_the_gate() -> void:
 	var gate := _blocks_gate()
 	assert_false(gate.try_activate_from(gate.get_node("Block0")))
