@@ -163,14 +163,38 @@ the route stands under you. Three straight legs, Godot frame (the spawn's rug to
 
 **What the barrier takes.** Speed on open floor has no cap: circling in the air on the rug
 builds it for as long as a rider keeps turning, so 35.45 m/s (the harness's `TOP_SPEED`) is a
-measured run, not a limit. Jumping the gap without touching a door takes about **76 m/s** at the
-lip. A scripted rider circling for up to 15 s, with the void held off, left the lip at 60 m/s
-at best; perfect strafing for 15 s from a run gives 65 on paper. At plateau the void catches
-him long before that (30 m/s at best).
+measured run, not a limit. Any bound on it is a choice, and the audit's
+(`CourseLaw.barrier_holds`) is 15 s of perfect air strafing from that top speed, which the last
+lap's finish can carry in: **72.85 m/s** by the landing. The rug (40 × 162 m) is big enough to
+build all of it. Every barrier gets the same bound, even one with only small floors before it: a
+small floor does cap circling, but a rider hops from floor to floor without losing speed, so
+what he built earlier on the route still counts. By the law, which allows for the 4 m drop and
+the rider's body, jumping the gap without touching a door takes **73.69 m/s**, held from the lip
+to the landing. Strafing for 15 s doesn't give him that by then, so the barrier holds, with 0.9
+m of gap to spare. In scripted flights the slowest straight jump to cross left the lip at 74.45
+m/s; strafing over the gap gains speed on the way, and the slowest rider to cross like that left
+at 73.55. A scripted rider circling for up to 15 s, with the void held off, left the lip at 60
+m/s at best. At plateau the void catches him long before that (30 m/s at best).
 
-The measurement stops at 15 s of circling. On loop 0 there is no void on the start stretch
+Those 15 s end at the landing, so the flight is part of them. Read the other way, as 15 s before
+the lip and perfect strafing over the gap on top, the reach is 76.10 m on paper against the 76 m
+gap, though no scripted flight that left the lip at 72.85 to 73.45 m/s crossed it. Kicks off the
+doors on the run-up are not counted either: they start before the lip, and a rider on them is on
+the wall ride.
+
+The bound stops at 15 s of circling. On loop 0 there is no void on the start stretch
 (pursuit begins at 150 m, `VoidLogic.OPENING_END`), so nothing ends a longer circle there, and a
 rider who keeps at it past 15 s is not covered: he may reach the speed that clears the gap.
+
+The audit's barrier law covers one kind of run only: speed from air strafing alone, a jump from
+the near floor itself, level or falling toward its lip, nothing touched over the gap, and a
+level far floor whose lip is tagged `ride=False`. The rug and the floor past the gap are that
+shape. A barrier of any other shape can pass the audit and still be crossed, so fly it before
+trusting it. Shapes known to beat the law: a surf ramp on the route before it; a near floor that
+climbs to its lip; a block a rider can hop onto on the near floor, or a higher floor before it;
+a far floor that falls away from its lip (crossed from a tilt of 12°); a far lip a rider can
+wall-jump up. The audit reads a turned or rolled lip on one line only, and doesn't read the
+`ride=False` tag.
 
 **The turns.** The void reads progress along the line, so a rider must gain progress on every
 line he can stand on. At a square corner he doesn't: the whole detour outside it projects onto
@@ -202,14 +226,14 @@ across the chasm, worktop top at 9 m. Each run is a fixed back slab (|x| 4.0–9
 markers stand) and a front strip that erodes on x toward it, pinned at the seam. That makes
 the chasm **3.0 m at loop 0 and 7.5 m at plateau** (0.9 m a loop). Both crossings run
 straight across (z −24 and −34.5), so neither is ever longer than the chasm. Six gaps are
-**barriers**, built never to be crossed: a barrier must stay wider than the 26.8 m carried-speed
-reach (#26), and these (hob run 8.5 m and 12.5 m, the broken sink run 8.5 m; slab and strip
-each) are not — they were hopped at carried speed, so this room is a look lab. The 12.5 m one is
-crossed only by the cupboard-face wall ride off the microwave. Behind those three gaps the
-back wall is **open** from the floor to the cupboards' underside (each gap ±1.05 m), so no low
-wall ride crosses a barrier: a rider who flies in falls and resets. Markers stand 0 / 40.3 /
-56.3 m along the line, and the door at 89.6 m is the landing by the rack. The calendar hangs on
-the sink-side wall across the first crossing.
+**barriers**, built never to be crossed: a barrier must take more speed than a
+15 s run-up builds (#26), and these (hob run 8.5 m and 12.5 m, the broken sink run 8.5 m; slab
+and strip each) don't — they were hopped at carried speed, so this room is a look lab. The
+12.5 m one is crossed only by the cupboard-face wall ride off the microwave. Behind those three
+gaps the back wall is **open** from the floor to the cupboards' underside (each gap ±1.05 m),
+so no low wall ride crosses a barrier: a rider who flies in falls and resets. Markers stand 0 /
+40.3 / 56.3 m along the line, and the door at 89.6 m is the landing by the rack. The calendar
+hangs on the sink-side wall across the first crossing.
 
 ---
 

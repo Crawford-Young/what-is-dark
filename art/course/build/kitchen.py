@@ -13,9 +13,9 @@ The route is three straight legs joined by two 90 degree turns:
    loop 0, 7.5 m at plateau). Beside the counter the rug ends at a 76 m gap in the floor tiles, the
    barrier, crossed by riding the cupboard doors and wall jumping along them. The floor beyond sits
    4 m lower (the rug's thickness). Speed on open floor has no cap, so the barrier is a matter of
-   how much a rider can build on the rug: jumping it without the doors takes about 76 m/s off the
-   lip, and 15 s of perfect air strafing from a run gives 65. Turn left on that floor, round the
-   pedal bin.
+   how much a rider can build on the rug: by the audit's law jumping it without the doors takes
+   73.7 m/s, held to the landing, and 15 s of perfect air strafing from the top speed gives 72.8 by
+   then (0.9 m of gap to spare). Turn left on that floor, round the pedal bin.
 2. +x on the floor: a second crack, then a stair of stacked slabs (books, at dressing) up to the
    chair seat, 22 steps of 45/22 m, under the 2.51 m jump. Turn right on the seat, round
    the cereal box.

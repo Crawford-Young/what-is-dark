@@ -414,7 +414,9 @@ static func _sweep_verb(
 			findings.append_array(_sweep_transfer(survey, id, length, decl))
 
 		BARRIER_VERB:
-			if not CourseLaw.barrier_holds(length):
+			var drop := float(span_row["barrier_drop"])
+			var body := float(survey["capsule_diameter"])
+			if not CourseLaw.barrier_holds(length, drop, body):
 				findings.append(
 					_finding(
 						survey,
@@ -422,10 +424,14 @@ static func _sweep_verb(
 						id,
 						(
 							(
-								"%.2f m barrier is within the %.5f m carried-speed reach (airtime at "
-								+ "the %.2f m/s top speed) — it can be crossed"
+								"%.2f m barrier over a %.2f m drop takes %.2f m/s, "
+								+ "held to the landing, and a run-up builds %.2f m/s "
+								+ "by then — it can be crossed"
 							)
-							% [length, CourseLaw.BARRIER_REACH, CourseLaw.TOP_SPEED]
+							% [
+								length, drop, CourseLaw.barrier_speed(length, drop, body),
+								CourseLaw.run_up_speed()
+							]
 						)
 					)
 				)

@@ -343,6 +343,7 @@ func _ray_span(
 		"id": id,
 		"span": span,
 		"drop": box_span["drop"],
+		"barrier_drop": box_span["barrier_drop"],
 		"landing_width": absf(right - left),
 		# From this pass's OWN bisected lips (cold-review finding 3): the sweep runs over both
 		# surveys, and a ray row defaulting these to 0.0 would manufacture hundreds-of-metres
@@ -859,9 +860,13 @@ func _spans(
 			"span": length,
 			# Collector sign convention, consumed by `level_kick_span_ok`: POSITIVE = descending.
 			# Sloped endpoints feed their AABB `top` here — a documented approximation (T8a design
-			# part 1); the only law reading a collector drop is scoped to `bare_run`, which never
+			# part 1); the only law reading this `drop` is scoped to `bare_run`, which never
 			# legitimately launches onto a ramp face.
 			"drop": float(near["top"]) - float(far["top"]),
+			# For `barrier_holds` alone, same sign: from the near floor's highest corner, the best
+			# place to jump from, to the far LIP, which a rider has to clear. The far top would hide
+			# part of the drop wherever that face climbs away from its lip.
+			"barrier_drop": float(near["top"]) - _lip_height(far, probe_x, false),
 			"landing_width": (
 				_face_edge_x(far, _landing_z(far, z_to), false)
 				- _face_edge_x(far, _landing_z(far, z_to), true)

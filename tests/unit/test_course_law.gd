@@ -31,24 +31,70 @@ func test_bare_run_span_at_reach_passes_and_just_past_fails() -> void:
 	assert_false(CourseLaw.span_ok_bare_run(CourseLaw.FLAT_REACH + 0.01))
 
 
-## #26: the 10× kitchen's 8.5 m barriers cleared FLAT_REACH and were still hopped at 12-17 m/s,
-## so a barrier is sized against the measured top speed, not run speed.
+## #26: what a rider arrives with before a barrier's run-up starts.
 func test_top_speed_is_the_measured_35_45() -> void:
 	assert_eq(CourseLaw.TOP_SPEED, 35.45)
 
 
-func test_barrier_reach_derives_from_airtime_and_top_speed() -> void:
-	assert_almost_eq(CourseLaw.BARRIER_REACH, CourseLaw.AIRTIME * CourseLaw.TOP_SPEED, 0.000001)
-	assert_almost_eq(CourseLaw.BARRIER_REACH, 26.7688, 0.0001)
+## Circling in the air on open floor adds `AIR_CAP`² to the squared speed every tick, without limit,
+## so the speed a barrier is held to is what 15 s of it makes of the top speed: 270 m²/s² a second.
+func test_the_run_up_speed_is_the_top_speed_and_fifteen_seconds_of_strafing() -> void:
+	assert_eq(CourseLaw.RUN_UP, 15.0)
+	assert_almost_eq(CourseLaw.run_up_speed(), sqrt(35.45 * 35.45 + 270.0 * 15.0), 0.0001)
+	assert_almost_eq(CourseLaw.run_up_speed(), 72.8471, 0.0001)
 
 
-## A barrier (#23 kitchen ruling) is a gap built NOT to be crossed, so it must stay wider than
-## the carried-speed reach (#26): a barrier at or inside it is a route someone will find.
-func test_a_barrier_holds_only_past_the_carried_speed_reach() -> void:
-	assert_false(CourseLaw.barrier_holds(CourseLaw.FLAT_REACH + 0.01), "the 10× kitchen's bound")
-	assert_false(CourseLaw.barrier_holds(8.5), "the hopped 10× barrier")
-	assert_false(CourseLaw.barrier_holds(CourseLaw.BARRIER_REACH))
-	assert_true(CourseLaw.barrier_holds(CourseLaw.BARRIER_REACH + 0.01))
+## The widest gap a rider held at `speed` crossed off the real player scene, 6,000 riders each
+## (#26): [speed, drop, widest gap]. The law may never ask for more speed than did it, and a gap
+## 1.1 m wider may never pass as crossable: a bound far above the flights would fail sound barriers.
+const FLIGHTS := [
+	[35.0, -2.95, 15.74], [35.0, -2.85, 16.94], [35.0, -2.7, 18.31], [35.0, -2.0, 22.10],
+	[35.0, 0.0, 28.16], [35.0, 4.0, 35.76], [35.0, 8.0, 41.45],
+	[72.85, -2.95, 33.18], [72.85, -2.85, 35.79], [72.85, -2.7, 38.62], [72.85, -2.0, 45.90],
+	[72.85, 0.0, 58.62], [72.85, 4.0, 74.44], [72.85, 8.0, 86.07],
+	[100.0, -2.95, 45.75], [100.0, -2.85, 48.69], [100.0, -2.7, 52.90], [100.0, -2.0, 63.04],
+	[100.0, 0.0, 80.37], [100.0, 4.0, 102.09], [100.0, 8.0, 118.15],
+]
+
+
+func test_no_measured_flight_beats_the_barrier_law() -> void:
+	for flight: Array in FLIGHTS:
+		var needed := CourseLaw.barrier_speed(flight[2], flight[1], 0.7)
+		assert_lte(needed, float(flight[0]), "%s" % [flight])
+		var past := CourseLaw.barrier_speed(flight[2] + 1.1, flight[1], 0.7)
+		assert_gt(past, float(flight[0]), "%s, 1.1 m wider" % [flight])
+
+
+## A barrier (#23 kitchen ruling) is a gap built NOT to be crossed: it holds while crossing it takes
+## more speed than the run-up builds. The 10× kitchen's 8.5 m barriers cleared `FLAT_REACH` and were
+## still hopped (#26).
+func test_a_barrier_holds_only_past_the_run_ups_reach() -> void:
+	assert_false(CourseLaw.barrier_holds(8.5, 0.0, 0.7), "the hopped 10× barrier")
+	assert_false(CourseLaw.barrier_holds(27.0, 0.0, 0.7), "wide enough for the top speed alone")
+	assert_false(CourseLaw.barrier_holds(59.31, 0.0, 0.7))
+	assert_true(CourseLaw.barrier_holds(59.33, 0.0, 0.7))
+
+
+## The 100× kitchen's barrier: 76 m, landing 4 m lower. Every metre of drop buys airtime.
+func test_a_deeper_landing_lets_a_rider_across_a_barrier() -> void:
+	assert_almost_eq(CourseLaw.barrier_speed(76.0, 4.0, 0.7), 73.6898, 0.0001)
+	assert_true(CourseLaw.barrier_holds(76.0, 4.0, 0.7))
+	assert_true(CourseLaw.barrier_holds(75.15, 4.0, 0.7))
+	assert_false(CourseLaw.barrier_holds(75.13, 4.0, 0.7))
+	assert_false(CourseLaw.barrier_holds(76.0, 5.0, 0.7))
+
+
+## A body reaches past both lips, and its round underside catches an edge its feet are below.
+func test_the_riders_body_counts_toward_a_barriers_reach() -> void:
+	assert_true(CourseLaw.barrier_holds(74.5, 4.0, 0.0))
+	assert_false(CourseLaw.barrier_holds(74.5, 4.0, 0.7))
+
+
+## 3.03 m over the lip is past the top of the jump and the body's catch: no speed gets there.
+func test_a_landing_too_high_to_catch_holds_at_any_width() -> void:
+	assert_eq(CourseLaw.barrier_speed(5.0, -3.03, 0.7), INF)
+	assert_true(CourseLaw.barrier_holds(5.0, -3.03, 0.7))
+	assert_false(CourseLaw.barrier_holds(5.0, -3.02, 0.7))
 
 
 func test_required_entry_speed_is_span_over_airtime() -> void:

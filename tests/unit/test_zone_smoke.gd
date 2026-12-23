@@ -1286,6 +1286,51 @@ func test_a_drop_is_as_deep_as_its_lips_are_apart() -> void:
 		assert_eq(ids, ["J_A>J_L"] if layout[0] != "" else [], layout[3])
 
 
+## A span carries two falls. `drop` is top to top. `barrier_drop` is the most a rider can fall on
+## the way over: from the highest place on the near floor, wherever that is, to the lip of the far
+## one, wherever its top is. 60 m of deck rising 2.5 degrees tops out 2.6 m over the lip a rider
+## reaches.
+func test_a_spans_barrier_drop_is_the_near_floors_top_to_the_far_lip() -> void:
+	var level := [AHEAD, Vector2(-120, -60), 56.0]
+	var short := [LAUNCH[0], Vector2(-35, -30), 60.0]
+	var as_high := [AHEAD, Vector2(-120, -60), 60.0]
+	for case: Array in [
+		[LAUNCH, level, "level floors"],
+		[_tilted(LAUNCH, -2.5), level, "a launch that falls to its lip"],
+		[_tilted(short, -37.0), as_high, "a launch that falls at almost the floor limit"],
+		[KICKER, level, "a launch that climbs to its lip"],
+		[LAUNCH, _tilted(level, 2.5), "a landing that climbs from its lip"],
+		[LAUNCH, _tilted(level, -2.5), "a landing that falls away from its lip"],
+		[_tilted(LAUNCH, -2.5), _tilted(level, 2.5), "a falling launch, a climbing landing"],
+	]:
+		var audit := _launch_past_a_corner({"J_A": case[0], "J_N": case[1]})
+		var near_top := maxf(_lip_y("J_A", -1.0), _lip_y("J_A", 1.0))
+		var far_lip := _lip_y("J_N", 1.0)
+		var far_top := maxf(far_lip, _lip_y("J_N", -1.0))
+		for survey: Dictionary in [audit.survey_boxes(0, 0), await audit.survey_rays(0, 0)]:
+			var label := "%s, %s" % [case[2], survey["method"]]
+			var rows := (survey["spans"] as Array).filter(
+				func(span: Dictionary) -> bool: return span["id"] == "J_A>J_N"
+			)
+			assert_eq(rows.size(), 1, label)
+			if rows.size() == 1:
+				var got := float(rows[0].get("barrier_drop", NAN))
+				assert_almost_eq(got, near_top - far_lip, 0.001, label)
+				assert_almost_eq(float(rows[0]["drop"]), near_top - far_top, 0.001, label)
+
+
+## A slab turned `degrees` about x: positive climbs toward −z, negative falls toward it.
+func _tilted(slab: Array, degrees: float) -> Array:
+	return slab.slice(0, 3) + [Vector3(degrees, 0, 0)]
+
+
+## The height of a slab's top face at its −z end (`end` −1) or its +z end (1).
+func _lip_y(slab_name: String, end: float) -> float:
+	var slab := _zone.get_node(slab_name) as Node3D
+	var size := ((slab.get_node("Col") as CollisionShape3D).shape as BoxShape3D).size
+	return (slab.transform * Vector3(0.0, size.y * 0.5, end * size.z * 0.5)).y
+
+
 ## A tilted floor's height is its AABB's top, so a deck at its low lip can still count as deep. That
 ## deck has no gap to the lip and changes nothing: `J_N` answers as it did without it. With only a
 ## deck past a clear gap ahead, a tilted launch drops onto it, lip to lip.

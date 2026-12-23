@@ -17,9 +17,17 @@ const JUMP_APEX := SourceMove.JUMP_SPEED * SourceMove.JUMP_SPEED / (2.0 * Source
 ## (`docs/games/what-is-dark/specs/2026-07-28-phase4-ten-minute-lap-design.md`, §2.2 "Barriers
 ## are sized against carried speed") and the W1 verb-labs spec §6.1 (`PACE_CAP` sits below it).
 const TOP_SPEED := 35.45
-## The flat-jump reach at top speed, ≈26.77 m (#26). A structural bound on any carried speed,
-## not one capture's 20.7 m/s — the domain rule: no invariant held by arithmetic luck.
-const BARRIER_REACH := TOP_SPEED * AIRTIME
+## The run-up a barrier is held to: seconds of perfect air strafing from `TOP_SPEED`, up to the
+## landing. Circling in the air adds up to `AIR_CAP`² to the squared speed every tick, with no cap,
+## so any bound is a choice. 15 s is the longest run-up a scripted rider was measured at (60 m/s at
+## the lip at best), and perfect strafing for that long is above it. The run starts at the top speed
+## because a new loop keeps the rider's velocity.
+##
+## The bound is the route's, not the floor's. A small floor does cap circling, but a rider hops from
+## floor to floor without losing speed, so the floor before a barrier doesn't bound what they arrive
+## with: speed built on any earlier floor counts. Where a barrier has only small floors before it,
+## that is on the safe side.
+const RUN_UP := 15.0
 
 const CHASM_GROWTH_MAX := 1.5  ## m per loop
 const CHASM_PLATEAU_MAX := 7.5  ## m at plateau — hard fairness ceiling under FLAT_REACH
@@ -33,11 +41,63 @@ static func span_ok_bare_run(span: float) -> bool:
 	return span <= FLAT_REACH + EPS
 
 
-## A barrier is a gap built NOT to be crossed (#23 kitchen ruling), so it holds only while it
-## stays wider than the top-speed reach (#26 — the 10× kitchen's 8.5 m barriers cleared
-## FLAT_REACH and were hopped at carried speed); at or inside it, it is a route.
-static func barrier_holds(span: float) -> bool:
-	return span > BARRIER_REACH + EPS
+## A barrier is a gap built NOT to be crossed (#23 kitchen ruling), so it holds only while crossing
+## it takes more speed than a run-up builds (#26). `drop` runs from the highest place on the near
+## floor down to the far lip, positive when the landing is lower: on a floor that falls toward its
+## lip a rider can jump from further back, higher up. `span` still starts at the lip, so such a
+## floor is judged as if its full height stood there, on the safe side by the distance back to it.
+##
+## What it covers is one kind of run, and nothing else:
+## - the speed comes from `TOP_SPEED` and at most `RUN_UP` of air strafing, on any floors, and from
+##   nothing else on the way;
+## - the rider jumps from the near floor itself, which is level or falls toward its lip,
+##   and touches nothing until the far one;
+## - the far lip is level, on a level floor, and tagged `ride=False`.
+## A barrier of any other shape can pass here and still be crossed, with no finding: fly it with the
+## real player. Known to beat the law, and no list of them is complete: circling for longer; a surf
+## ramp on the route, which turns height into speed on top of the strafing; wall kicks on the run-up
+## (each up to +36 on the squared speed; the kitchen's doors start before the lip, and a rider on
+## them is on the wall ride); a near floor that climbs to its lip; a block on the near floor that a
+## rider can hop onto, or a higher floor before it, jumped from over it; a far floor that falls away
+## from its lip (crossed from a tilt of 12°, not at 11°), whose end face leans back and lifts a rider
+## who falls short; a far lip a rider can wall-jump up. A yawed or rolled lip is read on one line
+## only.
+##
+## The 15 s end at the landing: the flight is part of them, so on such a run a rider is never faster
+## than `run_up_speed()` on the way over. The other reading, 15 s before the lip and perfect
+## strafing over the gap as well, comes to 76.10 m on paper for the kitchen's 76 m gap and its 4 m
+## drop. In flights off the real player none crossed it from 72.85 to 73.45 m/s at the lip: the
+## slowest that did left at 73.55 strafing, and at 74.45 flying straight.
+static func barrier_holds(span: float, drop: float, capsule_diameter: float) -> bool:
+	return barrier_speed(span, drop, capsule_diameter) > run_up_speed() + EPS
+
+
+## `TOP_SPEED` plus `RUN_UP` of perfect air strafing, ≈72.85 m/s at 120 physics ticks a second. Not
+## a limit on riders: surf ramps, wall kicks and longer circling go past it.
+static func run_up_speed() -> float:
+	var gain := SourceMove.AIR_CAP * SourceMove.AIR_CAP * Engine.physics_ticks_per_second
+	return sqrt(TOP_SPEED * TOP_SPEED + gain * RUN_UP)
+
+
+## The speed that crosses a barrier, held from the lip to the landing: the gap, less a
+## radius of the body past each lip, over the airtime of a jump that lands `drop` lower. INF where
+## no speed does, the landing being out of a jump's reach (≈3.03 m over the take-off).
+##
+## The airtime is the player's own, a tick at a time, and three terms are for what flights did
+## beyond a point's jump. The body's round underside catches a lip its feet are below (up to
+## 0.39 m), allowed for as a radius of drop. A held jump can fire on two ticks running at a lip,
+## which lifts the arc by one more tick of `JUMP_SPEED`. The last tick is the landing's own. The
+## allowance is fitted, not derived: it stood 0.4–1.0 m over the widest gap crossed flying straight
+## at 35, 72.85 and 100 m/s, with drops from −2.95 to 8 m.
+static func barrier_speed(span: float, drop: float, capsule_diameter: float) -> float:
+	var tick := 1.0 / Engine.physics_ticks_per_second
+	var g := SourceMove.GRAVITY
+	var rise := SourceMove.JUMP_SPEED + g * tick * 0.5
+	var fall := drop + capsule_diameter * 0.5 + SourceMove.JUMP_SPEED * tick
+	var root := rise * rise + 2.0 * g * fall
+	if root < 0.0:
+		return INF
+	return (span - capsule_diameter) / ((rise + sqrt(root)) / g + tick)
 
 
 static func required_entry_speed(span: float) -> float:

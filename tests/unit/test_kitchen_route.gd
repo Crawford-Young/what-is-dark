@@ -1,8 +1,8 @@
 extends GutTest
-## The kitchen's route holds against riders who don't follow the line (#26): the barrier outruns
-## anything a run-up on the rug can build, no standable line round a turn lets the pace-leash void
-## close in on a rider who never slows, and no landing behind a turn's block strands the windowed
-## progress. All of it is geometry, read off the shipped sidecar.
+## The kitchen's route holds against riders who don't follow the line (#26): no standable line round
+## a turn lets the pace-leash void close in on a rider who never slows, and no landing behind a
+## turn's block strands the windowed progress. All of it is geometry, read off the shipped sidecar.
+## That the barrier outruns a run-up on the rug is the audit's `barrier_reach` law.
 ##
 ## Plan coordinates at a corner (where the two straight lines would meet): `a` metres off the
 ## incoming line toward the inside of the turn, `b` metres short of the outgoing line, which is
@@ -25,8 +25,6 @@ const REACH := 45.0
 ## The void trails a loop-5 rider by 25 m; a rider who never slows keeps at least this much of it.
 const LEAST_GAP := 10.0
 
-## The longest run-up the barrier is measured against, seconds of perfect air strafing.
-const RUN_UP := 15.0
 ## The ride rays' length (`scenes/player.tscn`): a face further back than this carries no ride.
 const RIDE_RAY := 0.7
 
@@ -251,23 +249,7 @@ func test_the_stair_check_catches_a_raised_step() -> void:
 	assert_eq(bad, ["StairA_5 rises 2.85 m"] as Array[String])
 
 
-# --- the barrier and its wall --------------------------------------------------------------------
-
-
-## The rug is open floor, so a rider can circle on it and build speed. Air strafing adds at most
-## `AIR_CAP`² to the squared speed each tick, so a run-up of `RUN_UP` seconds has a ceiling, and the
-## barrier must need more than that off its lip.
-func test_the_barrier_outruns_a_run_up_on_the_rug() -> void:
-	var lip: AABB = _boxes["RugEnd_1"]
-	var landing: AABB = _boxes["FloorB_0"]
-	var fall := lip.end.y - landing.end.y
-	var up := SourceMove.JUMP_SPEED
-	var airborne := (up + sqrt(up * up + 2.0 * SourceMove.GRAVITY * fall)) / SourceMove.GRAVITY
-	var needed := (lip.position.z - landing.end.z - 2.0 * BODY) / airborne
-	var gained := SourceMove.AIR_CAP * SourceMove.AIR_CAP / DT * RUN_UP
-	var ceiling := sqrt(SourceMove.RUN_SPEED * SourceMove.RUN_SPEED + gained)
-	gut.p("the barrier needs %.1f m/s; %.0f s of strafing gives %.1f" % [needed, RUN_UP, ceiling])
-	assert_gt(needed, ceiling)
+# --- the barrier's wall ---------------------------------------------------------------------------
 
 
 func _doors() -> Array[AABB]:
