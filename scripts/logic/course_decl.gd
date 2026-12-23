@@ -14,7 +14,7 @@ const DECLARATIONS: Array[String] = [
 	"chasm",  ## grows per loop; audited against the plateau ceiling
 	"surf_transfer",  ## ramp exit carries into the next gap
 	"gate_deploy",  ## reserved for 4.1 — gate laws are not built in this wave
-	"barrier",  ## built NOT to be crossed; audited as wider than the top-speed reach (#26)
+	"barrier",  ## built NOT to be crossed; audited as out of a run-up's reach (#26)
 	"junction",  ## a turn of the route (#26 leg frames), keyed by the surface it turns on
 ]
 
