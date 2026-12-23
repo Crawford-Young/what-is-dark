@@ -1442,6 +1442,49 @@ bpy.context.view_layer.update()
 check(sidecar_of()[2] is None, f"a collection closed to the eye alone exports, got {sidecar_of()[2]}")
 layer_of("DRESS").hide_viewport = False
 
+# Blender's picture and the glb must show the same objects: one the render leaves out would stand in Godot
+def nest(ob, home, key):
+    """A collection inside `home` that holds `ob` and has `key` on."""
+    inner = bpy.data.collections.new("Inner")
+    coll(home).children.link(inner)
+    coll(home).objects.unlink(ob)
+    inner.objects.link(ob)
+    bpy.context.view_layer.update()
+    layer = layer_of(home).children["Inner"]
+    setattr(inner if key == "hide_render" else layer, key, True)
+
+
+UNDRAWN = {"hide_render": lambda ob, c: setattr(ob, "hide_render", True),
+           "is_holdout": lambda ob, c: setattr(ob, "is_holdout", True),
+           "visible_camera off": lambda ob, c: setattr(ob, "visible_camera", False),
+           "PLAY has hide_render": lambda ob, c: setattr(coll(c), "hide_render", True),
+           "PLAY has holdout": lambda ob, c: setattr(layer_of(c), "holdout", True),
+           "PLAY has indirect_only": lambda ob, c: setattr(layer_of(c), "indirect_only", True),
+           "Inner has hide_render": lambda ob, c: nest(ob, c, "hide_render"),
+           "Inner has holdout": lambda ob, c: nest(ob, c, "holdout")}
+for version in (1, 2):
+    for name, home in (("Leaf", "PLAY"), ("Deco", "DRESS")):
+        for what, change in UNDRAWN.items():
+            what = what.replace("PLAY", home)
+            place_scene(version)
+            change(bpy.data.objects[name], home)
+            bpy.context.view_layer.update()
+            err = sidecar_of()[2]
+            check(any(f"{name}: " in e and what in e and "not drawn" in e for e in (err or "").splitlines()),
+                  f"v{version}, {name}, {what}: got {err}")
+            coll(home).hide_render = layer_of(home).holdout = layer_of(home).indirect_only = False
+for loop, gone, hidden, free in ((3, 2, True, True), (2, 2, True, True), (1, 2, True, False),
+                                 (None, 2, True, False), (3, 2, False, True), (3, None, True, False)):
+    place_scene(2)
+    if loop is not None:
+        bpy.context.scene["wid_loop"] = loop
+    ob = bpy.data.objects["Deco"]
+    if gone is not None:
+        ob["gone_at"] = gone
+    ob.hide_render = hidden   # apply_loop hides what is gone, and Godot does the same from gone_at
+    err = sidecar_of()[2]
+    check((err is None) if free else "Deco: not drawn" in (err or ""), f"loop {loop}, gone at {gone}, hidden {hidden}: got {err}")
+
 # one refusal lists every defect, whichever block it is in
 line_course({"DOOR": None})
 sc = bpy.context.scene
