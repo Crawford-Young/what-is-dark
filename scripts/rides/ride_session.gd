@@ -15,6 +15,7 @@ const HINT_FONT_SHARE := 0.03  ## of the window's height
 const AFTER_THE_RIDE := 1000  ## physics priority: a row is the tick's end, not its middle
 
 var recorder := RideRecorder.new()
+var frames := FrameRecorder.new()
 
 var _entry: Dictionary
 var _ride: Node
@@ -42,13 +43,39 @@ func is_riding() -> bool:
 
 func _on_ride_up() -> void:
 	_ride = get_tree().current_scene
-	var recording := recorder.open(_entry["id"])
-	_show_hint("Backspace: back to the list" + ("" if recording else "\nThis ride is NOT recorded"))
+	var recording := (
+		recorder.open(_entry["id"]) and frames.open(recorder.path, recorder.started_usec)
+	)
+	RenderingServer.frame_post_draw.connect(_on_drawn)
+	_show_hint("Backspace: back to the list" + ("" if recording else "\nThis ride is NOT fully recorded"))
 
 
 func _physics_process(_delta: float) -> void:
 	if is_riding():
 		recorder.record(_ride)
+
+
+## Right after a frame is on the screen.
+func _on_drawn() -> void:
+	if is_riding():
+		frames.record(RideRecorder.loop_of(_ride), get_window().size)
+
+
+## Headless and minimised, `frame_post_draw` never comes.
+func _process(_delta: float) -> void:
+	if RideSession.is_headless():
+		_on_drawn()
+	elif not DisplayServer.window_can_draw():
+		frames.skip()
+
+
+static func is_headless() -> bool:
+	return DisplayServer.get_name() == "headless"
+
+
+func _exit_tree() -> void:
+	recorder.close()
+	frames.close()
 
 
 func _input(event: InputEvent) -> void:
@@ -67,7 +94,6 @@ func _input(event: InputEvent) -> void:
 
 func _go_back() -> void:
 	_ride = null
-	recorder.close()
 	get_tree().change_scene_to_file(MENU_SCENE)
 	queue_free()
 

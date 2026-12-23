@@ -19,6 +19,7 @@ func after_each() -> void:
 	get_tree().unload_current_scene()
 	for path in _files:
 		DirAccess.remove_absolute(path)
+		DirAccess.remove_absolute(FrameLog.path_beside(path))
 	_files.clear()
 	await wait_process_frames(2)
 
@@ -129,6 +130,77 @@ func test_a_course_ride_records_the_lap_and_l_steps_the_loop() -> void:
 	assert_ne(last["void_gap_m"], "")
 	assert_eq(last["station"], "")
 	assert_eq(int(_cells(lines[2])["tick"]) - int(_cells(lines[1])["tick"]), 1)
+
+
+func test_a_ride_writes_its_frames_beside_it() -> void:
+	await _start("kitchen")
+	var course := get_tree().current_scene as Kitchen
+	await wait_process_frames(10)
+	course.loop_logic.advance_loop()
+	await wait_process_frames(10)
+	var path := _session().recorder.path
+	var frames := _session().frames
+	assert_eq(frames.path, FrameLog.path_beside(path))
+	await _go_back()
+
+	var lines := FileAccess.get_file_as_string(frames.path).strip_edges().split("\n")
+	assert_eq(lines[0], RideLog.header(FrameLog.COLUMNS))
+	assert_eq(lines.size() - 1, frames.rows, "a line per frame, all on disk")
+	assert_gt(frames.rows, 15)
+	assert_eq(lines[1].split(",")[3], "0")
+	assert_eq(lines[-1].split(",")[3], "1")
+	var ticks := FileAccess.get_file_as_string(path).strip_edges().split("\n")
+	assert_almost_eq(
+		lines[-1].get_slice(",", 0).to_float(), ticks[-1].get_slice(",", 0).to_float(), 0.5,
+		"both files are on one clock"
+	)
+
+
+## Read off the files' own text: nothing of the rider or their computer, but their graphics card.
+func test_neither_file_says_whose_computer_it_is() -> void:
+	await _start("gate-lab")
+	await wait_until(func() -> bool: return _session().frames.rows > 5, WAIT)
+	var paths := [_session().recorder.path, _session().frames.path]
+	await _go_back()
+	var personal := RidesCheck.personal_words()
+	personal.append(FileAccess.get_file_as_string("/etc/hostname").strip_edges())
+	assert_gt(personal.size(), 2)
+	for path: String in paths:
+		var text := FileAccess.get_file_as_string(path)
+		assert_gt(text.count("\n"), 5)
+		assert_eq(RidesCheck.found_in(text, personal), "", path)
+		assert_false("/" in text or "\\" in text, "a file path in %s" % path)
+	assert_eq(RidesCheck.found_in("x C:\\Users\\Ada y", PackedStringArray(["ada"])), "ada")
+
+
+## `held` is the course's own hold, not a rider who stands still.
+func test_a_row_says_when_the_course_holds_the_rider() -> void:
+	await _start("kitchen")
+	var course := get_tree().current_scene as Kitchen
+	var player := course.get_node("Player") as Player
+	assert_false(RideRecorder.sample(course)["held"])
+	player.global_position.y = course.fall_y - 5.0
+	await wait_until(func() -> bool: return player.frozen, WAIT)
+	assert_true(RideRecorder.sample(course)["held"])
+	await wait_until(func() -> bool: return not player.frozen, WAIT)
+	assert_false(RideRecorder.sample(course)["held"])
+
+
+func test_a_row_tells_the_look_behind_key_from_turning_round() -> void:
+	await _start("gate-lab")
+	var lab := get_tree().current_scene
+	var player := lab.get_node("Player") as Player
+	Input.action_press(&"glance")
+	await wait_physics_frames(60)
+	var glanced := RideRecorder.sample(lab)
+	Input.action_release(&"glance")
+	await wait_physics_frames(60)
+	assert_true(glanced["glance"])
+	player.teleport(player.global_position, Vector3.BACK)
+	await wait_physics_frames(3)
+	var turned := RideRecorder.sample(lab)
+	assert_false(turned["glance"])
+	assert_almost_eq(absf(turned["view_yaw_deg"]), absf(glanced["view_yaw_deg"]), 1.0)
 
 
 func test_a_lab_ride_records_its_station_and_leaves_the_lap_empty() -> void:
