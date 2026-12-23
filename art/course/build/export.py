@@ -45,13 +45,14 @@ erode anchor negates; erode axis 1 (Blender y) becomes Godot axis 2.
 Validation fails the export loudly, and writes nothing, on: a PLAY mesh with no box records
 and no role "none"; any PLAY modifier but Bevel (the glb applies them); a record that matches
 no mesh island of its object, or an island with no record; an island that is not an
-axis-aligned box (8 corners, 6 quads); an unknown role (course_decl.gd ROLES); an erode on any
+axis-aligned box (8 corners, 6 quads) or has a face that looks inward; an exported object that is
+hidden, unselectable or excluded, which the glb would leave out; an unknown role (course_decl.gd ROLES); an erode on any
 role but course_decl.gd's EROD_ROLE, or on the vertical axis; a marker whose respawn point does
 not stand on a marker_floor box (at most MARKER_FOOTING above its top). A mesh that is no box
 (wid_explicit, e.g. the fridge door ajar) carries hand-laid colliders instead: each must lie
 inside the mesh's world bounds and none may erode, and the mesh is exported as drawn. On v2 also: a
 box whose object has a gone_at, or is not solid unless it is a prop or ceiling with ride=False
-(_open_errors), and a LIGHT collection that is not at the scene's top level.
+(_open_errors), an object with boxes that wears glass (_see_through_errors), and a LIGHT collection that is not at the scene's top level.
 
 A place with no racing line (the school, for now) says so with the scene prop wid_line = False:
 its sidecar has an empty path and markers, and no door_progress key at all.
@@ -106,7 +107,8 @@ def read_roles(path):
 
 def _islands(ob):
     """The object's own mesh (no modifiers) split by edge connectivity: per island its world-space
-    vertices, the corner count of each of its faces, and the material slots its faces use."""
+    vertices, the corner count of each of its faces, the material slots its faces use, and each
+    face's middle and normal."""
     me = ob.data
     parent = list(range(len(me.vertices)))
 
@@ -119,14 +121,17 @@ def _islands(ob):
         a, b = find(e.vertices[0]), find(e.vertices[1])
         if a != b:
             parent[a] = b
-    groups, faces, slots = {}, {}, {}
+    groups, faces, slots, sides = {}, {}, {}, {}
     for i in range(len(me.vertices)):
         groups.setdefault(find(i), []).append(i)
     for p in me.polygons:
         faces.setdefault(find(p.vertices[0]), []).append(len(p.vertices))
         slots.setdefault(find(p.vertices[0]), set()).add(p.material_index)
+        sides.setdefault(find(p.vertices[0]), []).append((p.center, p.normal))
     mw = ob.matrix_world
-    return [([tuple(mw @ me.vertices[i].co) for i in g], faces.get(k, []), slots.get(k, set()))
+    turn = mw.to_3x3().inverted_safe().transposed()   # a mirrored object's normals still point outward
+    return [([tuple(mw @ me.vertices[i].co) for i in g], faces.get(k, []), slots.get(k, set()),
+             [(mw @ c, turn @ n) for c, n in sides.get(k, [])])
             for k, g in groups.items()]
 
 
@@ -156,6 +161,13 @@ def _is_box(pts, faces):
                 return False
         hit.add(tuple(key))
     return len(pts) == 8 and hit == corners
+
+
+def _looks_inward(island):
+    """Whether any face of a box looks at its middle: Godot culls back faces, so it would not be drawn."""
+    lo, hi = _aabb(island[0])
+    middle = (Vector(lo) + Vector(hi)) / 2
+    return any(normal.dot(centre - middle) <= 0.0 for centre, normal in island[3])
 
 
 def _record_aabb(r):
@@ -206,6 +218,8 @@ def validate_play(objs, roles, erod_role):
                 errors.append(f"{name}: record (centre {r['center']}, size {r['size']}) matches no mesh island")
             elif not _is_box(*islands[k][:2]):
                 errors.append(f"{name}: its mesh island is not an axis-aligned box")
+            elif _looks_inward(islands[k]):
+                errors.append(f"{name}: a face of its box looks inward, and Godot would not draw it")
         for k in free:
             errors.append(f"{ob.name}: mesh island {k} (bounds {_aabb(islands[k][0])}) has no box record")
     return errors
@@ -463,7 +477,7 @@ def _setting_errors(ob):
     links = lamp.node_tree.links
     glow = nodes[0] if nodes else None
     if ([n.bl_idname for n in nodes] != ["ShaderNodeEmission", "ShaderNodeOutputLight"]
-            or any(n.mute for n in nodes) or len(links) != 1 or links[0].is_muted
+            or lamp.node_tree.get_output_node("CYCLES") is None or any(n.mute for n in nodes) or len(links) != 1 or links[0].is_muted
             or [*glow.inputs["Color"].default_value, glow.inputs["Strength"].default_value] != [1.0] * 5):
         errors.append(f"{ob.name}: the lamp's nodes are edited; colour and energy belong on the lamp")
     return errors
@@ -564,6 +578,29 @@ def _open_errors(records, play):
     return errors
 
 
+def _see_through_errors(play, materials):
+    """Glass draws see-through, and nothing a rider can stand on or ride may. Every box is a collider,
+    whatever its role; ZoneSpec holds the same rule for the boxes whose material the sidecar names."""
+    return [f"{ob.name}: wears {m.name}, which is glass, and a rider must see what stops them"
+            for ob in play.values() if "wid_boxes" in ob
+            for m in {s.material for s in ob.material_slots if s.material}
+            if materials.get(m.name, {}).get("transmission")]
+
+
+def _left_out_errors():
+    """The glb holds what export_glb() can select. An object it cannot would lose its mesh and keep its
+    collider and its node record, so it is tried here: however it was hidden or locked, it fails."""
+    errors = []
+    for ob in sorted({o for c in EXPORTED for o in bpy.data.collections[c].all_objects}, key=lambda o: o.name):
+        picked = ob.name in bpy.context.view_layer.objects
+        if picked:   # select_set() raises on an object the view layer has not got
+            ob.select_set(True)
+            picked = ob.select_get()
+        if not picked:
+            errors.append(f"{ob.name}: hidden, unselectable or excluded, so it would be left out of the glb")
+    return errors
+
+
 def node_records():
     """(records, errors): what apply_loop reads off each exported object, by its glb node name."""
     found, errors = [], []
@@ -661,7 +698,7 @@ def build_sidecar(place, play, records):
     if under is None:
         raise ExportError(f"SPAWN {sp} stands over no PLAY box")
     top = under[0]
-    errors = []
+    errors = _left_out_errors()
     path, markers, door_progress = [], [], None
     if sc.get("wid_line", True):
         line = _course("LINE")
@@ -697,7 +734,7 @@ def build_sidecar(place, play, records):
         fade, fade_errors = fade_record()
         glare, glare_errors = glare_record()
         errors += material_errors + box_errors + light_errors + node_errors + fade_errors + glare_errors
-        errors += _open_errors(records, play)
+        errors += _open_errors(records, play) + _see_through_errors(play, materials)
     if errors:
         raise ExportError("\n  ".join(errors))
     boxes = []
