@@ -12,7 +12,7 @@ Phase 3b — full map redesign under Source movement (all three zone feel gates 
 - Momentum-preserving wall ride — clip-to-plane ride with capped sink, speed-keeping kick-off
 - Erosion v3 — **the player never degrades**; movement constants are identical on your first lap and your hundredth. Per-loop pressure is world-side instead: your first lap (loop 0) is the shipped course exactly, pressure then ramps linearly to full at loop 5 and holds there. As it ramps, the dark trails closer (its pace-leash distance shrinks from 60 m to 25 m), fog closes in, margined floors shrink so their gaps drift toward the reach ceiling, and long flat floors **perforate** — holes open and widen until you have to pick a weaving line instead of holding W. Each of the five perforated floors also tears one **full-width chasm** edge to edge (1.5 m per loop → 7.5 m at plateau) that no lane can sidestep, so the weave eventually has to be jumped. Sixteen surfaces erode in total (58 tagged bodies, since a perforated floor is a grid of tiles). At max erosion every gap and every hole still sits inside the reach ceiling
 - Snap glance back (hold to look over your shoulder)
-- Pace-leash void chase — while you keep moving, the dark matches your pace and holds a trailing distance behind you (glancing back pushes it out to 1.5×, facing it to 2.5×), and only sustained speed above its 25 m/s cap pulls away for real. It never catches you while you keep making ground along the course. Stall there (stop, climb, double back), and it closes in: fastest at your back, about a third as fast while you glance, about an eighth when you face it. The first 150 m of your first lap are pursuit-free, which on the ~90 m kitchen is the whole lap
+- Pace-leash void chase — while you keep moving, the dark matches your pace and holds a trailing distance behind you (glancing back pushes it out to 1.5×, facing it to 2.5×), and only sustained speed above its 25 m/s cap pulls away for real. It never catches you while you keep making ground along the course. Stall there (stop, climb, double back), and it closes in: fastest at your back, about a third as fast while you glance, about an eighth when you face it. The first 150 m of your first lap are pursuit-free: on the kitchen (door at 766 m) that is the length of the rug, and the void gives chase from its end
 - Silent swallow on catch — screen fades out, holds, respawns you at a setback marker
 - Quick fall reset — falling off the course fades out/in and resets you near your last passed marker
 - **1800 m three-zone course** (phase 3b) with shell containment — **Shame** (0–600 m, school corridors: bhop gaps, wall climbs, an elevator shaft), **Grief** (600–1200 m, hospital opening up: surf ramps into flat kicker pads, chained speed gains to ~25 m/s, long ride walls), **Depression** (1200–1800 m, bedroom compressing: low ceilings, duck-or-die arches, narrow strips at the reach ceiling), ending at a lit door — the game's only warm light
@@ -40,7 +40,7 @@ Derived from `project.godot` `[input]`, `scripts/player.gd` and `scripts/course.
 | Open a gate by aiming at its Target, from up to 200 m, once it has appeared (gate lab only so far) | Left mouse button |
 | Free the mouse cursor | Esc |
 | Take the cursor back | Left mouse button |
-| Start the next loop at once (slice and kitchen, debug builds only) | L |
+| Start the next loop at once (slice, kitchen and look lab, debug builds only) | L |
 
 Wall traversal has no dedicated bind. Hitting a side wall while airborne and moving forward faster than 4 m/s rides it **automatically** — no input required — and the ride ends once you drop to 4 m/s or slower. **Press** Jump during the ride to kick off it; holding Jump through the ride fires nothing, since the kick reads the press edge. Riding preserves along-wall speed with a capped sink; the kick keeps your horizontal speed, pushes you 6 m/s off the wall and adds upward velocity. In the kitchen, the lips of the chasms and barriers never ride; the slice's still do.
 
@@ -60,7 +60,7 @@ The shipped course is audited against its own declared intent. `just audit` inst
 - `just kitchen-look` — run the look lab: the dressed 10× kitchen, kept to grade the materials against Blender, not a place in the game
 - `just export-course` — rebuild every Blender place from its builder and export its glb + sidecar (needs Blender; see the pipeline section of `CLAUDE.md`)
 - `just audit [course]` — course-law audit of `slice` (the default) or `kitchen`: walk the live course against its declared intent (see the harness section above)
-- `just shader-check` — the per-loop fade shader against values worked out by Blender (needs a display; `xvfb-run -a just shader-check` without one)
+- `just shader-check` — the per-loop fade shader against values worked out by Blender, and that no hole opens where a rider can stand (needs a display; `xvfb-run -a just shader-check` without one)
 - `just launch` — 600-frame headless launch smoke, fails on any error or warning (the same gate CI runs)
 - `just import` — import assets headlessly (after adding new assets, or after any `.tscn` edit)
 - `just momentum-lab` — run the momentum lab scene directly

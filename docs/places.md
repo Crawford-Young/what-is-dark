@@ -66,7 +66,8 @@ place is outlines in the dark, and the one thing in colour is the thing they nev
 
 Blender and Godot play the same fade from the same tables (#24): the builder's scene through
 `apply_loop`, the game through the sidecar. The game falls short of Blender's picture in haze,
-bloom, see-through glass and bounced light; the pipeline section of `CLAUDE.md` lists it all.
+bloom, see-through glass and bounced light, and on purpose it never opens a hole in what a rider
+can stand on; the pipeline section of `CLAUDE.md` lists it all.
 
 ---
 
