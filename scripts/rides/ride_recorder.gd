@@ -52,6 +52,7 @@ static func sample(ride: Node) -> Dictionary:
 		"on_floor": player.is_grounded(),
 		"riding": _is_riding(player),
 		"view_yaw_deg": rad_to_deg(atan2(-view.x, -view.z)),
+		"view_pitch_deg": rad_to_deg(atan2(view.y, Vector2(view.x, view.z).length())),
 		"held": player.frozen,
 		"glance": player.glancing,
 	}

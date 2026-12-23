@@ -25,7 +25,19 @@ func _opened() -> RideRecorder:
 func test_the_header_names_every_column_once() -> void:
 	assert_eq(
 		RideLog.header(),
-		"time_s,tick,x,y,z,vx,vy,vz,on_floor,riding,view_yaw_deg,progress_m,loop,void_gap_m,station,held,glance"
+		"time_s,tick,x,y,z,vx,vy,vz,on_floor,riding,view_yaw_deg,progress_m,loop,void_gap_m,station,held,glance,view_pitch_deg"
+	)
+
+
+## Recordings are compared across builds: a new column goes at the end, none before it moves.
+func test_the_view_pitch_is_the_last_column_after_the_older_ones() -> void:
+	assert_eq(RideLog.COLUMNS.find("view_pitch_deg"), RideLog.COLUMNS.size() - 1)
+	assert_eq(
+		RideLog.COLUMNS.slice(0, -1),
+		[
+			"time_s", "tick", "x", "y", "z", "vx", "vy", "vz", "on_floor", "riding", "view_yaw_deg",
+			"progress_m", "loop", "void_gap_m", "station", "held", "glance",
+		] as Array[String]
 	)
 
 
@@ -34,20 +46,20 @@ func test_a_row_puts_each_value_in_its_column() -> void:
 		"station": "BLOCKS-3", "loop": 2, "progress_m": 151.25, "void_gap_m": -0.5,
 		"time_s": 1.5, "tick": 180, "x": 1.0, "y": 2.0, "z": -3.12345,
 		"vx": 0.0, "vy": -4.0, "vz": 11.0, "on_floor": true, "riding": false, "view_yaw_deg": 90.0,
-		"held": false, "glance": true,
+		"held": false, "glance": true, "view_pitch_deg": -12.5,
 	})
-	assert_eq(row, "1.500,180,1.000,2.000,-3.123,0.000,-4.000,11.000,1,0,90.000,151.250,2,-0.500,BLOCKS-3,0,1")
+	assert_eq(row, "1.500,180,1.000,2.000,-3.123,0.000,-4.000,11.000,1,0,90.000,151.250,2,-0.500,BLOCKS-3,0,1,-12.500")
 
 
 ## A lab has no lap: what it lacks stays an empty cell, so every row has the same columns.
 func test_what_a_scene_lacks_stays_empty() -> void:
 	var row := RideLog.row({"time_s": 0.0, "tick": 0})
-	assert_eq(row, "0.000,0,,,,,,,,,,,,,,,")
+	assert_eq(row, "0.000,0,,,,,,,,,,,,,,,,")
 	assert_eq(row.count(","), RideLog.header().count(","))
 
 
 func test_text_with_a_comma_or_a_quote_stays_one_cell() -> void:
-	assert_true(RideLog.row({"station": "A, \"B\""}).ends_with(",\"A, \"\"B\"\"\",,"))
+	assert_true(RideLog.row({"station": "A, \"B\""}).ends_with(",\"A, \"\"B\"\"\",,,"))
 
 
 func test_a_file_is_named_by_ride_and_time() -> void:

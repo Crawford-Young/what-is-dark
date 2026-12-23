@@ -6,12 +6,14 @@ extends RefCounted
 ## `time_s` is the wall clock since the ride began, `tick` the engine's physics tick: a frame's
 ## ticks come in a bunch, so a gap between bunches is a slow frame. `held` is 1 while the course
 ## holds the rider still (a catch, a fall), `glance` 1 while the look-behind key turns the view.
+## `view_yaw_deg` and `view_pitch_deg` are where the camera looks: yaw 0 is -z and 90 is -x, pitch is
+## 0 level and positive up.
 ## A new column goes at the end: older recordings stay readable by their header.
 
 const DIR := "user://rides"
 const COLUMNS: Array[String] = [
 	"time_s", "tick", "x", "y", "z", "vx", "vy", "vz", "on_floor", "riding", "view_yaw_deg",
-	"progress_m", "loop", "void_gap_m", "station", "held", "glance",
+	"progress_m", "loop", "void_gap_m", "station", "held", "glance", "view_pitch_deg",
 ]
 
 

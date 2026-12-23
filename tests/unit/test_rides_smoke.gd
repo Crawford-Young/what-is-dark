@@ -220,6 +220,40 @@ func test_a_row_tells_the_look_behind_key_from_turning_round() -> void:
 	assert_almost_eq(absf(turned["view_yaw_deg"]), absf(glanced["view_yaw_deg"]), 1.0)
 
 
+## Mouse up by `radians` of view, through the player's own input, then a tick to turn the head.
+func _look(up: float, right := 0.0) -> void:
+	var event := InputEventMouseMotion.new()
+	event.relative = Vector2(right, -up) / Player.MOUSE_SENS
+	get_tree().root.push_input(event)
+	await wait_physics_frames(20)
+
+
+func test_a_row_says_how_far_up_or_down_the_view_is() -> void:
+	await _start("gate-lab")
+	var lab := get_tree().current_scene
+	await wait_physics_frames(3)
+	assert_almost_eq(float(RideRecorder.sample(lab)["view_pitch_deg"]), 0.0, 0.01, "level")
+	await _look(0.5)
+	assert_almost_eq(float(RideRecorder.sample(lab)["view_pitch_deg"]), rad_to_deg(0.5), 0.01, "up")
+	await _look(-1.3)
+	assert_almost_eq(float(RideRecorder.sample(lab)["view_pitch_deg"]), rad_to_deg(-0.8), 0.01, "down")
+
+
+## The void's posture goes by the whole view vector: the two angles must give it back.
+func test_the_view_can_be_rebuilt_from_yaw_and_pitch() -> void:
+	await _start("gate-lab")
+	var lab := get_tree().current_scene
+	var player := lab.get_node("Player") as Player
+	await _look(-1.0, 2.2)
+	var sample := RideRecorder.sample(lab)
+	var yaw := deg_to_rad(float(sample["view_yaw_deg"]))
+	var pitch := deg_to_rad(float(sample["view_pitch_deg"]))
+	var rebuilt := Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
+	assert_almost_eq(rebuilt, player.camera_forward(), Vector3.ONE * 0.001)
+	assert_lt(rebuilt.y, -0.8, "steeply down")
+	assert_gt(absf(rebuilt.x), 0.3, "and turned")
+
+
 func test_a_lab_ride_records_its_station_and_leaves_the_lap_empty() -> void:
 	await _start("gate-lab")
 	await wait_physics_frames(10)
