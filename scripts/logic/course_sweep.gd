@@ -436,11 +436,62 @@ static func _sweep_verb(
 					)
 				)
 
+			findings.append_array(_sweep_barrier_shape(survey, id, span_row))
+
 		"chasm", "gate_deploy":
 			# A chasm's laws run over the `chasms` rows, where the per-loop growth is measured
 			# rather than declared. Gate laws are deferred to wave 4.1 with the verbs.
 			pass
 
+	return findings
+
+
+## Two shapes `barrier_reach` can't see (#26), each its own law so a course can pin one alone: a
+## surf ramp before the barrier (a flat fail: height turned into speed has no bound here), and a
+## jump that is easier than the span, off a block or on to another floor of the far edge. That one
+## is judged by the barrier's own law, over its own distance and drop.
+static func _sweep_barrier_shape(
+	survey: Dictionary, id: String, span_row: Dictionary
+) -> Array[Dictionary]:
+	var findings: Array[Dictionary] = []
+	var ramps := span_row["ramps_before"] as Array
+	if not ramps.is_empty():
+		findings.append(_finding(
+			survey, "barrier_ramp", id,
+			"surf ramp before the barrier: %s — it adds speed no law here bounds" % ", ".join(ramps)
+		))
+
+	var body := float(survey["capsule_diameter"])
+	var beaten_by: Array[String] = []
+	var worst := {}
+	var slowest := INF
+	for row in span_row["blocks_before"] as Array:
+		var block: Dictionary = row
+		var span := float(span_row["span"]) + float(block["setback"])
+		var drop := float(span_row["barrier_drop"]) + float(block["height"])
+		if CourseLaw.barrier_holds(span, drop, body):
+			continue
+		beaten_by.append(str(block["name"]))
+		var speed := CourseLaw.barrier_speed(span, drop, body)
+		if speed < slowest:
+			slowest = speed
+			worst = block
+	if not beaten_by.is_empty():
+		var far := id.get_slice(">", 1)
+		var onto := str(worst["onto"])
+		findings.append(_finding(
+			survey, "barrier_block", id,
+			"a rider can cross from %s: %s to %s is %.2f m with a %.2f m drop and takes %s%s" % [
+				", ".join(beaten_by), worst["name"], onto,
+				float(span_row["span"]) + float(worst["setback"]),
+				float(span_row["barrier_drop"]) + float(worst["height"]),
+				(
+					"%.2f m/s, and a run-up builds %.2f m/s" % [slowest, CourseLaw.run_up_speed()]
+					if slowest > 0.0 else "no speed at all"
+				),
+				"" if onto == far else "; %s is part of the same far edge as %s" % [onto, far]
+			]
+		))
 	return findings
 
 

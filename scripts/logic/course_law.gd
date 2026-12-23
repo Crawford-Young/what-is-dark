@@ -50,18 +50,44 @@ static func span_ok_bare_run(span: float) -> bool:
 ## What it covers is one kind of run, and nothing else:
 ## - the speed comes from `TOP_SPEED` and at most `RUN_UP` of air strafing, on any floors, and from
 ##   nothing else on the way;
-## - the rider jumps from the near floor itself, which is level or falls toward its lip,
-##   and touches nothing until the far one;
-## - the far lip is level, on a level floor, and tagged `ride=False`.
+## - riders jump from the near floor itself, which is level or falls toward its lip, or from a level
+##   block or higher floor they landed on before it, and touch nothing until the far one;
+## - they land on the floor the span ends on, or on one they can jump on to it from.
+## Two more laws fail a barrier for what stands around it (`CourseSweep`, off what `CourseAudit`
+## finds):
+## - `barrier_ramp`: a `surf_ramp` before the barrier, whatever its size, since it turns height into
+##   speed on top of the strafing;
+## - `barrier_block`: something riders can get onto by walking and jumping, near enough to cross
+##   from, or a part of the far edge easier to reach than the span says. This same law judges each
+##   jump, as a level one from every height they can stand at.
+##
 ## A barrier of any other shape can pass here and still be crossed, with no finding: fly it with the
-## real player. Known to beat the law, and no list of them is complete: circling for longer; a surf
-## ramp on the route, which turns height into speed on top of the strafing; wall kicks on the run-up
-## (each up to +36 on the squared speed; the kitchen's doors start before the lip, and a rider on
-## them is on the wall ride); a near floor that climbs to its lip; a block on the near floor that a
-## rider can hop onto, or a higher floor before it, jumped from over it; a far floor that falls away
-## from its lip (crossed from a tilt of 12°, not at 11°), whose end face leans back and lifts a rider
-## who falls short; a far lip a rider can wall-jump up. A yawed or rolled lip is read on one line
-## only.
+## real player. This is the one list of known limits, and it isn't complete.
+## What the two laws don't read:
+## - whatever riders who fall short can wall-jump up, or hop on to a wall from: a box near the far
+##   lip, or a post in the gap. Tag every box near a barrier `ride=False` in the builder, and fly
+##   it. Off an untagged tower beside the edge, 73 to 84 of 200 crossed at 72.85 m/s; off the same
+##   one tagged, none. A `ride_wall` near the far lip carries them too, and can't be tagged;
+## - a ramp without the `surf_ramp` role, such as a 45° `prop`, and one after the barrier;
+## - walls and ceilings, as blocks or as floors, and any collider that isn't a box;
+## - the way onto a block or over the gap by wall ride, wall jump or surf ramp.
+## What they read on the safe side: nothing stands in a rider's way, one floor under another is
+## landed on, the fall rule takes nobody, and a slope counts up to 0.25 m lower than it is.
+## What is known to beat the law:
+## - circling for longer than `RUN_UP`;
+## - wall kicks on the run-up, each up to +36 on the squared speed (the kitchen's doors start before
+##   the lip, and a rider on them is on the wall ride);
+## - an edge clipped at speed, which throws riders up instead of stopping them. Of 1,500 sent at a
+##   0.2 m step on the near lip at 72.85 m/s, 13 crossed 99.8 m, 2 crossed 115.8 m, none 123.8 m.
+##   A box 3.5, 4 or 5 m under the far lip, set back 8 to 12 m, does it too, tagged or not: off
+##   those 9, 8 and 1 of 300 crossed;
+## - a short near floor just past another gap, which does the same to those who fall just short of
+##   it: on one 8 m long, thrown up at about 34 m/s, 9 of 1,000 crossed;
+## - a near floor or a block that climbs toward the lip. The jump off it is judged as level, from
+##   its height alone, so leave more room there than the law asks;
+## - a far floor that falls away from its lip (crossed from a tilt of 12°, not at 11°): its end face
+##   leans back and lifts a rider who falls short. `barrier_block` reads how far down and back the
+##   floor goes, not that lift, so leave more room there too.
 ##
 ## The 15 s end at the landing: the flight is part of them, so on such a run a rider is never faster
 ## than `run_up_speed()` on the way over. The other reading, 15 s before the lip and perfect
@@ -90,14 +116,28 @@ static func run_up_speed() -> float:
 ## allowance is fitted, not derived: it stood 0.4–1.0 m over the widest gap crossed flying straight
 ## at 35, 72.85 and 100 m/s, with drops from −2.95 to 8 m.
 static func barrier_speed(span: float, drop: float, capsule_diameter: float) -> float:
-	var tick := 1.0 / Engine.physics_ticks_per_second
 	var g := SourceMove.GRAVITY
-	var rise := SourceMove.JUMP_SPEED + g * tick * 0.5
-	var fall := drop + capsule_diameter * 0.5 + SourceMove.JUMP_SPEED * tick
-	var root := rise * rise + 2.0 * g * fall
-	if root < 0.0:
+	var fall := drop + climb_reach(capsule_diameter)
+	if fall < 0.0:
 		return INF
-	return (span - capsule_diameter) / ((rise + sqrt(root)) / g + tick)
+	var airtime := (_jump_rise() + sqrt(2.0 * g * fall)) / g
+	return (span - capsule_diameter) / (airtime + 1.0 / Engine.physics_ticks_per_second)
+
+
+## How high over the take-off a jump can still land, at any speed: ≈3.03 m for the player's body.
+## The top of a jump flown a tick at a time, plus `barrier_speed`'s two allowances, the body's catch
+## and the second tick of a held jump.
+static func climb_reach(capsule_diameter: float) -> float:
+	var rise := _jump_rise()
+	return (
+		rise * rise / (2.0 * SourceMove.GRAVITY) + capsule_diameter * 0.5
+		+ SourceMove.JUMP_SPEED / Engine.physics_ticks_per_second
+	)
+
+
+## The speed of the smooth jump that flies the player's own, a tick at a time.
+static func _jump_rise() -> float:
+	return SourceMove.JUMP_SPEED + SourceMove.GRAVITY * 0.5 / Engine.physics_ticks_per_second
 
 
 static func required_entry_speed(span: float) -> float:

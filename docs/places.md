@@ -186,15 +186,18 @@ The bound stops at 15 s of circling. On loop 0 there is no void on the start str
 (pursuit begins at 150 m, `VoidLogic.OPENING_END`), so nothing ends a longer circle there, and a
 rider who keeps at it past 15 s is not covered: he may reach the speed that clears the gap.
 
-The audit's barrier law covers one kind of run only: speed from air strafing alone, a jump from
-the near floor itself, level or falling toward its lip, nothing touched over the gap, and a
-level far floor whose lip is tagged `ride=False`. The rug and the floor past the gap are that
-shape. A barrier of any other shape can pass the audit and still be crossed, so fly it before
-trusting it. Shapes known to beat the law: a surf ramp on the route before it; a near floor that
-climbs to its lip; a block a rider can hop onto on the near floor, or a higher floor before it;
-a far floor that falls away from its lip (crossed from a tilt of 12°); a far lip a rider can
-wall-jump up. The audit reads a turned or rolled lip on one line only, and doesn't read the
-`ride=False` tag.
+That bound covers speed from air strafing alone, a jump off level ground and nothing touched over
+the gap. The rug and the floor past the gap are that shape. The audit also fails a barrier for two
+things around it: a surf ramp before it on the route, and an easier jump than the one over the gap,
+off a block or higher floor riders can get onto first, or on to any floor they can hop to the far
+one from.
+
+**The audit doesn't read wall jumps.** A box near the far lip, or a post in the gap, can carry a
+rider who falls short: he kicks up it, or hops from it on to a wall. Off an untagged tower beside the
+edge, 73 to 84 of 200 riders crossed a gap the audit passes; off the same tower tagged, none. So tag
+every box near a barrier `ride=False` in the builder, and fly it before trusting it. The same goes
+for any other shape: it can pass the audit and still be crossed. The other limits known so far are
+in the comment on `CourseLaw.barrier_holds`.
 
 **The turns.** The void reads progress along the line, so a rider must gain progress on every
 line he can stand on. At a square corner he doesn't: the whole detour outside it projects onto

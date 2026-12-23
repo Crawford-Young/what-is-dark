@@ -1319,6 +1319,477 @@ func test_a_spans_barrier_drop_is_the_near_floors_top_to_the_far_lip() -> void:
 				assert_almost_eq(float(rows[0]["drop"]), near_top - far_top, 0.001, label)
 
 
+const ON_BARRIER := "J_A>J_N"
+const BARRIER := {
+	"J_A": [Vector2(2980, 3020), Vector2(0, 100), 60.0],
+	"J_N": [Vector2(2980, 3020), Vector2(-136, -76), 56.0],
+}
+const BARRIER_LINE := [Vector3(3000, 60, 100), Vector3(3000, 60, -150)]
+
+
+## The barrier the kitchen has, 76 m over a 4 m drop, with `slabs` around it (or in place of its own
+## floors) and `roles` for them.
+func _build_barrier(slabs := {}, roles := {}, line := BARRIER_LINE) -> CourseAudit:
+	_launch_past_a_corner(BARRIER.merged(slabs, true), line)
+	var surfaces := {"J_A": {"role": "floor"}, "J_N": {"role": "floor"}}
+	for id: String in roles:
+		surfaces[id] = {"role": roles[id]}
+	return CourseAudit.new(
+		_zone, {"spans": {ON_BARRIER: {"decl": "barrier"}}, "surfaces": surfaces}
+	)
+
+
+## The `barrier_*` laws the span breaks at `loop`, the same under both methods.
+func _barrier_laws(audit: CourseAudit, label: String, loop := 0) -> Array[String]:
+	var by_method: Array = []
+	for method in 2:
+		var laws: Array[String] = []
+		var rows := 0
+		for leg in audit.legs().size():
+			var survey: Dictionary = (
+				audit.survey_boxes(loop, leg) if method == 0 else await audit.survey_rays(loop, leg)
+			)
+			rows += (survey["spans"] as Array).filter(
+				func(row: Dictionary) -> bool: return row["id"] == ON_BARRIER
+			).size()
+			for finding in CourseSweep.sweep(survey, audit.declarations()):
+				if finding["subject"] == ON_BARRIER:
+					laws.append(str(finding["law"]))
+		assert_eq(rows, 1, "%s: the barrier is surveyed" % label)
+		by_method.append(laws)
+	assert_eq(by_method[1], by_method[0], "%s: both methods" % label)
+	return by_method[0]
+
+
+func _assert_barrier_laws(audit: CourseAudit, want: Array, label: String, loop := 0) -> void:
+	assert_eq(await _barrier_laws(audit, label, loop), want as Array[String], label)
+
+
+## A ramp counts from anywhere on the route before the barrier's far lip, an earlier leg included.
+## One past that lip, or on a later leg, is ridden after it. The legs run -z, -x, -z, and the
+## barrier stands on the second.
+func test_a_surf_ramp_before_the_barrier_is_a_finding() -> void:
+	var legs := [
+		Vector3(3000, 60, 200), Vector3(3000, 60, 0), Vector3(2700, 60, 0), Vector3(2700, 60, -200)
+	]
+	var on_leg_1 := {
+		"J_A": [Vector2(2900, 3010), Vector2(-20, 20), 60.0],
+		"J_N": [Vector2(2690, 2824), Vector2(-20, 20), 56.0],
+	}
+	var straight := Vector2(3035, 3045)
+	for case: Array in [
+		[{}, BARRIER_LINE, straight, Vector2(20, 40), true, "before the lip"],
+		[{}, BARRIER_LINE, straight, Vector2(-60, -40), true, "in the gap"],
+		[{}, BARRIER_LINE, straight, Vector2(-110, -90), false, "past the far lip"],
+		[on_leg_1, legs, straight, Vector2(100, 120), true, "on the leg before"],
+		[on_leg_1, legs, Vector2(2950, 2970), Vector2(-5, 5), true, "before it on a turned leg"],
+		[on_leg_1, legs, Vector2(2750, 2770), Vector2(-5, 5), false, "past it on a turned leg"],
+		[on_leg_1, legs, Vector2(2695, 2705), Vector2(-150, -120), false, "on the leg after"],
+	]:
+		var slabs: Dictionary = (case[0] as Dictionary).merged(
+			{"J_R": [case[2], case[3], 63.0, Vector3(0, 0, 45), 1.0]}
+		)
+		await _assert_barrier_laws(
+			_build_barrier(slabs, {"J_R": "surf_ramp"}, case[1]),
+			["barrier_ramp"] if case[4] else [], case[5]
+		)
+
+
+## A solid on the near floor, from z `z` on: `top` m over the floor.
+func _on_floor(z: float, top: float, turn := Vector3.ZERO) -> Array:
+	return [Vector2(2998, 3002), Vector2(z, z + 4.0), 60.0 + top, turn, top]
+
+
+## What a rider can hop onto before the lip, and cross from. A run-up carries them 80.70 m from
+## 1.8 m up, 75.79 m from 0.2 m up. A jump climbs 3.025 m. The steps of a stair stand too far back
+## to cross from themselves.
+func test_a_block_a_rider_can_cross_from_is_a_finding() -> void:
+	for case: Array in [
+		[{"J_B": _on_floor(4.6, 1.8)}, true, "1.8 m up, near enough"],
+		[{"J_B": _on_floor(4.8, 1.8)}, false, "1.8 m up, too far back"],
+		[{"J_B": _on_floor(0.0, 0.3)}, true, "at the lip, 0.3 m up"],
+		[{"J_B": _on_floor(0.0, 0.2)}, false, "at the lip, too low"],
+		[{"J_B": _on_floor(0.0, 3.02)}, true, "just low enough to hop onto"],
+		[{"J_B": _on_floor(0.0, 3.03)}, false, "just too tall to hop onto"],
+		[{"J_B": _on_floor(0.0, 6.0), "J_C": _on_floor(10.0, 3.0)}, true, "a two-step stair"],
+		[{"J_B": _on_floor(0.0, 6.0), "J_C": _on_floor(10.0, 2.9)}, false, "a stair a step short"],
+		[{"J_B": _on_floor(0.0, 9.0), "J_C": _on_floor(20.0, 6.0), "J_D": _on_floor(30.0, 3.0)},
+			true, "a three-step stair, listed from the top"],
+		[{"J_B": [Vector2(3021, 3025), Vector2(-40, -36), 60.0]}, true, "a step in the gap"],
+		[{"J_B": [Vector2(3021, 3025), Vector2(-5, 5), 60.0]}, true, "a ledge over the gap"],
+		[{"J_B": _on_floor(0.0, 1.8, Vector3(37, 0, 0))}, true, "a face they can stand on"],
+		[{"J_B": _on_floor(0.0, 2.0, Vector3(90, 0, 0))}, true, "a box on its side"],
+	]:
+		await _assert_barrier_laws(
+			_build_barrier(case[0]), ["barrier_block"] if case[1] else [], case[2]
+		)
+
+
+## A slab `length` m long and 1 m thick that climbs at `deg` to its high end at `z_top`, from the
+## near floor's own height: toward the lip, or away from it with `back`.
+func _slope(length: float, deg: float, z_top := 0.0, back := false) -> Array:
+	var turn := deg_to_rad(deg)
+	var middle := Vector2(
+		length * 0.5 * cos(turn) - 0.5 * sin(turn), length * 0.5 * sin(turn) - 0.5 * cos(turn)
+	)
+	var z := z_top - middle.x if back else z_top + middle.x
+	return [
+		Vector2(2996, 3004), Vector2(z - length * 0.5, z + length * 0.5), 60.5 + middle.y,
+		Vector3(-deg if back else deg, 0, 0), 1.0,
+	]
+
+
+## A slope is walked up from its foot, however high its top. The way over is judged from every
+## height on it: one that climbs away from the lip helps only where it gains more than it backs off.
+func test_a_slope_is_reached_at_its_foot() -> void:
+	for deg: float in [10.0, 20.0, 30.0]:
+		for length: float in [8.0, 20.0, 30.0]:
+			await _assert_barrier_laws(
+				_build_barrier({"J_B": _slope(length, deg)}), ["barrier_block"],
+				"%d degrees, %d m" % [deg, length]
+			)
+	# Beside the near floor: one that starts on its lip carries the route on, as a span of its own.
+	var beside := _slope(30.0, 15.0, 29.1, true)
+	beside[0] = Vector2(3021, 3025)
+	for case: Array in [
+		[{"J_B": _slope(30.0, 30.0, 25.5, true)}, true, "30 degrees, climbing away from the lip"],
+		[{"J_B": beside}, false, "15 degrees, climbing away from the lip"],
+		[{"J_B": _slope(8.0, 20.0, 60.0)}, false, "a slope too far back to cross from"],
+		[{"J_B": _slope(30.0, 20.0, 28.0), "J_C": _on_floor(0.0, 13.2)}, true,
+			"a slope 10.26 m up to a jump under a block at the lip"],
+		[{"J_B": _slope(30.0, 20.0, 28.0), "J_C": _on_floor(0.0, 13.4)}, false,
+			"a slope that ends a jump and a bit under it"],
+		[{"J_C": _on_floor(0.0, 13.2)}, false, "the block with no slope"],
+		[{"J_B": [Vector2(2996, 3004), Vector2(0, 30), 73.0, Vector3(20, 0, 0), 1.0]}, false,
+			"a slope whose foot hangs out of reach"],
+		[{"J_B": _foot_at(62.95)}, true, "a slope whose foot hangs just in reach"],
+		[{"J_B": _foot_at(63.1)}, false, "a slope whose foot hangs just out of reach"],
+		[{"J_A": [Vector2(2940, 3120), Vector2(0, 100), 60.0],
+			"J_B": [Vector2(3058, 3062), Vector2(40, 44), 63.0],
+			"J_C": [Vector2(3058, 3062), Vector2(15, 19), 66.0],
+			"J_D": [Vector2(3058, 3062), Vector2(0, 4), 69.0]}, true,
+			"a stair in the middle of a wide floor"],
+	]:
+		await _assert_barrier_laws(
+			_build_barrier(case[0]), ["barrier_block"] if case[1] else [], case[2]
+		)
+
+
+## A slab at 20 degrees over the near floor whose top face starts `foot` up.
+func _foot_at(foot: float) -> Array:
+	var turn := Basis.from_euler(Vector3(deg_to_rad(20.0), 0, 0))
+	var above := (turn * Vector3(0, 0.5, 15)).y
+	var below := (turn * Vector3(0, 0.5, -15)).y
+	return [Vector2(2996, 3004), Vector2(0, 30), foot - minf(above, below) + 0.5,
+		Vector3(20, 0, 0), 1.0]
+
+
+## Two patches of footing are measured edge to edge, and one inside the other is no distance away.
+func test_a_patch_inside_another_is_no_distance_away() -> void:
+	var small := {"points": PackedVector2Array([Vector2(5, 5), Vector2(6, 5), Vector2(6, 6)])}
+	var big := {"points": PackedVector2Array(
+		[Vector2(0, 0), Vector2(20, 0), Vector2(20, 20), Vector2(0, 20)]
+	)}
+	var aside := {"points": PackedVector2Array([Vector2(23, 5), Vector2(30, 5)])}
+	assert_eq(CourseAudit._apart(small, big), 0.0)
+	assert_eq(CourseAudit._apart(big, small), 0.0)
+	assert_almost_eq(CourseAudit._apart(big, aside), 3.0, 0.001)
+
+
+## A box that stands level, or lies square on its side, is stood on across its top and nowhere else.
+func test_a_square_box_has_its_top_to_stand_on() -> void:
+	var audit := _build_barrier()
+	for turn: Vector3 in [Vector3.ZERO, Vector3(0, 0, PI / 2), Vector3(PI / 2, 0, 0)]:
+		var patches := audit._footing({
+			"name": "J_B", "role": "", "basis": Basis.from_euler(turn), "size": Vector3(2, 2, 2),
+			"x_min": -1.0, "x_max": 1.0, "bottom": 0.0, "top": 2.0, "z_min": -1.0, "z_max": 1.0,
+		})
+		assert_eq(patches.size(), 1, str(turn))
+		assert_eq((patches[0]["points"] as PackedVector2Array).size(), 4, str(turn))
+		assert_almost_eq(float(patches[0]["high"]), 2.0, 0.001, str(turn))
+
+
+## However a box is turned, riders stand on every face near enough level, and on the edges
+## that point up: 653 of 1,000 jumped off a ridge at 39 degrees.
+func test_a_block_counts_however_it_is_turned() -> void:
+	for case: Array in [
+		[_on_floor(0.0, 1.8, Vector3(39, 0, 0)), true, "on a ridge"],
+		[_on_floor(0.0, 4.0, Vector3(45, 0, 0)), false, "on a ridge out of reach"],
+		[_on_floor(0.0, 1.8, Vector3(54.7356, 0, 45)), true, "on a corner"],
+		[[Vector2(2990, 3010), Vector2(0, 20), 61.0, Vector3(20, 0, 20), 1.0], true,
+			"about two axes, its low corner in reach"],
+		[[Vector2(2990, 3010), Vector2(0, 20), 72.0, Vector3(20, 0, 20), 1.0], false,
+			"about two axes, its low corner out of reach"],
+		[[Vector2(2999.5, 3000.5), Vector2(0, 20), 73.5, Vector3(20, 0, 90), 20.0], true,
+			"on its side and leaning, a walk up its flank"],
+		[[Vector2(2999.5, 3000.5), Vector2(0, 20), 77.0, Vector3(20, 0, 90), 20.0], false,
+			"on its side and leaning, its flank out of reach"],
+	]:
+		await _assert_barrier_laws(
+			_build_barrier({"J_B": case[0]}), ["barrier_block"] if case[1] else [], case[2]
+		)
+
+
+func _barrier_details(audit: CourseAudit, loop := 0) -> String:
+	var details := ""
+	for leg in audit.legs().size():
+		for finding in CourseSweep.sweep(audit.survey_boxes(loop, leg), audit.declarations()):
+			if str(finding["law"]).begins_with("barrier_"):
+				details += str(finding["detail"]) + "\n"
+	return details
+
+
+## The span ends on one floor of the far edge, and riders land on whichever is nearest to where they
+## jump from, the near floor included.
+func test_a_crossing_is_measured_to_the_nearest_floor_of_the_far_edge() -> void:
+	var strip := [Vector2(2980, 2982), Vector2(-136, -76), 56.0]
+	var rest := [Vector2(2982, 3020), Vector2(-136, -76), 56.0]
+	var beside := Vector2(3020, 3040)
+	var half := [Vector2(2980, 3000), Vector2(-136, -76), 56.0]
+	for case: Array in [
+		[strip, rest, [Vector2(3014, 3018), Vector2(0, 4), 61.8], true, "a block across from it"],
+		[strip, rest, [Vector2(3014, 3018), Vector2(4.8, 9), 61.8], false, "it stands back"],
+		[half, [beside, Vector2(-136, -75.1), 56.0], [], true, "a floor 0.9 m nearer"],
+		[half, [beside, Vector2(-136, -75.2), 56.0], [], false, "one 0.8 m nearer"],
+		[half, [Vector2(3000, 3020), Vector2(-136, -76), 55.7], [], true, "one 0.3 m lower"],
+		[half, [Vector2(3000, 3020), Vector2(-136, -77), 55.7], [], false, "lower and 1 m behind"],
+		[half, [Vector2(3000, 3020), Vector2(-136, -80), 54.0], [], true, "2 m lower, 4 m behind"],
+		[half, [Vector2(3000, 3020), Vector2(-136, -84), 53.0], [], true, "3 m lower, 8 m behind"],
+		[half, [Vector2(3000, 3020), Vector2(-136, -92.6), 53.0], [], false, "3 m lower, 16 behind"],
+		[BARRIER["J_N"], [Vector2(2980, 3020), Vector2(-136, -76), 55.0], [], true,
+			"one flush under the edge: nobody can land there, but no floor is left out"],
+	]:
+		var slabs := {"J_N": case[0], "J_M": case[1]}
+		if not (case[2] as Array).is_empty():
+			slabs["J_B"] = case[2]
+		var audit := _build_barrier(slabs)
+		await _assert_barrier_laws(audit, ["barrier_block"] if case[3] else [], case[4])
+		if case[4] == "a floor 0.9 m nearer":
+			assert_string_contains(_barrier_details(audit), "J_A to J_M is 75.10 m")
+
+
+## A far edge of one floor as wide as the near one, `deep` m from front to back, and another behind
+## it that lies `lower`. No floor hides another: riders sent at the three that cross flew over the
+## first and landed on the second, a jump under it (66, 25 and 4 of 300 at 72.85 m/s, the gap 5 cm
+## past the law). Of 900 sent at the first that holds, none did. The last is too low to jump up
+## from. Each row: [gap, drop, deep, lower, crossed].
+func test_a_lower_floor_behind_the_far_edge_is_a_way_over() -> void:
+	for case: Array in [
+		[75.19, 4.0, 3.0, 2.5, true], [59.37, 0.0, 8.0, 3.0, true], [75.19, 4.0, 5.0, 3.0, true],
+		[75.19, 4.0, 5.0, 1.0, false], [75.19, 4.0, 3.0, 3.1, false],
+	]:
+		var lip := -float(case[0])
+		var behind := lip - float(case[2])
+		var top := 60.0 - float(case[1])
+		var audit := _build_barrier({
+			"J_N": [Vector2(2980, 3020), Vector2(behind, lip), top],
+			"J_M": [Vector2(2980, 3020), Vector2(behind - 57.0, behind), top - float(case[3])],
+		})
+		await _assert_barrier_laws(audit, ["barrier_block"] if case[4] else [], str(case))
+		if case[4]:
+			assert_string_contains(_barrier_details(audit), "J_A to J_M is")
+
+
+## The floor the span ends on is read whole as well, not only on the line the span is measured on:
+## where it falls away behind its lip (125 of 200 crossed on to one like this), and at the nearer
+## corner of one that stands yawed (60 of 200, that corner 1.7 m nearer than the middle).
+func test_the_far_floor_itself_is_read_all_over() -> void:
+	# Both have their lip 76 m out on the span's line. The tilted ones' is 4 m down.
+	for case: Array in [
+		[_tilted([Vector2(2980, 3020), Vector2(-132, -72), 41.0], -30.0), true, "falls away"],
+		[_tilted([Vector2(2980, 3020), Vector2(-132, -72), 71.0], 30.0), false, "climbs away"],
+		[[Vector2(2980, 3020), Vector2(-136, -76), 56.0, Vector3(0, 5, 0)], true, "yawed"],
+	]:
+		await _assert_barrier_laws(
+			_build_barrier({"J_N": case[0]}), ["barrier_block"] if case[1] else [], case[2]
+		)
+
+
+## A floor past the far lip too low to climb back from is still a step: here riders can't reach the
+## one in the gap from the near floor, but they can from the low one behind it.
+func test_a_low_floor_past_the_lip_can_be_a_step_over() -> void:
+	var step := [Vector2(3021, 3030), Vector2(-86, -76.5), 55.9]
+	var low := [Vector2(3000, 3020), Vector2(-136, -84.25), 52.9]
+	var far := {"J_N": [Vector2(2980, 3000), Vector2(-136, -84.2), 56.0]}
+	for case: Array in [
+		[{"J_M": step, "J_O": low}, true, "both"], [{"J_M": step}, false, "the step alone"],
+		[{"J_O": low}, false, "the low floor alone"],
+	]:
+		await _assert_barrier_laws(
+			_build_barrier(far.merged(case[0])), ["barrier_block"] if case[1] else [], case[2]
+		)
+
+
+## Over a gap narrow enough to hop, the near floor and one beside it are still no floors of the far
+## edge.
+func test_the_near_floors_are_no_part_of_the_far_edge() -> void:
+	await _assert_barrier_laws(_build_barrier({
+		"J_A": [Vector2(2980, 3020), Vector2(0, 2), 60.0],
+		"J_M": [Vector2(3020, 3040), Vector2(0, 2), 60.0],
+		"J_N": [Vector2(2980, 3020), Vector2(-136, -5), 60.0],
+	}), ["barrier_reach"], "5 m")
+
+
+## The same on a turned leg, and at the loop that pulls a floor of it back: that one is 0.95 m
+## nearer than the span's, and no help from the first pull on.
+func test_the_far_edge_is_read_on_a_turned_leg_and_at_every_loop() -> void:
+	var legs := [Vector3(3000, 60, 200), Vector3(3000, 60, 0), Vector3(2700, 60, 0)]
+	for case: Array in [[2824.9, true], [2824.7, false]]:
+		await _assert_barrier_laws(_build_barrier({
+			"J_A": [Vector2(2900, 3010), Vector2(-20, 20), 60.0],
+			"J_N": [Vector2(2690, 2824), Vector2(-20, 20), 56.0],
+			"J_M": [Vector2(2690, case[0]), Vector2(20, 40), 56.0],
+		}, {}, legs), ["barrier_block"] if case[1] else [], "%.1f on a turned leg" % case[0])
+	var eroding := _build_barrier({
+		"J_M": [Vector2(3020, 3040), Vector2(-136, -75.05), 56.0],
+	})
+	_erode_along_z("J_M", 52.5, -1)
+	for loop in PLATEAU + 1:
+		await _assert_barrier_laws(
+			eroding, ["barrier_block"] if loop == 0 else [], "loop %d" % loop, loop
+		)
+
+
+## The far edge can take more than two jumps: up from the lowest floor here goes over a step that is
+## too far from the near floor to cross onto.
+func test_the_far_edge_goes_down_a_step_at_a_time() -> void:
+	var step := [Vector2(3021, 3030), Vector2(-136, -83), 53.5]
+	var low := [Vector2(3031, 3040), Vector2(-136, -83), 51.0]
+	for case: Array in [
+		[{"J_O": low, "J_M": step}, true, "two steps up"],
+		[{"J_O": low}, false, "no step to the lower floor"],
+		[{"J_M": step}, false, "the step alone"],
+	]:
+		var audit := _build_barrier(case[0])
+		await _assert_barrier_laws(audit, ["barrier_block"] if case[1] else [], case[2])
+
+
+## The line's own height counts metre by metre, at the higher end of each: a drop in it lifts a
+## rider only where it stands, and an earlier leg's line counts wherever it runs.
+func test_the_line_before_the_barrier_lifts_a_rider_where_it_is_high() -> void:
+	var up := [Vector2(3021, 3025), Vector2(0, 4), 63.5]
+	for case: Array in [
+		[{"J_B": up}, [Vector3(3000, 60.9, 0.5), Vector3(3000, 60, 0.5), Vector3(3000, 60, -150)],
+			true, "the top of a 0.9 m drop"],
+		[{"J_B": up}, [Vector3(3000, 60.4, 0.5), Vector3(3000, 60, 0.5), Vector3(3000, 60, -150)],
+			false, "the top of a 0.4 m drop"],
+		[{"J_A": [Vector2(2980, 3020), Vector2(0, 300), 60.0], "J_B": [up[0], up[1], 66.0]},
+			[Vector3(3000, 90, 300), Vector3(3000, 60, 0), Vector3(3000, 60, -150)],
+			true, "3 m up the line, 30 m back"],
+		[{"J_A": [Vector2(2980, 3020), Vector2(0, 300), 60.0], "J_B": [up[0], up[1], 77.0]},
+			[Vector3(3000, 75, 300), Vector3(3000, 60, 0), Vector3(3000, 60, -150)],
+			false, "a high start out of a hop's range"],
+		[{"J_B": _on_floor(0.0, 1.8)}, [Vector3(3000, 56, 100), Vector3(3000, 56, -150)],
+			true, "a line under the near floor, which lifts them all the same"],
+	]:
+		await _assert_barrier_laws(
+			_build_barrier(case[0], {}, case[1]), ["barrier_block"] if case[2] else [], case[3]
+		)
+	# The first leg runs alongside the gap, 15 m up; the barrier's own leg doubles back beside it.
+	var alongside := [
+		Vector3(3040, 75, 100), Vector3(3040, 75, -60), Vector3(3060, 75, -60),
+		Vector3(3060, 60, 100), Vector3(3000, 60, 100), Vector3(3000, 60, -150),
+	]
+	await _assert_barrier_laws(
+		_build_barrier({"J_B": [Vector2(3038, 3042), Vector2(-60, -56), 77.0]}, {}, alongside),
+		["barrier_block"], "an earlier leg past the near lip"
+	)
+
+
+## Any role counts but a wall's and a ceiling's.
+func test_a_block_counts_whatever_its_role() -> void:
+	for role: String in CourseDecl.ROLES:
+		if role == "surf_ramp":
+			continue
+		var counts := role != "ride_wall" and role != "ceiling"
+		await _assert_barrier_laws(
+			_build_barrier({"J_B": _on_floor(0.0, 1.8)}, {"J_B": role}),
+			["barrier_block"] if counts else [], role
+		)
+
+
+## A block on the far floor is no way over, even where the gap itself is short enough to jump.
+func test_a_block_past_the_far_lip_is_no_way_over() -> void:
+	var near := {"J_N": [Vector2(2980, 3020), Vector2(-136, -20), 56.0]}
+	var past := {"J_B": [Vector2(2998, 3002), Vector2(-30, -21), 57.0]}
+	await _assert_barrier_laws(_build_barrier(near.merged(past)), ["barrier_reach"], "past it")
+
+
+## A floor the line comes down from is one the rider has stood on, however high. The same floor
+## beside a line that never climbs to it (the 100x kitchen's 86 m counter) is not.
+func test_a_higher_floor_before_the_near_floor_is_a_finding() -> void:
+	var slabs := {
+		"J_A": [Vector2(2980, 3020), Vector2(0, 20), 60.0],
+		"J_H": [Vector2(2980, 3020), Vector2(20, 100), 75.0],
+	}
+	var down := [
+		Vector3(3000, 75, 100), Vector3(3000, 75, 20),
+		Vector3(3000, 60, 20), Vector3(3000, 60, -150),
+	]
+	var roles := {"J_H": "floor"}
+	await _assert_barrier_laws(_build_barrier(slabs, roles, down), ["barrier_block"], "stood on")
+	slabs["J_H"] = [Vector2(3021, 3080), Vector2(-90, 100), 75.0]
+	await _assert_barrier_laws(_build_barrier(slabs, roles), [], "never climbed to")
+	slabs["J_H"][2] = 146.0
+	await _assert_barrier_laws(_build_barrier(slabs, roles), [], "the kitchen's counter")
+
+
+## What the line climbs to after the barrier gives a rider nothing before it: a block up there is
+## out of their reach, whether the line climbs right past the gap or comes back beside the near
+## floor.
+func test_a_line_that_climbs_after_the_barrier_is_no_way_up() -> void:
+	var crossing := [Vector3(3000, 60, 100), Vector3(3000, 60, 0), Vector3(3000, 56, -76)]
+	var climb := [Vector3(3000, 56, -100), Vector3(3000, 75, -100)]
+	for case: Array in [
+		[[Vector3(3000, 75, -150)], Vector2(-70, -66), "straight on"],
+		[[Vector3(3060, 75, -100), Vector3(3060, 75, 100)], Vector2(0, 4), "back beside it"],
+	]:
+		var line: Array = crossing + climb + case[0]
+		var block := [Vector2(3021, 3025), case[1], 75.0]
+		await _assert_barrier_laws(_build_barrier({"J_B": block}, {}, line), [], case[2])
+
+
+## Off to the side, a block has to be in reach of a hop from the near floor, 53.8 m for one 1 m up,
+## and the crossing from it is measured straight to the far floor.
+func test_a_block_beside_the_near_floor_is_measured_straight_across() -> void:
+	var wide := [Vector2(2980, 3200), Vector2(-136, -76), 56.0]
+	for case: Array in [
+		[wide, 3073.0, true, "in reach, the far floor straight ahead of it"],
+		[wide, 3075.0, false, "out of reach"],
+		[BARRIER["J_N"], 3035.0, true, "15 m aside of the far floor"],
+		[BARRIER["J_N"], 3045.0, false, "25 m aside of the far floor"],
+	]:
+		var block := [Vector2(case[1], float(case[1]) + 5.0), Vector2(0, 5), 61.0]
+		await _assert_barrier_laws(
+			_build_barrier({"J_N": case[0], "J_B": block}),
+			["barrier_block"] if case[2] else [], case[3]
+		)
+
+
+func test_a_block_before_a_barrier_on_a_turned_leg_is_a_finding() -> void:
+	var legs := [Vector3(3000, 60, 200), Vector3(3000, 60, 0), Vector3(2700, 60, 0)]
+	for case: Array in [[2904.6, true], [2904.8, false]]:
+		await _assert_barrier_laws(_build_barrier({
+			"J_A": [Vector2(2900, 3010), Vector2(-20, 20), 60.0],
+			"J_N": [Vector2(2690, 2824), Vector2(-20, 20), 56.0],
+			"J_B": [Vector2(case[0], 2910), Vector2(-2, 2), 61.8, Vector3.ZERO, 1.8],
+		}, {}, legs), ["barrier_block"] if case[1] else [], "%.1f" % case[0])
+
+
+## The block is read as it stands at each loop: this one draws back from the lip, 2 m a loop, and
+## from 4.7 m on no longer helps.
+func test_an_eroding_block_is_judged_at_every_loop() -> void:
+	var audit := _build_barrier(
+		{"J_B": [Vector2(2998, 3002), Vector2(0, 14), 61.8, Vector3.ZERO, 1.8]}
+	)
+	_erode_along_z("J_B", 4.0, 1)
+	for loop in PLATEAU + 1:
+		var back := 10.0 * ErosionLogic.world_scale(loop)
+		await _assert_barrier_laws(
+			audit, ["barrier_block"] if back < 4.7 else [], "loop %d" % loop, loop
+		)
+
+
 ## A slab turned `degrees` about x: positive climbs toward −z, negative falls toward it.
 func _tilted(slab: Array, degrees: float) -> Array:
 	return slab.slice(0, 3) + [Vector3(degrees, 0, 0)]

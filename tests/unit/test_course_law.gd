@@ -97,6 +97,16 @@ func test_a_landing_too_high_to_catch_holds_at_any_width() -> void:
 	assert_false(CourseLaw.barrier_holds(5.0, -3.02, 0.7))
 
 
+## The same bound says what a rider can hop onto (`barrier_block`): the jump's own apex a tick at a
+## time, the body's catch, and the tick a held jump can fire twice.
+func test_the_climb_reach_is_where_the_barrier_speed_ends() -> void:
+	var climb := CourseLaw.climb_reach(0.7)
+	assert_almost_eq(climb, 3.0253, 0.0001)
+	assert_almost_eq(CourseLaw.climb_reach(1.7), climb + 0.5, 0.0001)
+	assert_eq(CourseLaw.barrier_speed(5.0, -climb - 0.0001, 0.7), INF)
+	assert_lt(CourseLaw.barrier_speed(5.0, -climb + 0.0001, 0.7), INF)
+
+
 func test_required_entry_speed_is_span_over_airtime() -> void:
 	assert_almost_eq(CourseLaw.required_entry_speed(9.5), 12.5810, 0.001)
 
