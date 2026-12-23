@@ -606,10 +606,18 @@ def _left_out_errors():
     return errors
 
 
+def _is_rendered(ob, layer):
+    """One collection that shows it is enough; a hide_render also covers the collections inside."""
+    if layer.collection.hide_render:
+        return False
+    here = ob.name in layer.collection.objects and not layer.exclude
+    return here or any(_is_rendered(ob, child) for child in layer.children)
+
+
 def _undrawn_errors():
-    """Godot draws every exported object, so one Blender's picture leaves out fails, however it was
-    left out. A hide_render that apply_loop set, for a gone_at the scene's loop has reached, is no fault:
-    Godot takes the object away at that loop too."""
+    """Godot draws every exported object where it stands, so one that these switches keep out of Blender's
+    picture fails. A hide_render that apply_loop set, for a gone_at the scene's loop has reached, is no
+    fault: Godot takes the object away at that loop too. An EMPTY has nothing to draw."""
     sc, errors = bpy.context.scene, []
     for c in EXPORTED:
         root = bpy.context.view_layer.layer_collection
@@ -617,11 +625,20 @@ def _undrawn_errors():
         for ob in sorted(bpy.data.collections[c].all_objects, key=lambda o: o.name):
             gone, loop = ob.get("gone_at"), sc.get("wid_loop")
             away = isinstance(gone, (int, float)) and loop is not None and loop >= gone
+            if ob.type == "EMPTY":
+                continue
             off = ["hide_render"] if ob.hide_render and not away else []
-            off += ["is_holdout"] if ob.is_holdout else []
+            off += [k for k in ("is_holdout", "is_shadow_catcher") if getattr(ob, k)]
             off += [] if ob.visible_camera else ["visible_camera off"]
+            if ob.instance_type != "NONE" and not ob.show_instancer_for_render:
+                off.append("show_instancer_for_render off")
+            up = ob
+            while up := up.parent:   # Cycles draws copies on the parent, and nothing where the child stands
+                off += [f"its parent {up.name} instances it"] if up.instance_type in ("VERTS", "FACES") else []
             # an excluded collection keeps its objects out of the glb too, and _left_out_errors() says so
-            off += [f"{name} has {k}" for name, k in _layers_off(_layers_of(ob, top)) if k != "exclude"]
+            shown = _is_rendered(ob, root)
+            off += [f"{name} has {k}" for name, k in _layers_off(_layers_of(ob, top))
+                    if k != "exclude" and not (k == "hide_render" and shown)]
             if off:
                 errors.append(f"{ob.name}: not drawn in Blender's render ({', '.join(off)}), and Godot would draw it")
     return errors

@@ -286,7 +286,9 @@ func test_the_glare_follows_the_loop_and_the_frames_size() -> void:
 	var spec := _spec()
 	for loop in [0, 3, 5]:
 		_at_loop(zone, loop)
-		for size in [Vector2i(1920, 1080), Vector2i(800, 450)]:
+		# The first size is the frame as it stands: a resize sets the glare too, and would hide a loop
+		# that never did.
+		for size in [frame.size, Vector2i(1920, 1080), Vector2i(800, 450)]:
 			frame.size = size
 			var want := LoopFade.glow(spec.glare, LoopFade.exposure(spec.fade, loop), size)
 			var got := _glow(env, want)

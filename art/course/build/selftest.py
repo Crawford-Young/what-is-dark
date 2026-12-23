@@ -1454,9 +1454,29 @@ def nest(ob, home, key):
     setattr(inner if key == "hide_render" else layer, key, True)
 
 
+def instance(ob, kind, shown):
+    ob.instance_type, ob.show_instancer_for_render = kind, shown
+
+
+def host(ob, kind):
+    """A parent for `ob` that instances its children by `kind`, and is itself never exported."""
+    ob.parent = bpy.data.objects.new("Host", bpy.data.meshes.new("Host"))
+    bpy.context.scene.collection.objects.link(ob.parent)
+    ob.parent.instance_type = kind
+
+
+def twice(ob, home):
+    """In a collection Blender doesn't render, and still in its own, which it does."""
+    nest(ob, home, "hide_render")
+    coll(home).objects.link(ob)
+
+
 UNDRAWN = {"hide_render": lambda ob, c: setattr(ob, "hide_render", True),
            "is_holdout": lambda ob, c: setattr(ob, "is_holdout", True),
+           "is_shadow_catcher": lambda ob, c: setattr(ob, "is_shadow_catcher", True),
            "visible_camera off": lambda ob, c: setattr(ob, "visible_camera", False),
+           "show_instancer_for_render off": lambda ob, c: instance(ob, "FACES", False),
+           "its parent Host instances it": lambda ob, c: host(ob, "VERTS"),
            "PLAY has hide_render": lambda ob, c: setattr(coll(c), "hide_render", True),
            "PLAY has holdout": lambda ob, c: setattr(layer_of(c), "holdout", True),
            "PLAY has indirect_only": lambda ob, c: setattr(layer_of(c), "indirect_only", True),
@@ -1484,6 +1504,20 @@ for loop, gone, hidden, free in ((3, 2, True, True), (2, 2, True, True), (1, 2, 
     ob.hide_render = hidden   # apply_loop hides what is gone, and Godot does the same from gone_at
     err = sidecar_of()[2]
     check((err is None) if free else "Deco: not drawn" in (err or ""), f"loop {loop}, gone at {gone}, hidden {hidden}: got {err}")
+
+for what, change in (("in two collections, one of them not rendered", lambda ob: twice(ob, "DRESS")),
+                     ("an instancer that is drawn itself", lambda ob: instance(ob, "FACES", True)),
+                     ("the child of a parent that instances nothing", lambda ob: host(ob, "NONE"))):
+    place_scene(2)
+    change(bpy.data.objects["Deco"])
+    bpy.context.view_layer.update()
+    check(sidecar_of()[2] is None, f"Blender draws an object {what}, got {sidecar_of()[2]}")
+place_scene(2)
+pivot = bpy.data.objects.new("Pivot", None)   # nothing to draw, so nothing is missing from the picture
+coll("DRESS").objects.link(pivot)
+pivot.hide_render = True
+bpy.context.view_layer.update()
+check(sidecar_of()[2] is None, f"a hidden EMPTY exports, got {sidecar_of()[2]}")
 
 # one refusal lists every defect, whichever block it is in
 line_course({"DOOR": None})
