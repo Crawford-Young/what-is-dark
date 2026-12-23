@@ -35,7 +35,7 @@ One Windows program with every ride that is waiting for a verdict: pick one from
 2. Under **Artifacts** at the bottom of that page, download `what-is-dark-rides-windows` (about 40 MB; GitHub asks you to be signed in, and keeps it for 90 days).
 3. Unpack the zip and run `WhatIsDarkRides.exe`. Windows warns because the program is not signed: **More info**, then **Run anyway**.
 
-Every ride is written to a CSV file on that computer, one line per physics tick: position, speed, view direction, floor and wall contact, and on the courses the progress, the loop and how far behind the dark is. That is 0.5 to 0.7 MB a minute. **Open the recordings folder** on the list shows the files (`%APPDATA%\Godot\app_userdata\What Is Dark\rides`). They hold no name and are not sent anywhere.
+Every ride is written to two CSV files on that computer, and both are wanted. The first has one line per physics tick: position, speed, view direction, floor and wall contact, and on the courses the progress, the loop and how far behind the dark is. The second, `..._frames.csv`, has one line per drawn frame: how long it took, the time the graphics card needed, and the card, its driver, the window size, the screen's refresh rate and vsync. Together that is about 1 MB a minute. **Open the recordings folder** on the list shows the files (`%APPDATA%\Godot\app_userdata\What Is Dark\rides`). They hold no name, no computer name and no file path, and are not sent anywhere.
 
 `just export-rides` builds the same folder into `build/`. It needs Godot's export templates.
 

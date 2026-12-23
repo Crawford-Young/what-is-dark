@@ -2,8 +2,9 @@ class_name RidesCheck
 extends Node
 ## The download's check of itself (issue #26): `WhatIsDarkRides.exe --headless -- --check-rides`.
 ## It works the real list with key presses, rides every entry for a few seconds, comes back each
-## time, reads the recording and prints a line per ride. Exits 0 only when every ride opened, moved,
-## was recorded and left nothing behind, and nothing in the program raised an error or a warning.
+## time, reads both files of the recording and prints a line per ride. Exits 0 only when every ride
+## opened, moved, was recorded and left nothing behind, and nothing in the program raised an error or
+## a warning.
 
 const ARGUMENT := "--check-rides"
 const NODE_NAME := "RidesCheck"
@@ -85,6 +86,7 @@ func _ride(index: int, entry: Dictionary, beside: int, problems: Array[String]) 
 	if scene.scene_file_path != entry["scene"]:
 		problems.append("opened %s" % scene.scene_file_path)
 	var recorder := _session().recorder
+	var frames := _session().frames
 	var player := scene.get_node("Player") as Player
 	var from := player.global_position
 	Input.action_press(&"move_forward")
@@ -101,6 +103,10 @@ func _ride(index: int, entry: Dictionary, beside: int, problems: Array[String]) 
 		if not await _until(func() -> bool: return course.loop_logic.loop_count == 1):
 			problems.append("L did not step the loop")
 		loop = str(course.loop_logic.loop_count)
+		var drawn := frames.rows
+		# The loop's own frames; with none so far there are none to wait for.
+		if drawn > 0:
+			await _until(func() -> bool: return frames.rows > drawn + 1)
 
 	_press(RideSession.BACK_KEY)
 	if not await _until(func() -> bool: return _menu() != null and _session() == null):
@@ -116,9 +122,57 @@ func _ride(index: int, entry: Dictionary, beside: int, problems: Array[String]) 
 	var lines := recorded.count("\n") - 1  # the header's
 	if lines != recorder.rows or lines < RIDE_TICKS:
 		problems.append("recording has %d rows of %d ticks" % [maxi(lines, 0), recorder.rows])
-	return "ticks=%d moved=%.1fm loop=%s recording=%s bytes=%d" % [
-		recorder.rows, moved, loop, recorder.path.get_file(), recorded.to_utf8_buffer().size()
+	var beside_it := _read_frames(recorder, frames, "" if loop == "-" else loop, problems)
+	var word := found_in(recorded + beside_it, personal_words())
+	if word:
+		problems.append("the recording says \"%s\"" % word)
+	return "ticks=%d moved=%.1fm loop=%s recording=%s bytes=%d frames=%d" % [
+		recorder.rows, moved, loop, recorder.path.get_file(), recorded.to_utf8_buffer().size(),
+		frames.rows
 	]
+
+
+## The frames file's text. It must hold every frame of this ride: the same stem, the same clock, the
+## loop the course ended on (`loop`, empty where there is none), and the settings on its first row.
+func _read_frames(
+	recorder: RideRecorder, frames: FrameRecorder, loop: String, problems: Array[String]
+) -> String:
+	if frames.path != FrameLog.path_beside(recorder.path):
+		problems.append("the frames are in %s" % frames.path.get_file())
+	var text := FileAccess.get_file_as_string(frames.path)
+	var lines := text.strip_edges().split("\n")
+	if lines.size() < 3 or lines.size() - 1 != frames.rows:
+		problems.append("the frames file has %d rows of %d" % [lines.size() - 1, frames.rows])
+		return text
+	var first := lines[1].split(",")
+	if first.slice(FrameLog.COLUMNS.find("card")).has(""):
+		problems.append("the first frame lacks a setting: %s" % lines[1])
+	var last := lines[-1].split(",")
+	if loop and last[FrameLog.COLUMNS.find("loop")] != loop:
+		problems.append("the last frame says loop %s" % last[FrameLog.COLUMNS.find("loop")])
+	# The ride file's last tick lies within the last frame or so.
+	var ticks := FileAccess.get_file_as_string(recorder.path).strip_edges().split("\n")
+	var apart := absf(last[0].to_float() - ticks[-1].get_slice(",", 0).to_float())
+	if apart > 1.0 + last[1].to_float() / 1000.0:
+		problems.append("the frames end %.1f s from the ride's end" % apart)
+	return text
+
+
+## What would say whose computer this is.
+static func personal_words() -> PackedStringArray:
+	var words := PackedStringArray([OS.get_user_data_dir(), OS.get_executable_path().get_base_dir()])
+	for variable in ["USER", "USERNAME", "LOGNAME", "COMPUTERNAME", "HOSTNAME", "HOME", "USERPROFILE"]:
+		words.append(OS.get_environment(variable))
+	return words
+
+
+## The first of `words` that `text` holds, whatever the case; a word of one or two letters is in
+## any text, so it doesn't count.
+static func found_in(text: String, words: PackedStringArray) -> String:
+	for word in words:
+		if word.length() > 2 and text.containsn(word):
+			return word
+	return ""
 
 
 func _menu() -> RidesMenu:
