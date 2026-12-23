@@ -1,8 +1,11 @@
 extends GutTest
-## Parsed v2 material record -> `course_pattern.gdshader` uniforms (issue #24). The shader is
-## checked to compile and to declare every uniform the mapping writes; pixels are not tested.
+## Parsed v2 material record -> the uniforms of `course_pattern.gdshader`, or `course_glass.gdshader`
+## (issue #24). Both are checked to compile and to declare every uniform the mapping writes; the
+## pixels are `just shader-check`'s.
 
 const FIXTURE := "res://tests/fixtures/zone/sidecar_v2.json"
+## What the two shaders share: all but how they blend.
+const BODY := "res://shaders/course_pattern.gdshaderinc"
 
 
 func _spec() -> MaterialSpec:
@@ -22,8 +25,8 @@ func _uniforms(name: String) -> Dictionary:
 	return PatternMaterial.uniforms(spec.materials[name], spec)
 
 
-func _shader_uniforms() -> Dictionary:
-	var shader := load(PatternMaterial.SHADER_PATH) as Shader
+func _shader_uniforms(path: String) -> Dictionary:
+	var shader := load(path) as Shader
 	var names := {}
 	for u in shader.get_shader_uniform_list():
 		names[u["name"]] = u
@@ -32,17 +35,18 @@ func _shader_uniforms() -> Dictionary:
 
 ## The dummy headless renderer still compiles shaders: a compile error empties the uniform list
 ## and raises an engine error, which GUT fails the test on.
-func test_the_shader_compiles_and_declares_the_detail_slot() -> void:
-	var declared := _shader_uniforms()
+func test_both_shaders_compile_and_declare_the_same_uniforms() -> void:
+	var declared := _shader_uniforms(PatternMaterial.SHADERS["opaque"])
 	assert_gt(declared.size(), 0, "a shader that fails to compile declares nothing")
 	for name in ["detail_normal_map", "detail_roughness_map"]:
 		assert_true(declared.has(name), name)
+	assert_eq(_shader_uniforms(PatternMaterial.SHADERS["glass"]), declared)
 
 
 ## Two mappings write the shader: the material's record, and the zone's fade and bounced light
 ## (`LoopFade`).
 func test_every_mapped_uniform_is_declared_by_the_shader_and_vice_versa() -> void:
-	var declared := _shader_uniforms()
+	var declared := _shader_uniforms(PatternMaterial.SHADERS["opaque"])
 	var spec := _spec()
 	var fade := _fade()
 	var faded := LoopFade.place_uniforms(fade, false)
@@ -63,7 +67,7 @@ func test_every_mapped_uniform_is_declared_by_the_shader_and_vice_versa() -> voi
 ## Strength uniforms default to 0, so a material with no detail set needs no texture bound. The
 ## headless dummy renderer reports no uniform defaults, so the declaration itself is read.
 func test_the_detail_strengths_default_to_zero_in_the_shader() -> void:
-	var code := (load(PatternMaterial.SHADER_PATH) as Shader).code
+	var code := FileAccess.get_file_as_string(BODY)
 	for name in ["detail_normal_strength", "detail_roughness_strength"]:
 		var declared := RegEx.create_from_string(
 			"(?m)^uniform float %s = (\\S+);" % name
@@ -181,16 +185,29 @@ func test_pan_base_maps_rings_heat_and_scorch() -> void:
 func test_build_returns_a_shader_material_carrying_the_mapping() -> void:
 	var spec := _spec()
 	var material := PatternMaterial.build(spec.materials["WallTile"], spec)
-	assert_eq(material.shader.resource_path, PatternMaterial.SHADER_PATH)
+	assert_eq(material.shader.resource_path, PatternMaterial.SHADERS["opaque"])
 	var u := PatternMaterial.uniforms(spec.materials["WallTile"], spec)
 	for name in u:
 		assert_eq(material.get_shader_parameter(name), u[name], name)
 
 
+## Blended surfaces cost more and are sorted by object: only what lets light through is one.
+func test_a_material_that_transmits_wears_the_glass_shader() -> void:
+	var spec := _spec()
+	var record: Dictionary = spec.materials["HoodBulb"]
+	for transmission in [0.0, 0.3, 1.0]:
+		var material := PatternMaterial.build(
+			record.merged({"transmission": transmission}, true), spec
+		)
+		var kind := "opaque" if transmission == 0.0 else "glass"
+		assert_eq(material.shader.resource_path, PatternMaterial.SHADERS[kind], str(transmission))
+		assert_eq(material.get_shader_parameter("transmission"), transmission)
+
+
 ## `PATTERN_IDS` / `ROUGH_IDS` are mirrored by hand in the shader's `const int KIND_*` /
 ## `ROUGH_*` lines: renumbering or adding on one side only must fail here.
 func test_pattern_and_roughness_ids_match_the_shaders_constants() -> void:
-	var source := FileAccess.get_file_as_string(PatternMaterial.SHADER_PATH)
+	var source := FileAccess.get_file_as_string(BODY)
 	var consts := {}
 	var re := RegEx.create_from_string("(?m)^const int (KIND|ROUGH)_([A-Z_]+) = (\\d+);")
 	for m in re.search_all(source):

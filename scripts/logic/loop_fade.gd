@@ -17,7 +17,7 @@ const GLOW_LEVELS := 7
 ## The brightest a pixel may be, in scene-linear light, before the glow spreads it.
 const GLOW_CAP := 200.0
 ## The bounced light of a lamp, per watt over the square of the distance: one number for every lamp,
-## place and loop, fitted on three frames of the kitchen's loop 0 against Blender's.
+## place and loop, fitted on three frames of one place at loop 0 against Blender's.
 const BOUNCE := 0.003
 ## `bounce.gdshaderinc`'s arrays. The school, the place with the most, has 43 lamps.
 const BOUNCE_MAX := 64
@@ -122,7 +122,7 @@ static func glow(glare: Dictionary, light_factor: float, frame: Vector2) -> Dict
 	return settings
 
 
-## The fade's constants as `course_pattern.gdshader` uniforms, for one material.
+## The fade's constants as `course_pattern.gdshaderinc` uniforms, for one material.
 static func place_uniforms(fade: Dictionary, memory: bool) -> Dictionary:
 	var u := {
 		"fade_on": true,

@@ -66,7 +66,7 @@ func _keep_pattern(
 	found: Dictionary[String, ShaderMaterial], imported: Material, worn: Material
 ) -> void:
 	var pattern := worn as ShaderMaterial
-	if pattern and pattern.shader.resource_path == PatternMaterial.SHADER_PATH:
+	if pattern and pattern.shader.resource_path in PatternMaterial.SHADERS.values():
 		found[imported.resource_name] = pattern
 
 

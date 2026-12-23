@@ -1,6 +1,6 @@
 class_name PatternMaterial
 extends RefCounted
-## A parsed v2 material record (`MaterialSpec`) -> the uniforms of `course_pattern.gdshader`
+## A parsed v2 material record (`MaterialSpec`) -> the uniforms of `course_pattern.gdshaderinc`
 ## (issue #24): the builders' procedural pattern re-implemented in world space, plus the CC0
 ## detail slot (normal + roughness only, owner ruling #24).
 ##
@@ -12,7 +12,11 @@ extends RefCounted
 ## Map only records of a `MaterialSpec` whose `errors` are empty: a defective frame leaves `axes`
 ## empty, and a defective record never reaches `materials`.
 
-const SHADER_PATH := "res://shaders/course_pattern.gdshader"
+## Blended only where light passes through: it costs more, and is sorted by object.
+const SHADERS := {
+	"opaque": "res://shaders/course_pattern.gdshader",
+	"glass": "res://shaders/course_glass.gdshader",
+}
 ## `pattern_kind` values; the shader's `KIND_*` constants mirror them.
 const PATTERN_IDS := {
 	"plain": 0, "tiles": 1, "speckle": 2, "mottled": 3, "checker": 4, "stripes": 5, "pan_base": 6,
@@ -41,6 +45,7 @@ static func uniforms(record: Dictionary, spec: MaterialSpec) -> Dictionary:
 		"metallic": record["metallic"],
 		"coat": record["coat"],
 		"coat_roughness": record["coat_roughness"],
+		"transmission": record["transmission"],
 		"emission": record["emission"],
 		"emission_color": _linear(record["emission_color"]),
 	}
@@ -58,7 +63,8 @@ static func uniforms(record: Dictionary, spec: MaterialSpec) -> Dictionary:
 
 static func build(record: Dictionary, spec: MaterialSpec) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
-	material.shader = load(SHADER_PATH) as Shader
+	var kind := "glass" if record["transmission"] > 0.0 else "opaque"
+	material.shader = load(SHADERS[kind]) as Shader
 	var u := uniforms(record, spec)
 	for name in u:
 		material.set_shader_parameter(name, u[name])
