@@ -3,7 +3,10 @@ extends SceneTree
 ## `loop_fade.gdshaderinc` and `blender_noise.gdshaderinc` at the points of
 ## `tests/fixtures/zone/fade_reference.json`, one pixel a point, and compares every output with what
 ## Cycles worked out from the node group itself; then compares the share of a wall under each loop's
-## hole threshold. Exits 1 on any miss, and prints how much it looked at.
+## hole threshold. Then the course shader itself (`PatternMaterial`'s): a glowing box's faces, drawn at
+## the plateau, must show the holes and the glow the checked fade gives those same points, and stay
+## whole where a rider can stand; and the look kitchen's window sill must have no hole in its top.
+## Exits 1 on any miss, and prints how much it looked at.
 ##
 ## Needs a renderer (a display, or xvfb and a software Vulkan), so it is no part of `just test`.
 
@@ -12,6 +15,28 @@ const REFERENCE := "res://tests/fixtures/zone/fade_reference.json"
 const TOLERANCE := 0.004
 ## The share of the wall under a threshold: the two renders sample different points of a pixel.
 const COVER_TOLERANCE := 0.004
+const LOOK_SIDECAR := "res://data/course/02-kitchen-look.json"
+const LOOK_DECLARATIONS := "res://data/course/02-kitchen-look.declarations.json"
+const LOOK_SCENE := "res://scenes/kitchen_look.tscn"
+## A practical glow, so the plateau dims it and no lamp is needed to see it.
+const GLOW_RECORD := "HoodBulb"
+const FACE_CENTER := Vector3(0.0, 1.0, -36.5)
+const FACE_SPAN := 6.0
+const FACE_PIXELS := 64
+## Holes a pixel off at their rims, of the pixels drawn: the two draws round a point differently.
+const FACE_TOLERANCE := 0.01
+## The faces drawn, by the angle their normal makes with the horizon. `keep` is what Zone sets on an
+## object with a collider, `whole` whether no hole may show.
+const FACES: Array[Dictionary] = [
+	{"what": "scenery, side", "up": 0.0, "keep": false, "whole": false},
+	{"what": "scenery, top", "up": 90.0, "keep": false, "whole": false},
+	{"what": "collider, side", "up": 0.0, "keep": true, "whole": false},
+	{"what": "collider, underside", "up": -90.0, "keep": true, "whole": false},
+	{"what": "collider, 10 degrees up", "up": 10.0, "keep": true, "whole": false},
+	{"what": "collider, 13 degrees up", "up": 13.0, "keep": true, "whole": true},
+	{"what": "collider, 52 degrees up", "up": 52.0, "keep": true, "whole": true},
+	{"what": "collider, top", "up": 90.0, "keep": true, "whole": true},
+]
 const OUTPUTS := {"color": "vec4(c, 1.0)", "rest": "vec4(a, g, 0.0, 1.0)"}
 const CODE := """shader_type canvas_item;
 render_mode unshaded, blend_disabled;
@@ -72,6 +97,8 @@ func _run() -> void:
 			_compare(drawn[i][k], ref["noise"][i][k], "%s noise, point %d" % [["hole", "edge"][k], i])
 	await _check_surfaces(ref, spec, points)
 	await _check_cover(ref["cover"], spec)
+	await _check_course_shader()
+	await _check_sill()
 	_finish()
 
 
@@ -119,6 +146,155 @@ func _check_cover(cover: Dictionary, spec: FadeSpec) -> void:
 		print("cover loop=%d godot=%.4f blender=%.4f samples=%d" % [loop, share, want, drawn.size()])
 		if absf(share - want) > COVER_TOLERANCE:
 			_failures.append("loop %d: holes take %.4f of a wall, Blender's %.4f" % [loop, share, want])
+
+
+## The course shader on a box face at the plateau against `loop_fade` at the same points, which the
+## checks above hold to Blender. The face glows and nothing lights it, so a pixel is its emission, or
+## black where the fade cut a hole.
+func _check_course_shader() -> void:
+	var zone := ZoneSpec.load_files(LOOK_SIDECAR, LOOK_DECLARATIONS)
+	var record: Dictionary = zone.materials.materials[GLOW_RECORD]
+	var u := LoopFade.place_uniforms(zone.fade.fade, record["memory"])
+	u.merge(LoopFade.loop_uniforms(
+		zone.fade.fade, ErosionLogic.PLATEAU_LOOP, record["practical"], record["memory"]
+	))
+	var course := PatternMaterial.build(record, zone.materials)
+	for key in u:
+		course.set_shader_parameter(key, u[key])
+	var glow_color: Color = record["emission_color"]
+	u["color_in"] = Vector3.ONE
+	u["glow_in"] = record["emission"]
+	for face in FACES:
+		var turn := Basis(Vector3.RIGHT, -deg_to_rad(face["up"]))
+		var box := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3.ONE * FACE_SPAN
+		mesh.material = course
+		box.mesh = mesh
+		box.transform = Transform3D(turn, FACE_CENTER - turn.z * FACE_SPAN / 2.0)
+		if face["keep"]:
+			box.set_instance_shader_parameter("solid_above", WallrunLogic.RIDE_MAX_NORMAL_Y)
+		var viewport := _world_viewport(Vector2i.ONE * FACE_PIXELS)
+		viewport.add_child(box)
+		var image := await _shoot(
+			viewport, Transform3D(turn, FACE_CENTER + turn.z * 5.0), FACE_SPAN
+		)
+		viewport.queue_free()
+		var points := PackedVector3Array()
+		for row in FACE_PIXELS:
+			for col in FACE_PIXELS:
+				var at := Vector3(
+					((col + 0.5) / FACE_PIXELS - 0.5) * FACE_SPAN,
+					(0.5 - (row + 0.5) / FACE_PIXELS) * FACE_SPAN, 0.0
+				)
+				points.append(_to_pattern(course, FACE_CENTER + turn * at))
+		u["solid_in"] = float(face["whole"])
+		var want := await _draw(_material(CODE % OUTPUTS["rest"], points, u), points.size())
+		var holes := 0
+		var off := 0
+		var dimmed := 0
+		for i in want.size():
+			var got := image.get_pixel(i % FACE_PIXELS, i / FACE_PIXELS)
+			var open := want[i].r < 0.5
+			holes += int(got.r == 0.0)
+			if open != (got.r == 0.0):
+				off += 1
+			elif not open and absf(got.r - want[i].g * glow_color.r) > 0.02 * want[i].g:
+				dimmed += 1
+		print("course shader, %s: holes=%d off=%d wrong glow=%d samples=%d" % [
+			face["what"], holes, off, dimmed, want.size(),
+		])
+		_compared += want.size()
+		if off + dimmed > FACE_TOLERANCE * want.size():
+			_failures.append("%s: %d holes and %d glows of %d are not the fade's" % [
+				face["what"], off, dimmed, want.size(),
+			])
+		if (holes == 0) != face["whole"]:
+			_failures.append("%s: %d of %d pixels are holes" % [face["what"], holes, want.size()])
+
+
+## The look kitchen's sill (WallL_3) at the plateau, as the scene draws it: a rider stands on the top,
+## and the wall under it, which nobody can ride, opens. Flat white light, so only a hole is black.
+func _check_sill() -> void:
+	var viewport := _world_viewport(Vector2i(32, 1040))
+	var zone := (load(LOOK_SCENE) as PackedScene).instantiate() as Zone
+	viewport.add_child(zone)
+	zone.process_mode = Node.PROCESS_MODE_DISABLED
+	zone.loop_logic.loop_count = ErosionLogic.PLATEAU_LOOP
+	zone.apply_erosion()
+	var flat := viewport.world_3d.environment
+	flat.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	flat.ambient_light_color = Color.WHITE
+	(zone.get_node("WorldEnvironment") as WorldEnvironment).environment = flat
+	for node in zone.find_children("*", "VisualInstance3D", true, false):
+		if node.name != &"WallL":
+			(node as VisualInstance3D).layers = 0
+	var body := zone.get_node("PLAY/WallL_3") as Node3D
+	var size: Vector3 = (body.get_node("Col") as CollisionShape3D).shape.size
+	var over := body.global_position + Vector3.UP * (size.y / 2.0 + 3.0)
+	var down := Basis(Vector3.RIGHT, -PI / 2.0)
+	var top := _share_open(await _shoot(viewport, Transform3D(down, over), size.z))
+	viewport.size = Vector2i(1040, 80)
+	var beside := body.global_position + Vector3(-3.0, size.y / 2.0 - 0.6, 0.0)
+	var side := _share_open(await _shoot(
+		viewport, Transform3D(Basis(Vector3.UP, -PI / 2.0), beside), 1.0
+	))
+	viewport.queue_free()
+	print("look kitchen's sill: %.4f of its top and %.4f of its side open" % [top, side])
+	_compared += 2
+	if top != 0.0:
+		_failures.append("the look kitchen's sill: %.4f of its top is open" % top)
+	if side < 0.05:
+		_failures.append("the look kitchen's sill: its side should open, and %.4f does" % side)
+
+
+## A 3D viewport with a world of its own: black, unlit, and nothing done to what
+## the shader wrote.
+func _world_viewport(size: Vector2i) -> SubViewport:
+	var viewport := SubViewport.new()
+	viewport.size = size
+	viewport.own_world_3d = true
+	viewport.use_hdr_2d = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.world_3d = World3D.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color.BLACK
+	viewport.world_3d.environment = env
+	root.add_child(viewport)
+	return viewport
+
+
+func _shoot(viewport: SubViewport, from: Transform3D, height: float) -> Image:
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = height
+	camera.transform = from
+	viewport.add_child(camera)
+	camera.make_current()
+	for i in 3:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	camera.queue_free()
+	return viewport.get_texture().get_image()
+
+
+static func _share_open(image: Image) -> float:
+	var open := 0
+	for y in image.get_height():
+		for x in image.get_width():
+			open += int(image.get_pixel(x, y).r == 0.0)
+	return float(open) / (image.get_width() * image.get_height())
+
+
+## The point the course shader fades at, from the frame it was given.
+static func _to_pattern(material: ShaderMaterial, world: Vector3) -> Vector3:
+	var p: Vector3 = world - material.get_shader_parameter("frame_origin")
+	return Vector3(
+		p.dot(material.get_shader_parameter("frame_x")),
+		p.dot(material.get_shader_parameter("frame_y")),
+		p.dot(material.get_shader_parameter("frame_z")),
+	)
 
 
 func _material(code: String, points: PackedVector3Array, uniforms: Dictionary) -> ShaderMaterial:

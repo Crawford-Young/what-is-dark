@@ -8,6 +8,8 @@ const FIXTURE := "res://tests/fixtures/zone/fixture_zone.tscn"
 const FIXTURE_V2 := "res://tests/fixtures/zone/fixture_zone_v2.tscn"
 const DECLARATIONS := "res://tests/fixtures/zone/declarations.json"
 const PER_OBJECT := ["solid", "dead", "gain"]
+const LOOK_KITCHEN := "res://scenes/kitchen_look.tscn"
+const GREYBOX := "res://scenes/kitchen.tscn"
 
 
 func after_each() -> void:
@@ -87,7 +89,7 @@ func _snapshot(zone: Zone) -> Dictionary:
 		if node is Light3D:
 			seen.append_array([node.light_energy, node.light_color, node.shadow_enabled])
 		if node is MeshInstance3D:
-			for key in PER_OBJECT:
+			for key in PER_OBJECT + ["solid_above"]:
 				seen.append(node.get_instance_shader_parameter(key))
 			seen.append(node.mesh.get_aabb())
 			for i in node.get_surface_override_material_count():
@@ -282,10 +284,8 @@ func test_a_v1_zone_has_no_lamps_and_keeps_its_environment() -> void:
 func test_an_object_the_art_lacks_is_reported() -> void:
 	FixtureZoneV2.art = "res://tests/fixtures/zone/art.tscn"
 	var zone := load(FIXTURE_V2).instantiate() as Zone
-	var said := get_errors().filter(func(e: Variant) -> bool: return e.contains_text("Rug"))
-	assert_eq(said.size(), 1, "the sidecar's Rug has no mesh in the v1 art")
-	for e in get_errors():
-		e.handled = true
+	assert_eq(_said("the fade names Leaf, which the art lacks"), 1, "the v1 art has no Leaf")
+	assert_eq(_said("which has no sidecar record"), 2, "and two of its materials are not v2's")
 	zone.free()
 
 
@@ -378,15 +378,130 @@ func test_a_place_without_lamps_keeps_the_scenes_light() -> void:
 	file.store_string(JSON.stringify(raw))
 	file.close()
 	FixtureZoneV2.sidecar = path
-	assert_true(((await _zone()).get_node("KeyLight") as Light3D).visible, "v2, no lamps")
+	var zone := await _zone()
+	assert_true((zone.get_node("KeyLight") as Light3D).visible, "v2, no lamps")
+	# Blender's exposure and tone curve are set for its lamps; under the stand-in sun they only darken.
+	var own := zone.get_node("WorldEnvironment") as WorldEnvironment
+	for loop in [0, 5]:
+		_at_loop(zone, loop)
+		assert_eq(own.environment.tonemap_mode, Environment.TONE_MAPPER_LINEAR)
+		assert_eq(own.environment.tonemap_exposure, 1.0, "loop %d" % loop)
+	assert_eq(_art(zone, "Wall").get_instance_shader_parameter("solid"), 0.0, "the fade still plays")
+	# Only an area lamp's shadow needs the cuts.
+	assert_eq(_art(zone, "Backdrop").mesh.get_faces().size(), 36, "an uncut box")
+	assert_eq(_slab_mesh(zone).subdivide_width, 0)
 	DirAccess.remove_absolute(path)
 
 
-func _errors_with(text: String) -> int:
+func _slab_mesh(zone: Zone) -> BoxMesh:
+	return (zone.get_node("PLAY/Slab_1/Mesh") as MeshInstance3D).mesh as BoxMesh
+
+
+## A scene may leave its WorldEnvironment empty.
+func test_a_scene_with_no_environment_gets_one() -> void:
+	var bare := ZoneFade.new(FadeSpec.new(), null, {}, {}, 1.0)
+	var made := bare.own_environment(null)
+	assert_not_null(made)
+	assert_eq(made.tonemap_mode, Environment.TONE_MAPPER_AGX)
+	bare.free()
+
+
+## `*` and `?` are letters in a node's name and wildcards to find_child().
+func test_a_name_with_a_wildcard_in_it_finds_its_own_node() -> void:
+	var sidecar := FileAccess.get_file_as_string(FixtureZoneV2.SIDECAR_V2_PATH)
+	var art := FileAccess.get_file_as_string(FixtureZoneV2.ART)
+	FixtureZoneV2.sidecar = _written("user://wild.json",
+		sidecar.replace('"Rug"', '"R*"').replace('"Leaf"', '"L?af"'))
+	FixtureZoneV2.art = _written("user://wild.tscn", art.replace('Rug"', 'R*"').replace('Leaf"', 'L?af"')
+		+ '\n[node name="Rest" type="Node3D" parent="Scene Collection/DRESS"]\n')
+	var zone := await _zone()
+	_at_loop(zone, 5)
+	assert_eq((zone.find_child("DRESS", true, false).get_node("R*") as MeshInstance3D).layers, 0)
+	DirAccess.remove_absolute(FixtureZoneV2.sidecar)
+	DirAccess.remove_absolute(FixtureZoneV2.art)
+
+
+# --- what a rider stands on -------------------------------------------------------------------
+
+
+func _boxed(zone: Zone) -> Dictionary:
+	var objects := {}
+	for box in zone._zone.boxes:
+		objects[box["object"]] = true
+	return objects
+
+
+## The shader keeps a face whole whose world normal points up more than `solid_above`; Zone sets it
+## for what has a collider, whatever its `solid`. Loose scenery opens on top as well, as in Blender.
+func test_only_what_has_a_collider_keeps_its_upward_faces_whole() -> void:
+	var zone := await _zone()
+	var boxed := _boxed(zone)
+	assert_false(_spec().nodes.all(func(n: Dictionary) -> bool: return boxed.has(n["name"])))
+	assert_true(boxed.has("Wall"), "the box that is not solid")
+	for loop in [0, 5, 0]:
+		_at_loop(zone, loop)
+		for node in _spec().nodes:
+			for mesh in _drawn(zone, node["name"]):
+				assert_eq(
+					mesh.get_instance_shader_parameter("solid_above"),
+					WallrunLogic.RIDE_MAX_NORMAL_Y if boxed.has(node["name"]) else null,
+					"%s at loop %d" % [node["name"], loop]
+				)
+
+
+## The look kitchen's window sill (WallL_3) is one jump off the worktop, and not solid.
+func test_the_look_kitchen_stays_whole_wherever_a_rider_can_stand() -> void:
+	var zone := await _zone(LOOK_KITCHEN)
+	assert_true(_not_solid(zone).has("WallL"), "the sill's wall opens at the sides")
+	for loop in ErosionLogic.PLATEAU_LOOP + 1:
+		_at_loop(zone, loop)
+		_assert_boxes_drawn_whole_on_top(zone, loop)
+
+
+func test_the_greybox_stays_solid_at_every_loop() -> void:
+	var zone := await _zone(GREYBOX)
+	assert_eq(zone._zone.boxes.size(), 82)
+	assert_eq(_not_solid(zone), {})
+	var shipped := _snapshot(zone)
+	for loop in ErosionLogic.PLATEAU_LOOP + 1:
+		_at_loop(zone, loop)
+		_assert_boxes_drawn_whole_on_top(zone, loop)
+		for object: String in _boxed(zone):
+			for mesh in _drawn(zone, object):
+				assert_eq(mesh.get_instance_shader_parameter("solid"), 1.0, object)
+	assert_ne(_snapshot(zone), shipped)
+	_at_loop(zone, 0)
+	assert_eq(_snapshot(zone), shipped, "loop 0 is the shipped place again")
+
+
+func _not_solid(zone: Zone) -> Dictionary:
+	var open := {}
+	for box in zone._zone.boxes:
+		if not box["solid"]:
+			open[box["object"]] = true
+	return open
+
+
+func _assert_boxes_drawn_whole_on_top(zone: Zone, loop: int) -> void:
+	for object: String in _boxed(zone):
+		var drawn := _drawn(zone, object)
+		assert_gt(drawn.size(), 0, object)
+		for mesh in drawn:
+			var where := "%s at loop %d" % [object, loop]
+			assert_true(mesh.is_visible_in_tree() and mesh.layers != 0, where)
+			assert_eq(
+				mesh.get_instance_shader_parameter("solid_above"), WallrunLogic.RIDE_MAX_NORMAL_Y, where
+			)
+
+
+## How often an error with `text` in it was reported. Only those are expected: GUT fails the test on
+## every error left, a script error above all.
+func _said(text: String) -> int:
 	var count := 0
 	for e in get_errors():
-		e.handled = true
-		count += int(e.contains_text(text))
+		if e.contains_text(text):
+			e.handled = true
+			count += 1
 	return count
 
 
@@ -399,9 +514,11 @@ func _with_art(change: Callable) -> void:
 func test_a_place_whose_art_is_missing_still_builds() -> void:
 	FixtureZoneV2.art = "res://tests/fixtures/zone/absent.tscn"
 	var zone := load(FIXTURE_V2).instantiate() as Zone
-	assert_gt(_errors_with("absent.tscn"), 0)
-	assert_eq(_errors_with("null value"), 0, "no script error on top")
+	assert_gt(_said("absent.tscn"), 0)
+	assert_eq(_said("which the art lacks"), _spec().nodes.size() - 1, "all but the redrawn Slab")
 	assert_not_null(zone.get_node_or_null("Lamps"))
+	var slab := _slab_mesh(zone)
+	assert_gt(slab.subdivide_width + slab.subdivide_depth, 0, "what is redrawn is still cut")
 	zone.free()
 
 
@@ -412,7 +529,6 @@ func test_a_place_with_no_valid_box_still_builds() -> void:
 	raw["boxes"] = []
 	FixtureZoneV2.sidecar = _written("user://no_boxes.json", JSON.stringify(raw))
 	var zone := load(FIXTURE_V2).instantiate() as Zone
-	assert_eq(_errors_with("Out of bounds"), 0)
 	assert_not_null(zone.get_node_or_null("Lamps"))
 	zone.free()
 	DirAccess.remove_absolute(FixtureZoneV2.sidecar)
@@ -424,7 +540,7 @@ func test_a_fading_object_that_is_no_mesh_is_reported() -> void:
 		'"Rug" type="MeshInstance3D" parent="Scene Collection/DRESS"]\nmesh = SubResource("rug_mesh")',
 		'"Rug" type="Node3D" parent="Scene Collection/DRESS"]'))
 	var zone := load(FIXTURE_V2).instantiate() as Zone
-	assert_eq(_errors_with("Rug, which the art has as a Node3D"), 1)
+	assert_eq(_said("Rug, which the art has as a Node3D"), 1)
 	zone.free()
 	DirAccess.remove_absolute(FixtureZoneV2.art)
 
@@ -433,6 +549,6 @@ func test_two_art_nodes_of_one_name_are_reported() -> void:
 	_with_art(func(art: String) -> String:
 		return art + '\n[node name="Rug" type="Node3D" parent="Scene Collection/PLAY"]\n')
 	var zone := load(FIXTURE_V2).instantiate() as Zone
-	assert_eq(_errors_with("Rug, which the art has 2 of"), 1)
+	assert_eq(_said("Rug, which the art has 2 of"), 1)
 	zone.free()
 	DirAccess.remove_absolute(FixtureZoneV2.art)
