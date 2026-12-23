@@ -156,7 +156,8 @@ func _check_surfaces(ref: Dictionary, spec: FadeSpec, points: PackedVector3Array
 					])
 
 
-## What a pixel shows of a scene in front of BACKDROP: `panes` is a list of [z, material changes],
+## What a pixel shows of a scene in front of BACKDROP: `panes` is a list of [z, material changes]
+## or, to draw one out of turn, [z, material changes, render priority],
 ## `fog` a fog density, and `lamp` a light to put in it.
 func _look(panes: Array, fog := 0.0, lamp: Light3D = null) -> Color:
 	var viewport := SubViewport.new()
@@ -193,6 +194,7 @@ func _look(panes: Array, fog := 0.0, lamp: Light3D = null) -> Color:
 			else:
 				fade[key] = pane[1][key]
 		var material := PatternMaterial.build(record, spec)
+		material.render_priority = pane[2] if pane.size() > 2 else 0
 		for key in fade:
 			material.set_shader_parameter(key, fade[key])
 		viewport.add_child(_pane(pane[0], material))
@@ -236,6 +238,7 @@ func _check_glass() -> void:
 	}
 	var red_light := Vector3(0.3, 0.0, 0.0)
 	var through_both := red_light + 0.48 * (Vector3(0.0, 0.3, 0.0) + 0.48 * behind)
+	var wrong_way_round := Vector3(0.0, 0.3, 0.0) + 0.48 * (red_light + 0.48 * behind)
 	var clear := {"transmission": 1.0}
 	var tinted := {"transmission": 1.0, "color": Color(1.0, 0.5, 0.0)}
 	var cases := [
@@ -248,6 +251,8 @@ func _check_glass() -> void:
 		["a hole in glass", [[0.0, red.merged(hole)]], behind],
 		["glass before glass", [[1.0, red], [0.0, green]], through_both],
 		["the same, added the other way round", [[0.0, green], [1.0, red]], through_both],
+		# Godot sorts by object, so two panes may come in the wrong order: neither may hide the other.
+		["glass drawn before the glass behind it", [[1.0, red, -1], [0.0, green]], wrong_way_round],
 		["glass behind an opaque pane", [[1.0, {}], [0.0, red]], Vector3.ZERO],
 		["an opaque pane behind glass", [[1.0, red], [0.0, {}]], red_light],
 	]
