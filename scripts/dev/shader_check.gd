@@ -277,6 +277,10 @@ func _check_glass() -> void:
 	# stops nothing once it is eaten. The lamp stands aside, so its highlight is out of the pixel.
 	for kind: String in ["round", "flat"]:
 		var smooth := {"transmission": 1.0, "roughness": 0.0}
+		# 1000 m past the core, so the edge crosses neither pane: four tenths left, under the cut.
+		var thin := smooth.merged(gone.merged({
+			"fade_core": Vector2(1000.0, 2000.0), "edge_slope": 0.0006,
+		}, true))
 		var eaten := smooth.merged(gone.merged({"fade_core": Vector2(1000.0, 2000.0)}, true))
 		var wall := [0.0, {}]
 		var lit := (await _look([wall], 0.0, _lamp(kind, 1.5))).g
@@ -286,6 +290,10 @@ func _check_glass() -> void:
 		_compare(shaded.g, 0.0, "a wall behind glass, off a %s lamp" % kind)
 		var cleared := await _look([wall, [1.5, eaten]], 0.0, _lamp(kind, 1.5))
 		_compare(cleared.g, lit, "a wall behind eaten glass, off a %s lamp" % kind)
+		var thinned := await _look([wall, [1.5, thin]], 0.0, _lamp(kind, 1.5))
+		if thinned.g < 0.9 * lit:
+			_failures.append("a %s lamp's light through thin glass: %.4f of %.4f" % [kind, thinned.g, lit])
+		_compared += 1
 
 
 static func _lamp(kind: String, aside := 0.0) -> Light3D:

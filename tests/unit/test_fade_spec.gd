@@ -269,6 +269,9 @@ func test_glare_defects_are_listed() -> void:
 	var typo := _fixture()
 	typo["glare"]["sise"] = 0.5
 	assert_string_contains(_joined(typo), "glare: unknown key \"sise\"")
+	var empty := _fixture()
+	empty["glare"] = {}
+	assert_string_contains(_joined(empty), "glare: missing \"threshold\"")
 
 
 ## Both kitchens' bloom, as `wid_common.py` builds it and their .blends hold it.
