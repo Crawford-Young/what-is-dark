@@ -82,9 +82,8 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	if _fade:
-		_world_env.environment = _fade.own_environment(_world_env.environment)
-		_put_stand_in_lights_out()
+	if _fade and not _zone.fade.lights.is_empty():
+		_light_by_own_lamps()
 	super._ready()
 	# The spawn is no marker: progress stays unseeded, and the first frame seeds it from a search
 	# of the whole line at the spawn.
@@ -121,7 +120,8 @@ func _build_art(patterns: Dictionary) -> Dictionary:
 	add_child(art)
 	var play := art.find_child(PLAY_NODE, true, false)
 	for object in _zone.eroding_objects():
-		var mesh := (play.find_child(object, true, false) if play else null) as MeshInstance3D
+		var found := _named(_nodes_in(play), object)
+		var mesh := (found[0] if found else null) as MeshInstance3D
 		if mesh == null:
 			push_error("%s: eroding object %s has no mesh under the art's PLAY" % [name, object])
 			continue
@@ -224,9 +224,9 @@ func _build_fade(patterns: Dictionary) -> void:
 	for box in _zone.boxes:
 		var bounds := AABB(box["center"] - box["size"] / 2.0, box["size"])
 		room = room.merge(bounds) if room.has_volume() else bounds
-	_fade = ZoneFade.new(
-		_zone.fade, _zone.materials, patterns, _drawn_objects(), room.size.length()
-	)
+	var drawn := _drawn_objects()
+	_keep_footing(drawn)
+	_fade = ZoneFade.new(_zone.fade, _zone.materials, patterns, drawn, room.size.length())
 	_fade.name = LAMPS_NODE
 	add_child(_fade)
 	_cut_for_shadows()
@@ -241,13 +241,11 @@ func _drawn_objects() -> Dictionary[String, Array]:
 		var mesh := get_node_or_null("%s/%s/%s" % [PLAY_NODE, box["name"], MESH_NODE])
 		if mesh:
 			boxes.get_or_add(box["object"], []).append(mesh)
-	var art := get_node_or_null(ART_NODE)
+	var in_art := _nodes_in(get_node_or_null(ART_NODE))
 	var drawn: Dictionary[String, Array] = {}
 	for record in _zone.fade.nodes:
 		var object: String = record["name"]
-		var found: Array[Node] = []
-		if art:
-			found = art.find_children(object.validate_node_name(), "", true, false)
+		var found := _named(in_art, object)
 		if boxes.has(object):
 			drawn[object] = boxes[object]
 		elif found.is_empty():
@@ -266,26 +264,53 @@ func _drawn_objects() -> Dictionary[String, Array]:
 	return drawn
 
 
-## A place with lamps of its own is lit by them. The scene's sun stands in for lamps nobody exported,
-## and has no counterpart in Blender. Its ambient light stays, for the bounces Godot does not work out:
-## the kitchen's gives an unlit surface about what Cycles' bounces do.
-func _put_stand_in_lights_out() -> void:
-	if not _zone.fade.lights.is_empty():
-		for sun: DirectionalLight3D in find_children("*", "DirectionalLight3D", true, false):
-			sun.hide()
+## Every node of `type` under `root`: none when `root` is missing, as with art that did not load.
+static func _nodes_in(root: Node, type := "") -> Array[Node]:
+	var none: Array[Node] = []
+	return root.find_children("*", type, true, false) if root else none
+
+
+## The nodes the import made of the Blender object `object`. find_child() would read a `*` or a `?`
+## in the name as a wildcard.
+static func _named(nodes: Array[Node], object: String) -> Array[Node]:
+	var node_name := object.validate_node_name()
+	var found: Array[Node] = []
+	for node in nodes:
+		if node.name == node_name:
+			found.append(node)
+	return found
+
+
+## What a rider can stand on never opens, whatever the object's `solid` says: on a mesh with a
+## collider the shader keeps whole each face that points up more than a wall ride allows. Loose
+## scenery has no collider and opens on top too, as in Blender.
+func _keep_footing(drawn: Dictionary[String, Array]) -> void:
+	for box in _zone.boxes:
+		for mesh: MeshInstance3D in drawn.get(box["object"], []):
+			mesh.set_instance_shader_parameter("solid_above", WallrunLogic.RIDE_MAX_NORMAL_Y)
+
+
+## A place with lamps of its own is lit by them, at Blender's exposure and tone curve. The scene's
+## sun stands in for lamps nobody exported, and has no counterpart in Blender: a place without lamps
+## keeps it, and the environment it was set up under. The ambient light stays either way, for the
+## bounces Godot does not work out: the look kitchen's gives an unlit surface about what Cycles'
+## bounces do.
+func _light_by_own_lamps() -> void:
+	_world_env.environment = _fade.own_environment(_world_env.environment)
+	for sun: DirectionalLight3D in find_children("*", "DirectionalLight3D", true, false):
+		sun.hide()
 
 
 ## Cuts the drawn faces an area lamp would otherwise light through (`MeshSplit`). A mesh that needs no
-## cut stays the imported resource.
+## cut stays the imported resource; without an area lamp none does.
 func _cut_for_shadows() -> void:
 	var lamps: Array[Vector3] = []
 	for light in _zone.fade.lights:
 		if light["kind"] == "area":
 			lamps.append(light["position"])
-	var art := get_node_or_null(ART_NODE)
-	var meshes := art.find_children("*", "MeshInstance3D", true, false) if art else []
-	for node in meshes:
-		var drawn := node as MeshInstance3D
+	if lamps.is_empty():
+		return
+	for drawn: MeshInstance3D in _nodes_in(get_node_or_null(ART_NODE), "MeshInstance3D"):
 		if drawn.visible:
 			drawn.mesh = _cut_mesh(drawn.mesh, _place_of(drawn), lamps)
 	for box in _zone.boxes:

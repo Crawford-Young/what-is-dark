@@ -11,7 +11,7 @@ const PER_OBJECT: Array[String] = ["solid", "dead", "gain"]
 ## 16.29 leaves 0.022.
 const AGX_CONTRAST := 1.5
 const AGX_WHITE := 8.0
-## At Godot's default a lamp's grazing light stripes the 10x kitchen's cupboards with their own shadow.
+## At Godot's default a lamp's grazing light stripes the look kitchen's cupboards with their own shadow.
 const SHADOW_NORMAL_BIAS := 4.0
 
 var _spec: FadeSpec
@@ -45,9 +45,10 @@ func _init(
 
 
 ## Takes a copy of the scene's environment, which other instances of the scene share, and gives it
-## Blender's tone curve. The caller puts the copy in the scene.
+## Blender's tone curve; from now on the loops set its exposure. The caller puts the copy in the
+## scene. `shared` is null where the scene has none.
 func own_environment(shared: Environment) -> Environment:
-	_environment = shared.duplicate() as Environment
+	_environment = shared.duplicate() as Environment if shared else Environment.new()
 	_environment.tonemap_mode = Environment.TONE_MAPPER_AGX
 	_environment.tonemap_agx_contrast = AGX_CONTRAST
 	_environment.tonemap_agx_white = AGX_WHITE
@@ -66,7 +67,8 @@ func apply(loop: int) -> void:
 		_set_uniforms(material_name, LoopFade.loop_uniforms(
 			_spec.fade, loop, record["practical"], record["memory"]
 		))
-	_environment.tonemap_exposure = LoopFade.exposure(_spec.fade, loop)
+	if _environment:
+		_environment.tonemap_exposure = LoopFade.exposure(_spec.fade, loop)
 
 
 ## A gone mesh leaves every layer: it is neither drawn nor casts a shadow, while its children, which

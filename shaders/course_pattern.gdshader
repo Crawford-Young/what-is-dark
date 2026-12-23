@@ -89,8 +89,12 @@ uniform float detail_roughness_strength = 0.0;
 instance uniform float solid = 0.0;
 instance uniform float dead = 0.0;
 instance uniform float gain = 0.0;
+// A face whose world normal points up more than this stays whole whatever `solid` says: a rider can
+// stand on it. Zone sets it on every object with a collider; at 2 no face does.
+instance uniform float solid_above = 2.0;
 
 varying vec3 world_pos;
+varying vec3 world_normal;
 varying vec3 local_pos;
 
 #include "blender_noise.gdshaderinc"
@@ -249,7 +253,16 @@ float detail_roughness(vec3 p, vec3 np) {
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_normal = MODEL_NORMAL_MATRIX * NORMAL;
 	local_pos = VERTEX;
+}
+
+// How far the face points up, before any bump: its own plane's normal (world_pos holds in a shadow's
+// pass too, where VERTEX is bent) or the mesh's, whichever is higher.
+float upward() {
+	vec3 plane = normalize(cross(dFdx(world_pos), dFdy(world_pos)));
+	plane *= sign(dot(plane, world_normal));
+	return max(normalize(world_normal).y, plane.y);
 }
 
 void fragment() {
@@ -260,7 +273,8 @@ void fragment() {
 	float height;
 	vec3 color = base_color(p, o, height);
 	float glow = emission;
-	if (loop_fade(p, solid, dead, gain, color, glow) < FADE_CUT) {
+	float whole = upward() > solid_above ? 1.0 : solid;
+	if (loop_fade(p, whole, dead, gain, color, glow) < FADE_CUT) {
 		discard;
 	}
 	ALBEDO = color;
