@@ -5,7 +5,12 @@ config_version=5
 
 config/name="What Is Dark"
 run/main_scene="res://scenes/slice.tscn"
+run/main_scene.rides="res://scenes/rides.tscn"
 config/features=PackedStringArray("4.7")
+
+[display]
+
+window/size/mode.rides=2
 
 [input]
 
