@@ -46,7 +46,9 @@ Validation fails the export loudly, and writes nothing, on: a PLAY mesh with no 
 and no role "none"; any PLAY modifier but Bevel (the glb applies them); a record that matches
 no mesh island of its object, or an island with no record; an island that is not an
 axis-aligned box (8 corners, 6 quads) or has a face that looks inward; an exported object that is
-hidden, unselectable or excluded, which the glb would leave out; an unknown role (course_decl.gd ROLES); an erode on any
+hidden, unselectable or excluded, which the glb would leave out, or that Blender's render does not
+draw (hide_render without a gone_at that has come, is_holdout, no visible_camera, or a collection's own
+switch); an unknown role (course_decl.gd ROLES); an erode on any
 role but course_decl.gd's EROD_ROLE, or on the vertical axis; a marker whose respawn point does
 not stand on a marker_floor box (at most MARKER_FOOTING above its top). A mesh that is no box
 (wid_explicit, e.g. the fridge door ajar) carries hand-laid colliders instead: each must lie
@@ -492,6 +494,12 @@ def _layers_of(ob, layer=None):
     return [layer] + sum(below, []) if below or ob.name in layer.collection.objects else []
 
 
+def _layers_off(layers):
+    """(collection, switch) for every switch that takes what these layers hold out of the render."""
+    return [(layer.name, k) for layer in layers for k in ("exclude", "holdout", "indirect_only", "hide_render")
+            if getattr(layer.collection if k == "hide_render" else layer, k)]
+
+
 def _unseen_errors(ob):
     """What makes the lamp dark or other in the render than its record says, outside its own settings."""
     errors = []
@@ -501,10 +509,7 @@ def _unseen_errors(ob):
         errors.append(f"{ob.name}: hide_render, and the sidecar has every lamp lit")
     if ob.get("gone_at") is not None:
         errors.append(f"{ob.name}: gone_at, which a lamp's record has no key for")
-    for layer in _layers_of(ob):
-        off = [k for k in ("exclude", "holdout", "indirect_only") if getattr(layer, k)]
-        off += ["hide_render"] if layer.collection.hide_render else []
-        errors += [f"{ob.name}: its collection {layer.name} has {k} on" for k in off]
+    errors += [f"{ob.name}: its collection {name} has {k} on" for name, k in _layers_off(_layers_of(ob))]
     chain = [ob]
     while chain[-1].parent:
         chain.append(chain[-1].parent)
@@ -598,6 +603,27 @@ def _left_out_errors():
             picked = ob.select_get()
         if not picked:
             errors.append(f"{ob.name}: hidden, unselectable or excluded, so it would be left out of the glb")
+    return errors
+
+
+def _undrawn_errors():
+    """Godot draws every exported object, so one Blender's picture leaves out fails, however it was
+    left out. A hide_render that apply_loop set, for a gone_at the scene's loop has reached, is no fault:
+    Godot takes the object away at that loop too."""
+    sc, errors = bpy.context.scene, []
+    for c in EXPORTED:
+        root = bpy.context.view_layer.layer_collection
+        top = root.children.get(c) or root
+        for ob in sorted(bpy.data.collections[c].all_objects, key=lambda o: o.name):
+            gone, loop = ob.get("gone_at"), sc.get("wid_loop")
+            away = isinstance(gone, (int, float)) and loop is not None and loop >= gone
+            off = ["hide_render"] if ob.hide_render and not away else []
+            off += ["is_holdout"] if ob.is_holdout else []
+            off += [] if ob.visible_camera else ["visible_camera off"]
+            # an excluded collection keeps its objects out of the glb too, and _left_out_errors() says so
+            off += [f"{name} has {k}" for name, k in _layers_off(_layers_of(ob, top)) if k != "exclude"]
+            if off:
+                errors.append(f"{ob.name}: not drawn in Blender's render ({', '.join(off)}), and Godot would draw it")
     return errors
 
 
@@ -698,7 +724,7 @@ def build_sidecar(place, play, records):
     if under is None:
         raise ExportError(f"SPAWN {sp} stands over no PLAY box")
     top = under[0]
-    errors = _left_out_errors()
+    errors = _left_out_errors() + _undrawn_errors()
     path, markers, door_progress = [], [], None
     if sc.get("wid_line", True):
         line = _course("LINE")
