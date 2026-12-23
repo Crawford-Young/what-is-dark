@@ -1,7 +1,7 @@
 class_name FrameRecorder
 extends RideFile
 ## Writes a ride's frames file (`FrameLog`, issue #26). Whoever owns it calls `record()` once per
-## drawn frame, right after the frame is out.
+## drawn frame, right after the frame has been handed over for display.
 
 const SETTINGS_USEC := 1000000  ## how often the screen is asked; a new window size shows at once
 const VSYNC: Array[String] = ["disabled", "enabled", "adaptive", "mailbox"]  ## by `VSyncMode`
@@ -31,10 +31,10 @@ func _init() -> void:
 
 ## `started` is the ride file's `started_usec`, so both files are on one clock.
 func open(ride_path: String, started: int) -> bool:
+	_viewport = (Engine.get_main_loop() as SceneTree).root.get_viewport_rid()
 	if not open_file(FrameLog.path_beside(ride_path), FrameLog.COLUMNS, started):
 		return false
 	_last_usec = started
-	_viewport = (Engine.get_main_loop() as SceneTree).root.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(_viewport, true)
 	return true
 
@@ -45,7 +45,7 @@ func record(loop: Variant, window: Vector2i) -> void:
 	var now := Time.get_ticks_usec()
 	var row := FrameLog.frame(
 		now - started_usec, now - _last_usec,
-		RenderingServer.viewport_get_measured_render_time_gpu(_viewport), loop
+		_gpu_ms() if rows >= FrameLog.GPU_ROWS_LATE else 0.0, loop
 	)
 	_last_usec = now
 	if window != _window or now - _asked_usec >= SETTINGS_USEC:
@@ -67,6 +67,10 @@ func close() -> void:
 	if is_open():
 		RenderingServer.viewport_set_measure_render_time(_viewport, false)
 	super()
+
+
+func _gpu_ms() -> float:
+	return RenderingServer.viewport_get_measured_render_time_gpu(_viewport)
 
 
 func _read_settings() -> Dictionary:
