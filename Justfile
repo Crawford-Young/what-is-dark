@@ -37,6 +37,10 @@ export-course:
 export-rides:
     GODOT="{{godot}}" sh tools/rides/export.sh
 
+# read the rides download's recordings and print what each ride answers (issue #26)
+ride-report path:
+    "{{godot}}" --headless --path . -s scripts/dev/ride_report_cli.gd -- {{quote(invocation_directory_native())}} {{quote(path)}}
+
 # audit a course against its declared intent (course-law harness); course names live in audit_cli.gd
 audit course="slice":
     "{{godot}}" --headless --path . -s scripts/dev/audit_cli.gd -- {{course}}
