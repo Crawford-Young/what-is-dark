@@ -208,6 +208,49 @@ func test_no_landing_past_a_turn_strands_the_progress() -> void:
 		assert_eq(stranded.size(), 0, "turn %d: %s" % [i + 1, str(stranded).left(200)])
 
 
+# --- the stairs ----------------------------------------------------------------------------------
+
+
+## The climb `stair`_0, `stair`_1, ... off the floor `from` onto `onto`: how many risers it read, and
+## every one a jump can't take. A riser goes up by less than the jump apex; the step off the top
+## may also be level.
+func _climb(boxes: Dictionary, from: String, stair: String, onto: String) -> Dictionary:
+	var under: AABB = boxes[from]
+	var top := under.end.y
+	var risers := 0
+	var bad: Array[String] = []
+	while boxes.has("%s_%d" % [stair, risers]):
+		var step: AABB = boxes["%s_%d" % [stair, risers]]
+		var rise := step.end.y - top
+		if rise <= 0.001 or rise >= CourseLaw.JUMP_APEX:
+			bad.append("%s_%d rises %.2f m" % [stair, risers, rise])
+		top = step.end.y
+		risers += 1
+	var landing: AABB = boxes[onto]
+	var off := landing.end.y - top
+	if off < -0.001 or off >= CourseLaw.JUMP_APEX:
+		bad.append("onto %s rises %.2f m" % [onto, off])
+	return {"risers": risers, "bad": bad}
+
+
+func test_every_riser_of_both_stairs_is_within_a_jump() -> void:
+	var a := _climb(_boxes, "FloorE_0", "StairA", "ChairSeat_0")
+	var b := _climb(_boxes, "StairBBase_0", "StairB", "Table_0")
+	assert_eq([a["risers"], b["risers"]], [22, 15], "risers read")
+	assert_eq(a["bad"], [] as Array[String])
+	assert_eq(b["bad"], [] as Array[String])
+
+
+## The negative control: one step of the shipped stair raised 0.8 m is past the apex.
+func test_the_stair_check_catches_a_raised_step() -> void:
+	var raised := _boxes.duplicate()
+	var step: AABB = raised["StairA_5"]
+	step.position.y += 0.8
+	raised["StairA_5"] = step
+	var bad: Array[String] = _climb(raised, "FloorE_0", "StairA", "ChairSeat_0")["bad"]
+	assert_eq(bad, ["StairA_5 rises 2.85 m"] as Array[String])
+
+
 # --- the barrier and its wall --------------------------------------------------------------------
 
 

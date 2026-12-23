@@ -171,6 +171,16 @@ func test_a_rounded_turn_leaves_the_frame_on_the_legs_straight_line() -> void:
 	assert_almost_eq(CourseLegs.frame_xz(legs[1], 60, -50)[0], 0.0, CourseLaw.EPS)
 
 
+## Two segments of a leg can be equally long and stand off different lines: the earlier one gives
+## the leg its frame x = 0.
+func test_a_tie_for_the_longest_segment_takes_the_earlier_lateral() -> void:
+	var legs := CourseLegs.derive(
+		[Vector3.ZERO, Vector3(0, 0, -10), Vector3(3, 0, -14), Vector3(3, 0, -24)] as Array[Vector3]
+	)
+	assert_eq(legs.size(), 1)
+	assert_eq(float(legs[0]["lateral"]), 0.0)
+
+
 # --- membership ------------------------------------------------------------------------------
 
 

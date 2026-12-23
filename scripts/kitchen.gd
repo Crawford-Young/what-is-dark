@@ -7,10 +7,11 @@ const SCENE_PATH := "res://scenes/kitchen.tscn"
 const SIDECAR_PATH := "res://data/course/02-kitchen.json"
 const DECL_PATH := "res://data/course/02-kitchen.declarations.json"
 const ART_PATH := "res://assets/course/02-kitchen.glb"
-## The void's head start behind marker 0, metres along the line: the slice's 20 m. On the first lap
-## the void waits there until the rider's progress passes `VoidLogic.OPENING_END` (150 m, the rug's
-## end before the barrier); a later lap starts it behind the marker by the director's own gap. The
-## first leg runs 250 m straight from the spawn, so no turn lies inside the head start.
+## The void's head start behind marker 0, metres along the line: the slice's 20 m. Every lap starts
+## the void there (`SwallowDirector._loop_respawn`). On the first lap it waits until the rider's
+## progress passes `VoidLogic.OPENING_END` (150 m, the rug's end before the barrier); a later lap has
+## no such wait. The first leg runs straight from the spawn to z -278, and behind the line's start
+## the sheet stands back along its heading, so no turn lies inside the head start.
 const VOID_START := -20.0
 ## Plateau fog per metre (#26, user ruling "0.0025 /m"): a tenth of the slice's, so the 100x room
 ## is 31 % fogged at 150 m and 71 % at 500 m — the same room proportion as 10x at 0.025.
