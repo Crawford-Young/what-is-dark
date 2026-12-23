@@ -47,8 +47,7 @@ and no role "none"; any PLAY modifier but Bevel (the glb applies them); a record
 no mesh island of its object, or an island with no record; an island that is not an
 axis-aligned box (8 corners, 6 quads) or has a face that looks inward; an exported object that is
 hidden, unselectable or excluded, which the glb would leave out, or that Blender's render does not
-draw (hide_render without a gone_at that has come, is_holdout, no visible_camera, or a collection's own
-switch); an unknown role (course_decl.gd ROLES); an erode on any
+draw (_undrawn_errors); an unknown role (course_decl.gd ROLES); an erode on any
 role but course_decl.gd's EROD_ROLE, or on the vertical axis; a marker whose respawn point does
 not stand on a marker_floor box (at most MARKER_FOOTING above its top). A mesh that is no box
 (wid_explicit, e.g. the fridge door ajar) carries hand-laid colliders instead: each must lie
@@ -606,41 +605,72 @@ def _left_out_errors():
     return errors
 
 
-def _is_rendered(ob, layer):
-    """One collection that shows it is enough; a hide_render also covers the collections inside."""
-    if layer.collection.hide_render:
+def _is_rendered(ob, home):
+    """Whether `home`, a collection or the view layer's own, renders `ob`: one way down to it is enough,
+    but a hide_render stops every way through it."""
+    held = getattr(home, "collection", home)
+    if held.hide_render:
         return False
-    here = ob.name in layer.collection.objects and not layer.exclude
-    return here or any(_is_rendered(ob, child) for child in layer.children)
+    here = ob.name in held.objects and not getattr(home, "exclude", False)
+    return here or any(_is_rendered(ob, child) for child in home.children)
+
+
+def _own_layers(ob, layer):
+    """The view layer's collections that hold `ob` themselves, excluded ones left out."""
+    own = [layer] if ob.name in layer.collection.objects and not layer.exclude else []
+    return own + sum((_own_layers(ob, child) for child in layer.children), [])
+
+
+def _switched_off(ob):
+    """What on the object itself keeps it out of the render, on the scene's objects and in a room alike."""
+    off = [k for k in ("hide_render", "is_shadow_catcher") if getattr(ob, k)]
+    off += [] if ob.visible_camera else ["visible_camera off"]
+    if (ob.instance_type in ("VERTS", "FACES") or ob.particle_systems) and not ob.show_instancer_for_render:
+        off.append("show_instancer_for_render off")
+    if ob.parent and ob.parent.instance_type in ("VERTS", "FACES"):   # drawn as copies, never where it stands
+        off.append(f"its parent {ob.parent.name} instances it")
+    return off
+
+
+def _undrawn(ob, root):
+    """What keeps one of the scene's objects out of the render, but for being excluded everywhere: the
+    glb leaves that one out too, and _left_out_errors() says so."""
+    off = _switched_off(ob) + (["is_holdout"] if ob.is_holdout else [])
+    off += [f"{own.name} has {k}" for own in _own_layers(ob, root) for k in ("holdout", "indirect_only")
+            if getattr(own, k)]   # neither reaches the collections inside
+    if ob.name in bpy.context.view_layer.objects and not _is_rendered(ob, root):
+        off += [f"{name} has {k}" for name, k in _layers_off(_layers_of(ob, root)) if k == "hide_render"]
+    return off
+
+
+def _undrawn_inside(room):
+    """[(object, what keeps it out of the render)] in the collection an EMPTY instances, rooms in it too.
+    A holdout has no effect in there."""
+    found = []
+    for ob in room.instance_collection.all_objects if room.instance_collection else []:
+        off = _switched_off(ob) if _is_rendered(ob, room.instance_collection) else ["its collection has hide_render"]
+        if ob.type != "EMPTY" or ob.instance_type == "COLLECTION":
+            found += [(ob, off)] if off else []
+            found += _undrawn_inside(ob)
+    return found
 
 
 def _undrawn_errors():
-    """Godot draws every exported object where it stands, so one that these switches keep out of Blender's
-    picture fails. A hide_render that apply_loop set, for a gone_at the scene's loop has reached, is no
-    fault: Godot takes the object away at that loop too. An EMPTY has nothing to draw."""
-    sc, errors = bpy.context.scene, []
-    for c in EXPORTED:
-        root = bpy.context.view_layer.layer_collection
-        top = root.children.get(c) or root
-        for ob in sorted(bpy.data.collections[c].all_objects, key=lambda o: o.name):
-            gone, loop = ob.get("gone_at"), sc.get("wid_loop")
-            away = isinstance(gone, (int, float)) and loop is not None and loop >= gone
-            if ob.type == "EMPTY":
-                continue
-            off = ["hide_render"] if ob.hide_render and not away else []
-            off += [k for k in ("is_holdout", "is_shadow_catcher") if getattr(ob, k)]
-            off += [] if ob.visible_camera else ["visible_camera off"]
-            if ob.instance_type != "NONE" and not ob.show_instancer_for_render:
-                off.append("show_instancer_for_render off")
-            up = ob
-            while up := up.parent:   # Cycles draws copies on the parent, and nothing where the child stands
-                off += [f"its parent {up.name} instances it"] if up.instance_type in ("VERTS", "FACES") else []
-            # an excluded collection keeps its objects out of the glb too, and _left_out_errors() says so
-            shown = _is_rendered(ob, root)
-            off += [f"{name} has {k}" for name, k in _layers_off(_layers_of(ob, top))
-                    if k != "exclude" and not (k == "hide_render" and shown)]
-            if off:
-                errors.append(f"{ob.name}: not drawn in Blender's render ({', '.join(off)}), and Godot would draw it")
+    """The glb holds an object whatever its render switches say, and Godot draws it where it stands. So one
+    that Blender's render leaves out fails, in the scene or in a collection an EMPTY instances (the
+    school's classrooms). What leaves one out was read off Cycles renders: the functions above. A
+    hide_render that apply_loop set, for a gone_at the scene's loop has reached, is no fault: Godot
+    takes the object away at that loop too. An EMPTY that instances nothing has nothing to draw."""
+    errors, loop = [], bpy.context.scene.get("wid_loop")
+    for ob in sorted({o for c in EXPORTED for o in bpy.data.collections[c].all_objects}, key=lambda o: o.name):
+        if ob.type == "EMPTY" and ob.instance_type != "COLLECTION":
+            continue
+        gone = ob.get("gone_at")
+        away = isinstance(gone, (int, float)) and loop is not None and loop >= gone
+        off = [k for k in _undrawn(ob, bpy.context.view_layer.layer_collection) if not (away and k == "hide_render")]
+        for name, why in [(ob.name, off)] + [(f"{ob.name}, {o.name} in it", why) for o, why in _undrawn_inside(ob)]:
+            if why:
+                errors.append(f"{name}: not drawn in Blender's render ({', '.join(why)}), and Godot would draw it")
     return errors
 
 
