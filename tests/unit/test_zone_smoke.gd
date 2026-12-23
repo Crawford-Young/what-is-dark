@@ -886,8 +886,8 @@ func test_a_later_leg_running_beneath_never_answers_the_leg_above() -> void:
 
 
 ## Straight on past leg 0's corner (z -30): leg 2 at the launch's height, and leg 6 running back
-## beneath it 60 m lower. `slabs` is name -> [x, z, top, turn, thick], the turn (degrees) and the
-## thickness optional; they are added in order, and the last layout's are freed first.
+## beneath it 60 m lower. `slabs` is name -> [x, z, top, turn, thick, scale], from the turn
+## (degrees) on optional; they are added in order, and the last layout's are freed first.
 func _launch_past_a_corner(slabs: Dictionary, line: Array = []) -> CourseAudit:
 	_zone._erodable.clear()
 	for slab in _zone.get_children():
@@ -904,6 +904,8 @@ func _launch_past_a_corner(slabs: Dictionary, line: Array = []) -> CourseAudit:
 		_slab(id, slab[0], slab[1], slab[2], slab[4] if slab.size() > 4 else 1.0)
 		if slab.size() > 3:
 			(_zone.get_node(id) as Node3D).rotation_degrees = slab[3]
+		if slab.size() > 5:
+			(_zone.get_node(id) as Node3D).scale = slab[5]
 	return CourseAudit.new(_zone)
 
 
@@ -932,6 +934,10 @@ func _erode_along_z(box_name: String, erode_min: float, anchor: int) -> void:
 
 const LAUNCH := [Vector2(2995, 3005), Vector2(-35, 0), 60.0]
 const AHEAD := Vector2(3004, 3036)
+## Its top lip is at z -34.1, and the foot of its end face sticks out to -34.88.
+const KICKER := [Vector2(2995, 3005), Vector2(-35, -5), 60.0, Vector3(15, 0, 0), 3.0]
+## Its top lip is at z -61.41, and the foot of its near end sticks out to -60.63.
+const TILTED_DECK := [AHEAD, Vector2(-120, -60), 0.0, Vector3(-15, 0, 0), 3.0]
 
 
 ## Straight on past the corner the only floor is 60 m down, on a later leg of the same heading. It
@@ -1102,6 +1108,8 @@ func test_a_floor_in_the_gap_blocks_the_drop() -> void:
 			{"J_A": LAUNCH, "J_N": [AHEAD, Vector2(-45, -25), 64.804, Vector3(20, 0, 0), 3.0]},
 		"a floor whose side runs along the line":
 			{"J_A": LAUNCH, "J_N": [Vector2(2995, 3004.5), Vector2(-45, -35), 64.0, Vector3.ZERO, 8.0]},
+		"a floor whose other side runs along the line":
+			{"J_A": LAUNCH, "J_N": [Vector2(3004.5, 3014), Vector2(-45, -35), 64.0, Vector3.ZERO, 8.0]},
 		"a floor climbing to the landing's height only as it reaches it":
 			{"J_A": LAUNCH, "J_N": [AHEAD, Vector2(-90, -20), -0.04, Vector3(5, 0, 0)]},
 		"only a rolled block's side on the line": {
@@ -1109,10 +1117,30 @@ func test_a_floor_in_the_gap_blocks_the_drop() -> void:
 		},
 		"only a tilted block's end over the gap":
 			{"J_A": LAUNCH, "J_N": [AHEAD, Vector2(-36, -16), 60.0, Vector3(-20, 0, 0), 8.0]},
+		"a block turned 45 degrees": {
+			"J_A": LAUNCH, "J_N": [Vector2(2999.5, 3009.5), Vector2(-46, -36), 64.0, Vector3(0, 45, 0), 8.0]
+		},
+		"a slab scaled twice as thick, 67 down to 61": {
+			"J_A": LAUNCH,
+			"J_N": [AHEAD, Vector2(-45, -35), 65.5, Vector3.ZERO, 3.0, Vector3(1, 2, 1)]
+		},
+		"a slab squashed to a tenth, 62.3 down to 62": {
+			"J_A": LAUNCH,
+			"J_N": [AHEAD, Vector2(-45, -35), 63.65, Vector3.ZERO, 3.0, Vector3(1, 0.1, 1)]
+		},
+		"a sill between a kicker's lip and the foot of its end":
+			{"J_A": KICKER, "J_N": [AHEAD, Vector2(-34.8, -34.2), 64.4, Vector3.ZERO, 0.5]},
+		"a rolled block's side reaching the landing's height over a bottom below it": {
+			"J_A": LAUNCH, "J_N": [Vector2(3004.5, 3024.5), Vector2(-45, -35), 3.5, Vector3(0, 0, -20), 8.0]
+		},
+		"a sill between a tilted landing's lip and the foot of its end": {
+			"J_A": LAUNCH, "J_N": [AHEAD, Vector2(-61.3, -60.7), 8.5, Vector3.ZERO, 0.5],
+			"J_L": TILTED_DECK
+		},
 	}
 	for label: String in layouts:
 		var slabs: Dictionary = layouts[label]
-		slabs["J_L"] = deck
+		slabs.merge({"J_L": deck})
 		var spans := await _spans_under_both_methods(_launch_past_a_corner(slabs))
 		_assert_launch_answers(spans, "", 0.0, label)
 
@@ -1139,6 +1167,16 @@ func test_a_floor_out_of_the_way_never_blocks_the_drop() -> void:
 			[AHEAD, Vector2(-75, -35), 63.33, Vector3(-3.8, 0, 0), 0.4],
 		"a thick deck whose lowest corner is behind the lip, 2.85 m over it past the lip":
 			[AHEAD, Vector2(-35.29, -25.29), 66.0, Vector3(-20, 0, 0), 3.0],
+		"a thin deck overhead with only its end past the lip":
+			[AHEAD, Vector2(-35, -32), 62.3, Vector3(5, 0, 0), 0.3],
+		"a thin deck overhead tilted 2 degrees, only its end past the lip":
+			[AHEAD, Vector2(-35, -32), 62.45, Vector3(2, 0, 0), 0.6],
+		"a slab scaled 10 times as thick, 62.9 down to 61.9":
+			[AHEAD, Vector2(-45, -35), 62.45, Vector3.ZERO, 0.1, Vector3(1, 10, 1)],
+		"a block overhead turned on all three axes, only its side past the lip": [
+			Vector2(2981.392, 3004.931), Vector2(-38.4281, -10.67185), 62.4172,
+			Vector3(26.6, 3.93, 25.74), 8.169
+		],
 	}
 	for label: String in layouts:
 		var slabs := {
@@ -1146,6 +1184,20 @@ func test_a_floor_out_of_the_way_never_blocks_the_drop() -> void:
 		}
 		var spans := await _spans_under_both_methods(_launch_past_a_corner(slabs))
 		_assert_launch_answers(spans, "J_L", 25.0, label)
+
+
+## The end of a thick tilted floor sticks out past its lip, and is no floor in the way of a drop
+## from it or onto it.
+func test_a_drops_own_floors_never_block_it() -> void:
+	var deck := [AHEAD, Vector2(-120, -60), 0.0]
+	var spans := await _spans_under_both_methods(
+		_launch_past_a_corner({"J_A": KICKER, "J_L": deck})
+	)
+	_assert_launch_answers(spans, "J_L", 25.899, "from a kicker")
+	spans = await _spans_under_both_methods(
+		_launch_past_a_corner({"J_A": LAUNCH, "J_L": TILTED_DECK})
+	)
+	_assert_launch_answers(spans, "J_L", 26.411, "onto a tilted deck")
 
 
 ## The return leg's level deck may not answer the outbound leg, and blocks the drop at every loop
