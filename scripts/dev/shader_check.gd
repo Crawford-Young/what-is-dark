@@ -6,8 +6,9 @@ extends SceneTree
 ## hole threshold, and `bounce.gdshaderinc` and `course_glass.gdshader` with light worked out by hand.
 ## Then the course shader itself (`PatternMaterial`'s): a glowing box's faces, drawn at the plateau,
 ## must show the holes and the glow the checked fade gives those same points, and stay whole where a
-## rider can stand; and the look kitchen's window sill must have no hole in its top. Exits 1 on any
-## miss, and prints how much it looked at.
+## rider can stand; and the look kitchen's window sill must have no hole in its top. Last, a place left
+## at any loop, and the whole run, must raise no engine error. Exits 1 on any miss, and prints how
+## much it looked at.
 ##
 ## Needs a renderer (a display, or xvfb and a software Vulkan), so it is no part of `just test`.
 
@@ -19,6 +20,8 @@ const COVER_TOLERANCE := 0.004
 const LOOK_SIDECAR := "res://data/course/02-kitchen-look.json"
 const LOOK_DECLARATIONS := "res://data/course/02-kitchen-look.declarations.json"
 const LOOK_SCENE := "res://scenes/kitchen_look.tscn"
+## Two lamps, and a rug under them that is gone from loop 3.
+const LAMP_SCENE := "res://tests/fixtures/zone/fixture_zone_v2.tscn"
 ## A practical glow, so the plateau dims it and no lamp is needed to see it.
 const GLOW_RECORD := "HoodBulb"
 const FACE_CENTER := Vector3(0.0, 1.0, -36.5)
@@ -104,9 +107,26 @@ const BOUNCE_WANT := [
 
 var _failures: Array[String] = []
 var _compared := 0
+var _trouble := Trouble.new()
+
+
+## Counts what the engine logs as an error or a warning. `RidesCheck` has one too, but naming that
+## class here loads the rides' scripts, which hold on to each other and are reported as leaked at exit.
+class Trouble:
+	extends Logger
+
+	## May miss one of two threads' at once, never both.
+	var seen := 0
+
+	func _log_error(
+		_function: String, _file: String, _line: int, _code: String, _rationale: String,
+		_editor_notify: bool, _error_type: int, _script_backtraces: Array[ScriptBacktrace]
+	) -> void:
+		seen += 1
 
 
 func _initialize() -> void:
+	OS.add_logger(_trouble)
 	_run()
 
 
@@ -131,6 +151,7 @@ func _run() -> void:
 	await _check_sill()
 	await _check_bounce()
 	await _check_glass()
+	await _check_leaving()
 	_finish()
 
 
@@ -435,7 +456,7 @@ func _check_sill() -> void:
 	(zone.get_node("WorldEnvironment") as WorldEnvironment).environment = flat
 	for node in zone.find_children("*", "VisualInstance3D", true, false):
 		if node.name != &"WallL":
-			(node as VisualInstance3D).layers = 0
+			ZoneFade.set_layers(node, 0)
 	var body := zone.get_node("PLAY/WallL_3") as Node3D
 	var size: Vector3 = (body.get_node("Col") as CollisionShape3D).shape.size
 	var over := body.global_position + Vector3.UP * (size.y / 2.0 + 3.0)
@@ -553,7 +574,28 @@ func _compare(got: float, want: float, what: String) -> void:
 		_failures.append("%s: %.4f, not %.4f" % [what, got, want])
 
 
+## A place drawn, stepped to a loop, drawn again and left. The renderer reports a lamp that goes while
+## a mesh is still paired with it.
+func _check_leaving() -> void:
+	for loop in ErosionLogic.PLATEAU_LOOP + 1:
+		var before := _trouble.seen
+		var viewport := _world_viewport(Vector2i(64, 64))
+		var zone := (load(LAMP_SCENE) as PackedScene).instantiate() as Zone
+		viewport.add_child(zone)
+		zone.process_mode = Node.PROCESS_MODE_DISABLED
+		await _shoot(viewport, Transform3D.IDENTITY, 1.0)
+		zone.loop_logic.loop_count = loop
+		zone.apply_erosion()
+		await _shoot(viewport, Transform3D.IDENTITY, 1.0)
+		viewport.free()
+		print("left at loop %d: errors=%d" % [loop, _trouble.seen - before])
+		_compared += 1
+
+
 func _finish() -> void:
+	OS.remove_logger(_trouble)
+	if _trouble.seen > 0:
+		_failures.append("the engine reported %d errors or warnings" % _trouble.seen)
 	for f in _failures.slice(0, 20):
 		print("MISS ", f)
 	print("shader-check compared=%d misses=%d" % [_compared, _failures.size()])
