@@ -90,7 +90,7 @@ func _ride(index: int, entry: Dictionary, beside: int, problems: Array[String]) 
 	var player := scene.get_node("Player") as Player
 	var from := player.global_position
 	Input.action_press(&"move_forward")
-	if not await _until(func() -> bool: return recorder.rows >= RIDE_TICKS):
+	if not await _until(func() -> bool: return recorder.rows >= RIDE_TICKS or not recorder.is_open()):
 		problems.append("recorded only %d ticks" % recorder.rows)
 	Input.action_release(&"move_forward")
 	var moved := from.distance_to(player.global_position)
@@ -106,7 +106,7 @@ func _ride(index: int, entry: Dictionary, beside: int, problems: Array[String]) 
 		var drawn := frames.rows
 		# The loop's own frames; with none so far there are none to wait for.
 		if drawn > 0:
-			await _until(func() -> bool: return frames.rows > drawn + 1)
+			await _until(func() -> bool: return frames.rows > drawn + 1 or not frames.is_open())
 
 	_press(RideSession.BACK_KEY)
 	if not await _until(func() -> bool: return _menu() != null and _session() == null):
@@ -122,32 +122,33 @@ func _ride(index: int, entry: Dictionary, beside: int, problems: Array[String]) 
 	var lines := recorded.count("\n") - 1  # the header's
 	if lines != recorder.rows or lines < RIDE_TICKS:
 		problems.append("recording has %d rows of %d ticks" % [maxi(lines, 0), recorder.rows])
-	var beside_it := _read_frames(recorder, frames, "" if loop == "-" else loop, problems)
-	var word := found_in(recorded + beside_it, personal_words())
-	if word:
-		problems.append("the recording says \"%s\"" % word)
+	_read_frames(recorder, frames, "" if loop == "-" else loop, problems)
+	for path: String in [recorder.path, frames.path]:
+		var word := found_in(values(rows_of(path)), personal_words())
+		if word:
+			problems.append("the recording says \"%s\"" % word)
 	return "ticks=%d moved=%.1fm loop=%s recording=%s bytes=%d frames=%d" % [
 		recorder.rows, moved, loop, recorder.path.get_file(), recorded.to_utf8_buffer().size(),
 		frames.rows
 	]
 
 
-## The frames file's text. It must hold every frame of this ride: the same stem, the same clock, the
-## loop the course ended on (`loop`, empty where there is none), and the settings on its first row.
+## The frames file must hold every frame of this ride: the same stem, the same clock, the loop the
+## course ended on (`loop`, empty where there is none), and the settings on its first row.
 func _read_frames(
 	recorder: RideRecorder, frames: FrameRecorder, loop: String, problems: Array[String]
-) -> String:
+) -> void:
 	if frames.path != FrameLog.path_beside(recorder.path):
 		problems.append("the frames are in %s" % frames.path.get_file())
-	var text := FileAccess.get_file_as_string(frames.path)
-	var lines := text.strip_edges().split("\n")
-	if lines.size() < 3 or lines.size() - 1 != frames.rows:
-		problems.append("the frames file has %d rows of %d" % [lines.size() - 1, frames.rows])
-		return text
-	var first := lines[1].split(",")
-	if first.slice(FrameLog.COLUMNS.find("card")).has(""):
-		problems.append("the first frame lacks a setting: %s" % lines[1])
-	var last := lines[-1].split(",")
+	var rows := rows_of(frames.path)
+	if rows.size() < 3 or rows.size() - 1 != frames.rows:
+		problems.append("the frames file has %d rows of %d" % [maxi(rows.size() - 1, 0), frames.rows])
+		return
+	if rows[1].slice(FrameLog.COLUMNS.find("card")).has(""):
+		problems.append("the first frame lacks a setting: %s" % ",".join(rows[1]))
+	if not RideSession.is_headless():
+		problems.append_array(drawn_problems(rows, get_tree().root.size))
+	var last := rows[-1]
 	if loop and last[FrameLog.COLUMNS.find("loop")] != loop:
 		problems.append("the last frame says loop %s" % last[FrameLog.COLUMNS.find("loop")])
 	# The ride file's last tick lies within the last frame or so.
@@ -155,7 +156,49 @@ func _read_frames(
 	var apart := absf(last[0].to_float() - ticks[-1].get_slice(",", 0).to_float())
 	if apart > 1.0 + last[1].to_float() / 1000.0:
 		problems.append("the frames end %.1f s from the ride's end" % apart)
-	return text
+
+
+## What only a real renderer can get wrong: the graphics card's time, and the window as it is now.
+static func drawn_problems(rows: Array[PackedStringArray], window: Vector2i) -> Array[String]:
+	var problems: Array[String] = []
+	var is_measured := false
+	var said := ""
+	for row in rows.slice(1):
+		is_measured = is_measured or row[FrameLog.COLUMNS.find("gpu_ms")].to_float() > 0.0
+		if row[FrameLog.COLUMNS.find("window")]:
+			said = row[FrameLog.COLUMNS.find("window")]
+	if not is_measured:
+		problems.append("no frame has the graphics card's time")
+	if said != "%dx%d" % [window.x, window.y]:
+		problems.append("the window is %dx%d, the frames say %s" % [window.x, window.y, said])
+	return problems
+
+
+## A recording's lines as cells, the header first.
+static func rows_of(path: String) -> Array[PackedStringArray]:
+	var rows: Array[PackedStringArray] = []
+	var file := FileAccess.open(path, FileAccess.READ)
+	while file and file.get_position() < file.get_length():
+		rows.append(file.get_csv_line())
+	return rows
+
+
+## What the computer had to say in a recording, a cell a line. The rest is the program's own words,
+## which may well be somebody's name: the header, the station, "enabled", "vulkan" and the numbers.
+static func values(rows: Array[PackedStringArray]) -> String:
+	var own_words := FrameRecorder.VSYNC + ([
+		FrameLog.UNKNOWN, RenderingServer.get_current_rendering_driver_name(),
+		RenderingServer.get_current_rendering_method(),
+	] as Array[String])
+	var said := PackedStringArray()
+	for row in rows.slice(1):
+		for i in row.size():
+			if rows[0][i] == "station" or row[i].is_empty() or row[i].is_valid_float():
+				continue
+			said.append(" ".join(Array(row[i].split(" ")).filter(
+				func(word: String) -> bool: return word not in own_words
+			)))
+	return "\n".join(said)
 
 
 ## What would say whose computer this is.

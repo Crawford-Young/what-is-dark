@@ -9,16 +9,33 @@ const SETTINGS := {
 var _path := ""
 
 
+## A screen whose refresh rate goes up by one each time it is asked.
+class ChangingScreen:
+	extends FrameRecorder
+	var asked := 0
+
+	func _read_settings() -> Dictionary:
+		asked += 1
+		return {"refresh_hz": 60.0 + asked}
+
+
+## A graphics card that says a time from the first frame on, as it does after another ride.
+class BusyCard:
+	extends FrameRecorder
+
+	func _gpu_ms() -> float:
+		return 8.0
+
+
 func after_each() -> void:
 	if _path:
 		DirAccess.remove_absolute(_path)
 	_path = ""
 
 
-func _open() -> FrameRecorder:
+func _open(recorder := FrameRecorder.new(), started := Time.get_ticks_usec()) -> FrameRecorder:
 	DirAccess.make_dir_recursive_absolute(RideLog.DIR)
-	var recorder := FrameRecorder.new()
-	assert_true(recorder.open(RideLog.DIR.path_join("frame-log-test.csv"), Time.get_ticks_usec()))
+	assert_true(recorder.open(RideLog.DIR.path_join("frame-log-test.csv"), started))
 	_path = recorder.path
 	return recorder
 
@@ -120,3 +137,37 @@ func test_a_second_of_frames_is_on_disk_before_it_closes() -> void:
 	recorder.close()
 	assert_eq(on_disk.size(), 3, "header and both rows")
 	assert_eq(on_disk[2][4], "", "asked again after a second, and nothing had changed")
+
+
+func test_the_first_row_counts_from_the_rides_beginning() -> void:
+	var recorder := _open(FrameRecorder.new(), Time.get_ticks_usec() - 500000)
+	recorder.record(null, Vector2i.ONE)
+	recorder.close()
+	var first := _rows()[1]
+	assert_between(float(first[0]), 0.5, 0.6)
+	assert_between(float(first[1]), 500.0, 600.0)
+
+
+## The card's time is that of a frame further up, so the first rows' would be the ride before's.
+func test_the_first_rows_have_no_time_of_the_card() -> void:
+	var recorder := _open(BusyCard.new())
+	for frame in 4:
+		recorder.record(null, Vector2i.ONE)
+	recorder.close()
+	var times := _rows().slice(1).map(func(row: PackedStringArray) -> String: return row[2])
+	assert_eq(times, ["", "", "8.000", "8.000"])
+
+
+func test_the_screen_is_asked_once_a_second() -> void:
+	var screen := ChangingScreen.new()
+	var recorder := _open(screen)
+	for frame in 5:
+		recorder.record(null, Vector2i.ONE)
+	assert_eq(screen.asked, 1)
+	OS.delay_msec(1100)
+	for frame in 5:
+		recorder.record(null, Vector2i.ONE)
+	recorder.close()
+	assert_eq(screen.asked, 2)
+	var rates := _rows().slice(1).map(func(row: PackedStringArray) -> String: return row[7])
+	assert_eq(rates, ["61.000", "", "", "", "", "62.000", "", "", "", ""])

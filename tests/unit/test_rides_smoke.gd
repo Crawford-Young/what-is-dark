@@ -8,6 +8,21 @@ const WAIT := 10.0
 var _files: Array[String] = []
 
 
+## The check without its run through the whole list, so one ride can be tried.
+class OneRide:
+	extends RidesCheck
+
+	func _run() -> void:
+		pass
+
+
+class RefusedFrames:
+	extends FrameRecorder
+
+	func open(_ride_path: String, _started: int) -> bool:
+		return false
+
+
 func before_each() -> void:
 	get_tree().change_scene_to_file(MENU)
 	await wait_until(func() -> bool: return _menu() != null, WAIT)
@@ -159,7 +174,9 @@ func test_a_ride_writes_its_frames_beside_it() -> void:
 ## Read off the files' own text: nothing of the rider or their computer, but their graphics card.
 func test_neither_file_says_whose_computer_it_is() -> void:
 	await _start("gate-lab")
-	await wait_until(func() -> bool: return _session().frames.rows > 5, WAIT)
+	await wait_until(
+		func() -> bool: return _session().frames.rows > 5 and _session().recorder.rows > 5, WAIT
+	)
 	var paths := [_session().recorder.path, _session().frames.path]
 	await _go_back()
 	var personal := RidesCheck.personal_words()
@@ -312,3 +329,135 @@ func test_the_back_key_belongs_to_no_scene() -> void:
 				var code := FileAccess.get_file_as_string(dir.path_join(file))
 				assert_false(name_in_code in code, "%s uses %s" % [file, name_in_code])
 	assert_gt(read, 30, "the scripts were read")
+
+
+func _hint() -> String:
+	var shown := ""
+	for label: Label in _session().find_children("*", "Label", true, false):
+		if not label.get_parent().is_queued_for_deletion():
+			shown += label.text
+	return shown
+
+
+## No more rows get in: the file is open for reading.
+func _fill_disk(file: RideFile) -> void:
+	file._file = FileAccess.open(file.path, FileAccess.READ)
+
+
+func test_the_hint_says_when_the_disk_stops_taking_the_ride() -> void:
+	await _start("gate-lab")
+	assert_false("recorded" in _hint())
+	_session().end_hint()
+	_fill_disk(_session().recorder)
+	await wait_physics_frames(3)
+	assert_string_contains(_hint(), "This ride is NOT recorded")
+	assert_push_error("the disk")
+	assert_true(_session().frames.is_open(), "the frames are still worth having")
+	_session().end_hint()
+	await wait_physics_frames(10)
+	assert_eq(_hint(), "", "said once")
+
+
+func test_the_hint_says_when_only_the_frame_times_are_lost() -> void:
+	await _start("gate-lab")
+	_fill_disk(_session().frames)
+	await wait_process_frames(5)
+	assert_string_contains(_hint(), "frame times are not recorded")
+	assert_false("NOT" in _hint())
+	assert_push_error("the disk")
+	assert_true(_session().recorder.is_open())
+
+
+## Back, or the window's cross, with the last rows still on their way.
+func test_a_disk_that_fills_as_the_ride_ends_only_logs_it() -> void:
+	await _start("gate-lab")
+	_fill_disk(_session().recorder)
+	_session().recorder._file.store_line("refused")
+	_session().free()
+	assert_push_error("the disk")
+
+
+func test_the_hint_names_the_frame_times_when_only_they_do_not_open() -> void:
+	var session := RideSession.new(RideEntries.all()[2])
+	session.frames = RefusedFrames.new()
+	get_tree().root.add_child(session)
+	session.begin()
+	await wait_until(session.is_riding, WAIT)
+	_files.append(session.recorder.path)
+	assert_string_contains(_hint(), "frame times are not recorded")
+	assert_false("NOT" in _hint())
+
+
+## The graphics card's name counts; the program's own words, which could be anyone's name, don't.
+func test_the_privacy_check_reads_what_the_computer_said() -> void:
+	var rows: Array[PackedStringArray] = [
+		["time_s", "card", "driver", "station", "vsync"],
+		["1.250", "GeForce, Ada's", "%s 1.4 %s" % [
+			RenderingServer.get_current_rendering_driver_name(),
+			RenderingServer.get_current_rendering_method(),
+		], "BLOCKS-3", "enabled"],
+		["2.500", "unknown", "", "BLOCKS-3", ""],
+	]
+	var said := RidesCheck.values(rows)
+	assert_eq(RidesCheck.found_in(said, PackedStringArray(["Ada"])), "Ada")
+	for harmless in ["Tim", "Card", "blocks", "Able", "known", "250", "gl_comp", "forward"]:
+		assert_eq(RidesCheck.found_in(said, PackedStringArray([harmless])), "", harmless)
+	assert_eq(RidesCheck.found_in(said, PackedStringArray(["G", "or"])), "", "too short to tell")
+
+
+func test_the_check_wants_the_cards_time_and_the_windows_size() -> void:
+	var rows: Array[PackedStringArray] = [
+		PackedStringArray(FrameLog.COLUMNS),
+		["0.1", "9", "", "", "A, B", "vulkan", "640x480", "60", "enabled"],
+		["0.2", "9", "4.5", "", "A, B", "vulkan", "1280x720", "60", "enabled"],
+		["0.3", "9", "4.5", "", "", "", "", "", ""],
+	]
+	assert_eq(RidesCheck.drawn_problems(rows, Vector2i(1280, 720)), [] as Array[String])
+	assert_eq(RidesCheck.drawn_problems(rows, Vector2i(1, 1)).size(), 1, "another window")
+	rows[2][2] = ""
+	rows[3][2] = "0.000"
+	assert_eq(RidesCheck.drawn_problems(rows, Vector2i(1280, 720)).size(), 1, "nothing measured")
+
+
+## One real ride. The user's name is one the recording's own words hold; the computer's is a value.
+func test_the_ride_check_fails_on_a_personal_word_only() -> void:
+	var named := {
+		"USER": "Tim", "USERNAME": "Card", "LOGNAME": "retract",
+		"COMPUTERNAME": "%dx%d" % [get_tree().root.size.x, get_tree().root.size.y],
+	}
+	var before := {}
+	for variable: String in named:
+		if OS.has_environment(variable):
+			before[variable] = OS.get_environment(variable)
+		OS.set_environment(variable, named[variable])
+	var check := OneRide.new()
+	get_tree().root.add_child(check)
+	var problems: Array[String] = []
+	var report: String = await check._ride(
+		2, RideEntries.all()[2], get_tree().root.get_child_count(), problems
+	)
+	check.free()
+	for variable: String in named:
+		if variable in before:
+			OS.set_environment(variable, before[variable])
+		else:
+			OS.unset_environment(variable)
+	_files.append(RideLog.DIR.path_join(report.get_slice("recording=", 1).get_slice(" ", 0)))
+	assert_eq(problems, ["the recording says \"%s\"" % named["COMPUTERNAME"]] as Array[String])
+
+
+## Cut short, a frames file is one problem named, not a crash of the check.
+func test_the_ride_check_names_a_frames_file_that_is_too_short() -> void:
+	var recorder := RideRecorder.new()
+	recorder.open("short")
+	_files.append(recorder.path)
+	var frames := FrameRecorder.new()
+	frames.open(recorder.path, recorder.started_usec)
+	frames.record(null, Vector2i.ONE)
+	recorder.close()
+	frames.close()
+	var check := OneRide.new()
+	var problems: Array[String] = []
+	check._read_frames(recorder, frames, "", problems)
+	check.free()
+	assert_eq(problems, ["the frames file has 1 rows of 1"] as Array[String])

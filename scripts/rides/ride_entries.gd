@@ -17,9 +17,9 @@ const COMMON_KEYS: Array[Array] = [
 ]
 
 const RECORDINGS_NOTE := (
-	"Every ride is written to two files on this computer: your position, speed and how close the dark"
-	+ " is, and (_frames) how long each frame took, with your graphics card and screen."
-	+ " No name, nothing is sent anywhere. Send both files along with what you thought of the ride."
+	"Every ride is written to two files on this computer: your position and speed and, where there is a"
+	+ " dark, how close it is; and (_frames) how long each frame took, with your graphics card and"
+	+ " screen. No name, nothing is sent anywhere. With what you thought of the ride, please send both."
 )
 
 const WINDOWS_FOLDER := "%APPDATA%\\Godot\\app_userdata\\What Is Dark\\rides"

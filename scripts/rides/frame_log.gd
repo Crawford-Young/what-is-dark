@@ -7,7 +7,10 @@ extends RefCounted
 ## the frame before it (the first row: since the ride began). While the window is minimised nothing
 ## is drawn: no rows, and the next `frame_ms` leaves that time out, so it shows only in `time_s`.
 ## `gpu_ms` is what the graphics card needed for the frame `GPU_ROWS_LATE` rows further UP: the
-## engine reads its timers that much later. Empty where nothing was measured.
+## engine reads its timers that much later. Empty where nothing was measured, and on the first
+## `GPU_ROWS_LATE` rows, whose times would be from before the ride.
+## Two rows late holds only where `driver` starts with `vulkan` (measured) or `d3d12` (inferred: it
+## has the same frame queue). On OpenGL it is 6, so there rows 3 to 6 are from before the ride too.
 ## The last five cells stand on the first row and on any row where one of them changed. `refresh_hz`
 ## is the screen's; what the system doesn't say is `UNKNOWN`.
 ## Headless draws nothing: a row is then a turn of the main loop, with an `UNKNOWN` card.
@@ -16,7 +19,7 @@ const COLUMNS: Array[String] = [
 	"time_s", "frame_ms", "gpu_ms", "loop", "card", "driver", "window", "refresh_hz", "vsync",
 ]
 const UNKNOWN := "unknown"
-const GPU_ROWS_LATE := 2  ## measured: Godot's frame queue (`vsync/frame_queue_size`) is 2 long
+const GPU_ROWS_LATE := 2  ## Godot's frame queue: `vsync/frame_queue_size` 2 gives 2, 3 gives 3
 
 
 static func path_beside(ride_path: String) -> String:

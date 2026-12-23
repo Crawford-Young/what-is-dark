@@ -83,3 +83,37 @@ func test_a_name_another_program_is_taking_is_left_to_it() -> void:
 	assert_eq(_opened().path, STEM + "-2.csv")
 	assert_true(DirAccess.dir_exists_absolute(STEM + ".csv" + RideRecorder.CLAIM), "not ours to drop")
 	assert_false(FileAccess.file_exists(STEM + ".csv"))
+
+
+func test_a_second_with_no_free_name_is_an_error() -> void:
+	for number in range(1, RideRecorder.MOST_IN_A_SECOND + 1):
+		_touch(RideLog.numbered(STEM + ".csv", number))
+	var recorder := RideRecorder.new()
+	assert_false(recorder.open("same-second", WHEN))
+	assert_false(recorder.is_open())
+	assert_push_error("no free name")
+
+
+## A file open for reading refuses rows, and the engine says so. A full disk refuses them in silence
+## (`RideFile._flush`), which only a really full one shows.
+func test_a_disk_that_takes_no_more_is_one_error_and_one_word_of_it() -> void:
+	var recorder := _opened()
+	watch_signals(recorder)
+	recorder.add({"tick": 1}, 0)
+	recorder._file.flush()
+	recorder._file = FileAccess.open(recorder.path, FileAccess.READ)
+	recorder.add({"tick": 2}, 0)
+	assert_false(recorder.is_open(), "nothing more is written")
+	recorder.close()
+	assert_signal_emit_count(recorder, "lost", 1)
+	assert_push_error("the disk")
+	assert_eq(RidesCheck.rows_of(recorder.path).size(), 2, "the row before it is there")
+
+
+## The last rows are still on their way when a ride ends.
+func test_rows_the_disk_refuses_at_the_end_are_an_error_too() -> void:
+	var recorder := _opened()
+	recorder._file = FileAccess.open(recorder.path, FileAccess.READ)
+	recorder._file.store_line("refused")
+	recorder.close()
+	assert_push_error("the disk")

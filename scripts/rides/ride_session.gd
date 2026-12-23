@@ -43,11 +43,12 @@ func is_riding() -> bool:
 
 func _on_ride_up() -> void:
 	_ride = get_tree().current_scene
-	var recording := (
-		recorder.open(_entry["id"]) and frames.open(recorder.path, recorder.started_usec)
-	)
+	if recorder.open(_entry["id"]):
+		frames.open(recorder.path, recorder.started_usec)
+	for file: RideFile in [recorder, frames]:
+		file.lost.connect(_show_hint)
 	RenderingServer.frame_post_draw.connect(_on_drawn)
-	_show_hint("Backspace: back to the list" + ("" if recording else "\nThis ride is NOT fully recorded"))
+	_show_hint()
 
 
 func _physics_process(_delta: float) -> void:
@@ -55,7 +56,7 @@ func _physics_process(_delta: float) -> void:
 		recorder.record(_ride)
 
 
-## Right after a frame is on the screen.
+## The frame has been handed over for display; it is not on the screen yet.
 func _on_drawn() -> void:
 	if is_riding():
 		frames.record(RideRecorder.loop_of(_ride), get_window().size)
@@ -98,7 +99,14 @@ func _go_back() -> void:
 	queue_free()
 
 
-func _show_hint(text: String) -> void:
+## How to get back, and what of the ride is not being recorded.
+func _show_hint() -> void:
+	end_hint()
+	var text := "Backspace: back to the list"
+	if not recorder.is_open():
+		text += "\nThis ride is NOT recorded"
+	elif not frames.is_open():
+		text += "\nThe frame times are not recorded"
 	_hint = CanvasLayer.new()
 	_hint.layer = HINT_LAYER
 	var label := Label.new()
@@ -113,7 +121,7 @@ func _show_hint(text: String) -> void:
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	_hint.add_child(label)
 	add_child(_hint)
-	var tween := create_tween()
+	var tween := _hint.create_tween()
 	tween.tween_interval(HINT_SECONDS)
 	tween.tween_property(label, "modulate:a", 0.0, HINT_FADE)
 	tween.tween_callback(end_hint)
