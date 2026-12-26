@@ -170,12 +170,13 @@ func _line_track() -> CourseProgress:
 
 
 func _physics_process(delta: float) -> void:
-	if _player.frozen:
+	var director := $SwallowDirector as SwallowDirector
+	if _player.frozen or director.is_ending_lap():
 		return
 	var progress := _track_player()
 	var line_y := _path.to_global(_line_track().point_at(progress)).y
 	if CourseProgress.has_fallen(_player.global_position.y, fall_y, line_y, _spec.fall_depth):
-		($SwallowDirector as SwallowDirector).begin_fall_reset(self, _player)
+		director.begin_fall_reset(self, _player)
 		return
 	var dir_to_void := _horizontal_dir(_void_wall.global_position - _player.global_position)
 	var posture := Posture.evaluate(_player.camera_forward(), dir_to_void, _player.glancing)
@@ -186,7 +187,7 @@ func _physics_process(delta: float) -> void:
 		catch_armed = false
 		player_caught.emit()
 	if not _player.frozen and LoopLogic.has_crossed_door(progress, door_progress):
-		($SwallowDirector as SwallowDirector).begin_loop(self, _player)
+		director.begin_loop(self, _player)
 
 
 ## Stands the void's sheet at its progress, facing on along the line's PLAN heading (a climb

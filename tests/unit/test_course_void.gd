@@ -139,3 +139,21 @@ func test_a_respawn_is_never_read_as_rider_pace() -> void:
 				"%s: first tick" % label
 			)
 		assert_eq(course.loop_logic.loop_count, 3, "%s: the loop reset advanced the loop" % scene_path)
+
+
+## Crossing the door ends the lap: a fall or a catch in the flash that follows takes nothing back.
+func test_a_lap_counts_though_the_rider_falls_or_is_caught_in_the_flash() -> void:
+	for trouble: String in ["fall", "catch"]:
+		var course: Course = await _course(Slice.SCENE_PATH)
+		_place(course, course.door_progress + 1.0)
+		course.reseed_progress(course.door_progress + 1.0)
+		await wait_physics_frames(2)
+		if trouble == "fall":
+			_player(course).global_position.y = course.fall_y - 1.0
+		else:
+			course.void_logic.progress = course.player_progress() + 1.0
+		await wait_seconds(SwallowDirector.LOOP_FLASH_OUT + 0.1)
+		assert_eq(course.loop_logic.loop_count, 1, trouble)
+		assert_false(_player(course).frozen, trouble)
+		assert_true(course.catch_armed, trouble)
+		assert_lt(course.player_progress(), 20.0, trouble)

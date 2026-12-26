@@ -20,6 +20,13 @@ const LOOP_FLASH_IN := 0.3
 @onready var _white: ColorRect = $White
 
 var _loop_active := false
+var _lap_ending := false
+
+
+## True from the door to the lap's start: the lap is done, so the course stands still and no fall or
+## catch takes it back.
+func is_ending_lap() -> bool:
+	return _lap_ending
 
 
 func begin_swallow(course: Course, player: Player) -> void:
@@ -74,6 +81,7 @@ func begin_loop(course: Course, player: Player) -> void:
 	if _loop_active or player.frozen:
 		return
 	_loop_active = true
+	_lap_ending = true
 	var tween := create_tween()
 	tween.tween_property(_white, "color:a", 1.0, LOOP_FLASH_OUT)
 	tween.tween_callback(_loop_respawn.bind(course, player))
@@ -82,8 +90,7 @@ func begin_loop(course: Course, player: Player) -> void:
 
 
 func _loop_respawn(course: Course, player: Player) -> void:
-	if player.frozen:
-		return
+	_lap_ending = false
 	player.shift_to(course.respawn_position(0))
 	course.reseed_progress(course.marker_progresses[0])
 	course.loop_logic.advance_loop()

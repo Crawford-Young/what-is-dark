@@ -18,6 +18,7 @@ const SCENE := "res://scenes/player.tscn"
 
 func after_each() -> void:
 	Input.action_release(&"jump")
+	Input.action_release(&"glance")
 
 
 func _floor() -> StaticBody3D:
@@ -170,3 +171,93 @@ func test_escape_frees_the_cursor_and_a_left_click_takes_it_back() -> void:
 	assert_eq(Player.mouse_mode_after(_click(MOUSE_BUTTON_WHEEL_UP, true), free), free)
 	assert_eq(Player.mouse_mode_after(InputEventMouseMotion.new(), free), free)
 	assert_eq(Player.mouse_mode_after(InputEventMouseMotion.new(), held), held)
+
+
+func _escape() -> InputEventAction:
+	var event := InputEventAction.new()
+	event.action = &"ui_cancel"
+	event.pressed = true
+	return event
+
+
+func _motion(right: float, down: float) -> InputEventMouseMotion:
+	var event := InputEventMouseMotion.new()
+	event.relative = Vector2(right, down)
+	return event
+
+
+## Moving the freed cursor to another window must not spin the rider's view.
+func test_a_freed_cursor_leaves_the_view_alone_until_a_click_takes_it_back() -> void:
+	for scene: String in [SCENE, "res://scenes/momentum_player.tscn"]:
+		var player: CharacterBody3D = load(scene).instantiate()
+		add_child_autofree(player)
+		player.set_physics_process(false)
+		player._unhandled_input(_escape())
+		player._unhandled_input(_motion(300, 200))
+		player._physics_process(0.01)
+		assert_eq(player.rotation.y, 0.0, scene)
+		assert_eq((player.get_node("Head") as Node3D).rotation.x, 0.0, scene)
+		player._unhandled_input(_click(MOUSE_BUTTON_LEFT, true))
+		player._unhandled_input(_motion(300, 200))
+		player._physics_process(0.01)
+		assert_lt(player.rotation.y, 0.0, scene)
+		assert_lt((player.get_node("Head") as Node3D).rotation.x, 0.0, scene)
+
+
+## A catch holds the rider for almost four seconds: Esc and the click still work in it.
+func test_a_held_rider_can_still_free_the_cursor_and_take_it_back() -> void:
+	var player := _frozen_player()
+	player._unhandled_input(_escape())
+	player.frozen = false
+	player._unhandled_input(_motion(300, 0))
+	_tick(player)
+	assert_eq(player.rotation.y, 0.0, "freed while held")
+	player.frozen = true
+	player._unhandled_input(_click(MOUSE_BUTTON_LEFT, true))
+	player._unhandled_input(_motion(300, 0))
+	player.frozen = false
+	_tick(player)
+	assert_eq(player.rotation.y, 0.0, "the view itself is held")
+	player._unhandled_input(_motion(300, 0))
+	_tick(player)
+	assert_lt(player.rotation.y, 0.0, "taken back while held")
+
+
+class GatePlayer:
+	extends "res://scripts/player.gd"
+	var tries := 0
+
+	func _activate_gate() -> void:
+		tries += 1
+
+
+## The click that takes the mouse back only does that: the next one works a gate.
+func test_the_click_that_takes_the_mouse_back_works_no_gate() -> void:
+	var player: Player = load(SCENE).instantiate()
+	player.set_script(GatePlayer)
+	add_child_autofree(player)
+	for expected: Array in [[true, 0], [false, 1], [false, 2]]:
+		if expected[0]:
+			get_tree().root.push_input(_escape())
+		Input.parse_input_event(_click(MOUSE_BUTTON_LEFT, true))
+		await wait_physics_frames(3)
+		Input.parse_input_event(_click(MOUSE_BUTTON_LEFT, false))
+		await wait_physics_frames(3)
+		assert_eq(player.tries, expected[1])
+
+
+## The rider is held through the fade-in, so the view must be right at the teleport itself.
+func test_a_teleport_faces_the_view_ahead_and_level_at_once() -> void:
+	var player: Player = load(SCENE).instantiate()
+	add_child_autofree(player)
+	player.set_physics_process(false)
+	player._unhandled_input(_motion(0, 300))
+	Input.action_press(&"glance")
+	for i in 60:
+		_tick(player)
+	Input.action_release(&"glance")
+	assert_gt(player.camera_forward().z, 0.5, "precondition: looking back")
+	player.frozen = true
+	player.teleport(Vector3.ZERO, Vector3.FORWARD)
+	assert_almost_eq(player.camera_forward(), Vector3.FORWARD, Vector3.ONE * 0.001)
+	assert_false(player.glancing)

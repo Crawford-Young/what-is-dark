@@ -23,6 +23,11 @@ var _rays_stale := false
 ## describes where the body WAS: a grounded restart would apply one tick of
 ## ground friction to the spawn velocity (issue #20). Cleared by the next slide.
 var _floor_stale := false
+## Esc freed the cursor: until a click takes it back it belongs to the desktop, so its motion turns
+## nothing. Kept here because a display server without a mouse always reports a free cursor.
+var _cursor_free := false
+## The click that took the cursor back does only that; the next one works a gate.
+var _click_spent := false
 
 var _yaw := 0.0
 var _pitch := 0.0
@@ -42,14 +47,18 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if frozen:
+	# The cursor comes first: a held rider (a fall, a catch) can still leave the window.
+	var before := Input.MOUSE_MODE_VISIBLE if _cursor_free else Input.MOUSE_MODE_CAPTURED
+	var after := mouse_mode_after(event, before)
+	if after != before:
+		Input.mouse_mode = after
+		_cursor_free = after == Input.MOUSE_MODE_VISIBLE
+		_click_spent = not _cursor_free
+	if frozen or _cursor_free:
 		return
 	if event is InputEventMouseMotion:
 		_yaw_drain.add_delta(-event.relative.x * MOUSE_SENS)
 		_pitch = clampf(_pitch - event.relative.y * MOUSE_SENS, -1.2, 1.2)
-	var mouse_mode := mouse_mode_after(event, Input.mouse_mode)
-	if mouse_mode != Input.mouse_mode:
-		Input.mouse_mode = mouse_mode
 
 
 ## The mouse mode `event` leaves: Esc frees the cursor, a left click takes it back.
@@ -116,8 +125,9 @@ func _physics_process(delta: float) -> void:
 	_jump_was_down = jump_down
 	_rays_stale = false
 
-	if Input.is_action_just_pressed(&"activate"):
+	if Input.is_action_just_pressed(&"activate") and not _click_spent:
 		_activate_gate()
+	_click_spent = false
 
 
 ## The wall a ride may use: the left ray's hit, else the right's, skipping any collider in
@@ -168,6 +178,9 @@ func teleport(pos: Vector3, face_dir: Vector3) -> void:
 	rotation.y = _yaw
 	_pitch = 0.0
 	_glance_amount = 0.0
+	# The head turns now, not on the next tick: a held rider has none until the fade-in is over.
+	_head.rotation = Vector3.ZERO
+	glancing = false
 	_jump_was_down = false
 	_rays_stale = true
 	_yaw_drain.reset()
