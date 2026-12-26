@@ -10,6 +10,7 @@ const FLOOR_LIMIT_DEG := 38.0  ## must classify the pitched ramps' peak-side edg
 ## is_on_floor() reports the last move_and_slide, so after a teleport it still
 ## describes where the body WAS (issue #20). Cleared by the next slide.
 var _floor_stale := false
+var _cursor_free := false  ## as `Player._cursor_free`
 var _yaw := 0.0
 var _pitch := 0.0
 var _yaw_drain := YawDrain.new()  ## drains render-rate mouse yaw across physics ticks in a
@@ -30,12 +31,14 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion:
+	var before := Input.MOUSE_MODE_VISIBLE if _cursor_free else Input.MOUSE_MODE_CAPTURED
+	var after := Player.mouse_mode_after(event, before)
+	if after != before:
+		Input.mouse_mode = after
+		_cursor_free = after == Input.MOUSE_MODE_VISIBLE
+	if event is InputEventMouseMotion and not _cursor_free:
 		_yaw_drain.add_delta(-event.relative.x * MOUSE_SENS)
 		_pitch = clampf(_pitch - event.relative.y * MOUSE_SENS, -1.2, 1.2)
-	var mouse_mode := Player.mouse_mode_after(event, Input.mouse_mode)
-	if mouse_mode != Input.mouse_mode:
-		Input.mouse_mode = mouse_mode
 
 
 func _physics_process(delta: float) -> void:
