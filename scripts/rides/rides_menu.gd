@@ -79,7 +79,7 @@ func _row(index: int, entry: Dictionary) -> Control:
 	for side in ["left", "right"]:
 		inset.add_theme_constant_override("margin_" + side, 14)
 	for side in ["top", "bottom"]:
-		inset.add_theme_constant_override("margin_" + side, 5)
+		inset.add_theme_constant_override("margin_" + side, 1)
 	row.add_child(inset)
 	var columns := HBoxContainer.new()
 	columns.mouse_filter = Control.MOUSE_FILTER_IGNORE

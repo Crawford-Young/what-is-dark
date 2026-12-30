@@ -20,6 +20,7 @@ static func answers(survey := Callable()) -> Dictionary:
 	return {
 		"kitchen": _course.bind("kitchen", RideKitchen.lines),
 		"kitchen-dressed": _course.bind("kitchen-dressed", RideLaps.lines),
+		"first-course-blocks": _course.bind("first-course-blocks", RideBlocks.lines),
 		"first-course": _course.bind("first-course", RideLaps.lines),
 		"pursuit-lab": _lab.bind("pursuit-lab", survey, RidePursuit.NEEDED, RidePursuit.lines),
 		"gate-lab": _lab.bind("gate-lab", survey, RideLab.NEEDED, RideGate.lines),

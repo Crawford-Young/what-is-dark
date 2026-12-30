@@ -6,6 +6,7 @@ extends RefCounted
 
 const CROSSED := "crossed"
 
+const UNTOLD := "Where no block was landed on, it can't tell whether the target was clicked."
 const _MISSED := "missed"
 const _CUT_OFF := "cut off"
 const _LIP := 1.0  ## metres before the lip that are still "off the lip"
@@ -21,7 +22,7 @@ static func tries(trail: RideTrail, lab: RideLab) -> Array[Dictionary]:
 	for run in lab.runs(trail):
 		for lane in lab.lanes:
 			if lane["label"] == run["start"] and _reaches(trail, run, lane["line"], false):
-				var stops := _stops(trail, run, lane)
+				var stops := stops(trail, run, lane)
 				# Behind a wall there is floor; past a void they have to come down on it. On the far
 				# floor's very edge they stand a little short of it.
 				var over := _reaches(trail, run, lane["far"], lane["kind"] != "retract") or stops.any(
@@ -32,7 +33,7 @@ static func tries(trail: RideTrail, lab: RideLab) -> Array[Dictionary]:
 				found.append({
 					"lane": lane, "how": CROSSED if over else RideLab.FELL if down >= 0 else run["how"],
 					"row": run["to"], "down": down, "stops": stops,
-					"ended": _last_jump(trail, lab, lane, stops, run["to"], down),
+					"ended": last_jump(trail, lab, lane, stops, run["to"], down),
 				})
 	return found
 
@@ -44,14 +45,14 @@ static func lines(trail: RideTrail, lab: RideLab) -> Array[String]:
 		var here := all.filter(func(one: Dictionary) -> bool: return one["lane"] == lane)
 		if here.is_empty():
 			continue
-		said.append("%s: %s." % [lane["label"], _counts(here)])
+		said.append("%s: %s." % [lane["label"], counts(here)])
 		if lane["kind"] == "blocks":
-			said[-1] += " %s." % _jumps(here)
+			said[-1] += " %s." % jumps(here)
 			for i in here.size():
-				said.append("  Try %d %s: %s." % [i + 1, here[i]["how"], _path(trail, lab, here[i])])
+				said.append("  Try %d %s: %s." % [i + 1, here[i]["how"], path(trail, lab, here[i])])
 	if all.any(func(one: Dictionary) -> bool:
 			return one["ended"] == _MISSED and (one["stops"] as Array).size() == 1):
-		said.append("Where no block was landed on, it can't tell whether the target was clicked.")
+		said.append(UNTOLD)
 	return said
 
 
@@ -82,7 +83,7 @@ static func _boxes(lane: Dictionary) -> Array:
 ## blocks from 1, then the far floor. How long they `stood` there, first touch to last, the speed
 ## they went `off` at (−1 if they never did), whether they `jumped`, and the row they `left` on.
 ## Empty for a lane without blocks.
-static func _stops(trail: RideTrail, run: Dictionary, lane: Dictionary) -> Array[Dictionary]:
+static func stops(trail: RideTrail, run: Dictionary, lane: Dictionary) -> Array[Dictionary]:
 	var on_floor := trail.table.numbers("on_floor")
 	if lane["kind"] != "blocks":
 		return []
@@ -109,7 +110,7 @@ static func _stops(trail: RideTrail, run: Dictionary, lane: Dictionary) -> Array
 
 ## What became of a jump that nothing was landed on after: they went down, or the run stopped with
 ## the rider still over the tops. "" for a hop on the spot or off the outer end of either floor.
-static func _last_jump(
+static func last_jump(
 	trail: RideTrail, lab: RideLab, lane: Dictionary, stops: Array, row: int, down: int
 ) -> String:
 	if stops.is_empty() or not stops[-1]["jumped"]:
@@ -125,11 +126,11 @@ static func _last_jump(
 static func _headline(all: Array[Dictionary]) -> String:
 	if not all.any(func(one: Dictionary) -> bool: return one["lane"]["kind"] == "blocks"):
 		return "No try at the stepping blocks, the lanes the question is about."
-	return "%s. A recording can't tell whether the far blocks were read in time." % _jumps(all)
+	return "%s. A recording can't tell whether the far blocks were read in time." % jumps(all)
 
 
 ## Every jump from one box that came down on another, or on none. A step off the edge is none.
-static func _jumps(all: Array) -> String:
+static func jumps(all: Array) -> String:
 	var landed := 0
 	var over := 0
 	var back := 0
@@ -156,7 +157,7 @@ static func _jumps(all: Array) -> String:
 	return said
 
 
-static func _counts(here: Array) -> String:
+static func counts(here: Array) -> String:
 	var ends := {CROSSED: 0}
 	for one: Dictionary in here:
 		ends[one["how"]] = ends.get(one["how"], 0) + 1
@@ -166,7 +167,8 @@ static func _counts(here: Array) -> String:
 	return said
 
 
-static func _path(trail: RideTrail, lab: RideLab, one: Dictionary) -> String:
+## With `paces`, a block also says whether it was hopped off or walked on.
+static func path(trail: RideTrail, lab: RideLab, one: Dictionary, paces := false) -> String:
 	var said := PackedStringArray()
 	var stops: Array = one["stops"]
 	var lane: Dictionary = one["lane"]
@@ -175,7 +177,7 @@ static func _path(trail: RideTrail, lab: RideLab, one: Dictionary) -> String:
 		var stop: Dictionary = stops[i]
 		var off: String = "off" if stop["jumped"] else "stepped off"
 		if i > 0 or stop["off"] < 0.0:
-			said.append(_reached(stops, i, lane["blocks"].size() + 1))
+			said.append(_reached(stops, i, lane["blocks"].size() + 1, paces))
 		if stop["at"] > lane["blocks"].size() or stop["off"] < 0.0:
 			continue
 		if stop["at"] > 0:
@@ -194,12 +196,15 @@ static func _path(trail: RideTrail, lab: RideLab, one: Dictionary) -> String:
 
 
 ## The stop, with the blocks they went over on the way to it.
-static func _reached(stops: Array, i: int, far: int) -> String:
+static func _reached(stops: Array, i: int, far: int, paces: bool) -> String:
 	var at: int = stops[i]["at"]
 	var from: int = stops[i - 1]["at"] if i > 0 else at
-	var said := _named(at, far)
+	var said := named(at, far)
 	if at > 0 and at < far:
-		said += " (%.1f s)" % stops[i]["stood"]
+		var stood := " (%.1f s)" % stops[i]["stood"]
+		if paces and stops[i]["jumped"]:
+			stood = " (hopped on)" if is_hop(stops[i]) else " (%.1f s with steps)" % stops[i]["stood"]
+		said += stood
 	if at < from:
 		return "back on " + said
 	if at - from == 2:
@@ -208,7 +213,12 @@ static func _reached(stops: Array, i: int, far: int) -> String:
 		from + 1, " and %d" % (at - 1) if at - from == 3 else " to %d" % (at - 1), said]
 
 
-static func _named(at: int, far: int) -> String:
+## Off again within a tick or two of landing.
+static func is_hop(stop: Dictionary) -> bool:
+	return stop["stood"] < 1.5 / 120.0
+
+
+static func named(at: int, far: int) -> String:
 	return "the near floor" if at == 0 else "the far floor" if at == far else "block %d" % at
 
 
@@ -227,15 +237,15 @@ static func _fall(trail: RideTrail, lab: RideLab, one: Dictionary) -> String:
 		k -= 1
 	var past := _past(lab, boxes[k], at)
 	if past == Vector2.ZERO:
-		return "through %s, not out yet" % _named(k, far)
+		return "through %s, not out yet" % named(k, far)
 	if past.y == 0.0:
-		return "%.1f m beside %s" % [past.x, _named(k, far)]
-	var to_next := "%.1f m short of %s" % [_past(lab, boxes[k + 1], at).y, _named(k + 1, far)]
+		return "%.1f m beside %s" % [past.x, named(k, far)]
+	var to_next := "%.1f m short of %s" % [_past(lab, boxes[k + 1], at).y, named(k + 1, far)]
 	if last == k:
 		return to_next
 	if last < k:
-		return "%.1f m past %s and %s" % [-past.y, _named(k, far), to_next]
-	return "%.1f m short of %s, going back" % [-past.y, _named(k, far)]
+		return "%.1f m past %s and %s" % [-past.y, named(k, far), to_next]
+	return "%.1f m short of %s, going back" % [-past.y, named(k, far)]
 
 
 ## How far `at` lies outside a box: x beside it, y short of it (negative: past it).

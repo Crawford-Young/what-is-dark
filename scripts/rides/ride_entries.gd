@@ -29,6 +29,16 @@ const WINDOWS_FOLDER := "%APPDATA%\\Godot\\app_userdata\\What Is Dark\\rides"
 static func all() -> Array[Dictionary]:
 	return [
 		{
+			"id": "first-course-blocks",
+			"title": "The first course, with blocks",
+			"scene": "res://scenes/slice_blocks.tscn",
+			"judge": (
+				"At 600 m, click the yellow Target over the gap for stepping blocks; B changes the "
+				+ "spacing. Which of the three suits a lap best? Possible without bunny hops?"
+			),
+			"keys": "L: next loop    B: next spacing    Left click on the target: open",
+		},
+		{
 			"id": "kitchen",
 			"title": "The kitchen",
 			"scene": "res://scenes/kitchen.tscn",
