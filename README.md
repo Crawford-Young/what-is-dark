@@ -71,6 +71,7 @@ The shipped course is audited against its own declared intent. `just audit` inst
 - `just run` — play
 - `just edit` — open the Godot editor
 - `just test` — headless GUT unit tests
+- `just blocks` — the first course with a gate of stepping blocks between Sh9 and G1: aim at its Target and click; B picks the spacing (BLOCKS-3, -5, -6)
 - `just kitchen` — run the kitchen zone: place 2 at 100×, a plain-box greybox of its first ~775 m
 - `just kitchen-look` — run the look lab: the dressed 10× kitchen, kept to grade the materials against Blender, not a place in the game
 - `just export-course` — rebuild every Blender place from its builder and export its glb + sidecar (needs Blender; see the pipeline section of `CLAUDE.md`)

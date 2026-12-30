@@ -27,7 +27,7 @@ func test_an_unknown_name_is_refused_with_the_known_list() -> void:
 
 ## The dressed 10x kitchen is a look lab, not a place: only the 100x kitchen is registered.
 func test_the_look_lab_is_no_registered_course() -> void:
-	assert_eq(AuditCli.courses().keys(), ["slice", "kitchen"])
+	assert_eq(AuditCli.courses().keys(), ["slice", "slice-blocks", "kitchen"])
 
 
 func test_more_than_one_argument_is_refused() -> void:
