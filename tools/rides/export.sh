@@ -45,6 +45,10 @@ for file in "$program" "READ ME.txt" "GODOT LICENCE.txt"; do
 	if [ ! -s "$out/$file" ]; then echo "error: no $out/$file" >&2; status=1; fi
 done
 if [ "$status" -ne 0 ]; then
+	# What the engine still held when it stopped, by kind and by file, and how the export ended.
+	grep -aoE "Leaked instance: [A-Za-z0-9_]+|Resource still in use: .*" "$log" |
+		sort | uniq -c | sort -rn | head -n 100 >&2 || true
+	tail -n 25 "$log" >&2
 	echo "error: the export failed; the whole log is $log" >&2
 	exit 1
 fi
