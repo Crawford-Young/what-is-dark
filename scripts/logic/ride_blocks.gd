@@ -72,7 +72,7 @@ static func tries(table: RideTable) -> Dictionary:
 			open = _start(table, i, behind, floor_row, labs, unnamed)
 			behind = -1
 			floor_row = -1
-		elif on_floor:
+		elif on_floor or progress <= Course.NEAR_LIP:  # or off the near floor's side
 			behind = -1
 			floor_row = -1
 	if not open.is_empty():
@@ -205,7 +205,7 @@ static func _headline(all: Array) -> String:
 		var half := speeds.size() / 2
 		var median := speeds[half] if speeds.size() % 2 == 1 \
 			else (speeds[half - 1] + speeds[half]) / 2.0
-		said.append("%s crossed %d of %s, median %.1f m/s at the lip" % [
+		said.append("%s crossed %d of %s, median %.1f m/s at take-off" % [
 			spacing[0], crossed, "1 try" if speeds.size() == 1 else "%d tries" % speeds.size(),
 			median])
 	return "Stepping blocks: %s." % "; ".join(said)

@@ -43,7 +43,7 @@ static func spec() -> CourseSpec:
 
 
 func _build_spec() -> CourseSpec:
-	return SliceBlocks.spec()
+	return spec()  # `SliceBlocks.spec()` here leaves scripts loaded at exit (CLAUDE.md, Gotchas)
 
 
 ## The slice's declarations plus the one span the void makes.

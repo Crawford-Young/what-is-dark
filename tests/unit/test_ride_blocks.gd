@@ -248,6 +248,15 @@ func test_a_fall_elsewhere_on_the_course_is_no_try() -> void:
 	assert_eq(_tries(), [] as Array[Dictionary])
 
 
+func test_a_fall_off_the_near_floors_side_is_no_try() -> void:
+	_at(590.0)
+	_ride.go(Vector3(5.9, 0, -606), 15.0, _cells(1))
+	_ride.go(Vector3(7.0, -0.5, -611), 15.0, _cells(0))
+	_ride.go(Vector3(8.5, -6.2, -617), 17.0, _cells(0))
+	_fallen_to_the_marker()
+	assert_eq(_tries().size(), 0, "they went down before the lip, not over it")
+
+
 func test_a_rider_who_starts_past_the_void_makes_no_try() -> void:
 	_at(660.0)
 	_run(646.0)
@@ -286,8 +295,8 @@ func test_a_spacing_switched_between_tries_splits_them() -> void:
 		["BLOCKS-3", "BLOCKS-5", "BLOCKS-5"])
 	var lines := RideBlocks.lines(_ride.trail())
 	assert_eq(lines[0],
-		"Stepping blocks: BLOCKS-3 crossed 1 of 1 try, median 15.0 m/s at the lip; BLOCKS-5 crossed "
-		+ "1 of 2 tries, median 14.0 m/s at the lip; BLOCKS-6 not tried.")
+		"Stepping blocks: BLOCKS-3 crossed 1 of 1 try, median 15.0 m/s at take-off; BLOCKS-5 crossed "
+		+ "1 of 2 tries, median 14.0 m/s at take-off; BLOCKS-6 not tried.")
 
 
 func test_a_spacing_changed_under_the_rider_ends_the_try_as_unclear() -> void:
