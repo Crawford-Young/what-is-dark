@@ -9,6 +9,10 @@ run:
 edit:
     "{{godot}}" --path . -e
 
+# run the first course with the blocks gate between Sh9 and G1 (issue #17)
+blocks:
+    "{{godot}}" --path . scenes/slice_blocks.tscn
+
 # run the kitchen zone (Blender-exported place 2, the 100x greybox, issues #23, #26)
 kitchen:
     "{{godot}}" --path . scenes/kitchen.tscn

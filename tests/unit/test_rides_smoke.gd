@@ -1,6 +1,6 @@
 extends GutTest
 ## The rides list and the way into a ride and back (issue #26), through the same calls the
-## download makes. The built program checks itself on all seven rides: `--check-rides`.
+## download makes. The built program checks itself on all eight rides: `--check-rides`.
 
 const MENU := "res://scenes/rides.tscn"
 const WAIT := 10.0
@@ -97,14 +97,14 @@ func test_the_list_starts_on_the_first_ride_and_the_arrows_move() -> void:
 
 
 func test_enter_starts_the_ride_in_focus_and_the_back_key_returns_to_it() -> void:
-	_menu().ride_buttons()[5].grab_focus()
+	_menu().ride_buttons()[6].grab_focus()
 	_press(KEY_ENTER)
 	await wait_until(func() -> bool: return _session() != null and _session().is_riding(), WAIT)
 	_files.append(_session().recorder.path)
 	assert_eq(get_tree().current_scene.scene_file_path, "res://scenes/pursuit_lab.tscn")
 	await _go_back()
 	assert_not_null(_menu())
-	assert_true(_menu().ride_buttons()[5].has_focus(), "the ride just ridden is in focus")
+	assert_true(_menu().ride_buttons()[6].has_focus(), "the ride just ridden is in focus")
 
 
 ## The list's own words must fit: no scrolling at the smallest window the page is made for.
@@ -309,7 +309,7 @@ func test_a_second_of_ride_is_on_disk_before_it_closes() -> void:
 
 ## A big ride takes seconds to open, and the list stands still meanwhile.
 func test_the_list_says_a_ride_is_opening() -> void:
-	_menu().start(4)
+	_menu().start(5)
 	assert_string_contains((_menu().get_node("%Note") as Label).text, "Opening Obstacle lab")
 	await wait_until(func() -> bool: return _session() != null and _session().is_riding(), WAIT)
 	_files.append(_session().recorder.path)
@@ -412,7 +412,7 @@ func test_a_disk_that_fills_as_the_ride_ends_only_logs_it() -> void:
 
 
 func test_the_hint_names_the_frame_times_when_only_they_do_not_open() -> void:
-	var session := RideSession.new(RideEntries.all()[2])
+	var session := RideSession.new(RideEntries.all()[3])
 	session.frames = RefusedFrames.new()
 	get_tree().root.add_child(session)
 	session.begin()
@@ -468,7 +468,7 @@ func test_the_ride_check_fails_on_a_personal_word_only() -> void:
 	get_tree().root.add_child(check)
 	var problems: Array[String] = []
 	var report: String = await check._ride(
-		2, RideEntries.all()[2], get_tree().root.get_child_count(), problems
+		3, RideEntries.all()[3], get_tree().root.get_child_count(), problems
 	)
 	check.free()
 	for variable: String in named:

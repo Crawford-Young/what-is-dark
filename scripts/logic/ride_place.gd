@@ -24,6 +24,8 @@ static func for_ride(id: String) -> RidePlace:
 			return _from_zone(ZoneSpec.load_files(KitchenLook.SIDECAR_PATH, KitchenLook.DECL_PATH))
 		"first-course":
 			return _from_spec(Slice.spec())
+		"first-course-blocks":
+			return _from_spec(preload("res://scripts/slice_blocks.gd").spec())
 	return null
 
 

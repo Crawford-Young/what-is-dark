@@ -37,7 +37,7 @@ One Windows program with every ride that is waiting for a verdict: pick one from
 
 Every ride is written to two CSV files on that computer; please send both. The first has one line per physics tick: position, speed, view direction, floor and wall contact; the progress, the loop and, where there is a dark, how close it is; the lab's station; `held`, 1 while the course holds the rider still after a catch or a fall; `glance`, 1 while the look-behind key turns the view; and last `view_pitch_deg`, how far up (positive) or down the view is. What a ride doesn't have stays empty. The second, `..._frames.csv`, has one line per drawn frame: how long it took, the time the graphics card needed, and the card, its driver, the window size, the screen's refresh rate and vsync. Together that is about 1 MB a minute. **Open the recordings folder** on the list shows the files (`%APPDATA%\Godot\app_userdata\What Is Dark\rides`). They hold no name, no computer name and no file path, and are not sent anywhere. If the disk stops taking a file during the ride, the screen says so; if it refuses the last rows as the ride closes, only the program's log does.
 
-`just ride-report <file or folder>` reads those files back and prints what each ride answers: laps, falls, catches, the kitchen's big gap, stairs and circling, what came before each catch on the pursuit lab, each try at a gate lab lane (on the blocks jump by jump), which rows of the obstacle lab were passed clean, clipped or fallen at, the surf lab's rounded joins against its sharp ones, and, when its frames file lies beside the ride, the frame rate for each window and screen setting it had. Rides are read against the course as it is in this checkout, so read an old one at the commit its build came from.
+`just ride-report <file or folder>` reads those files back and prints what each ride answers: laps, falls, catches, the kitchen's big gap, stairs and circling, what came before each catch on the pursuit lab, each try at a gate lab lane (on the blocks jump by jump), each try at the stepping blocks on the first course and which spacing crossed, which rows of the obstacle lab were passed clean, clipped or fallen at, the surf lab's rounded joins against its sharp ones, and, when its frames file lies beside the ride, the frame rate for each window and screen setting it had. Rides are read against the course as it is in this checkout, so read an old one at the commit its build came from.
 
 `just export-rides` builds the same folder into `build/`. It needs Godot's export templates.
 
@@ -71,6 +71,7 @@ The shipped course is audited against its own declared intent. `just audit` inst
 - `just run` — play
 - `just edit` — open the Godot editor
 - `just test` — headless GUT unit tests
+- `just blocks` — the first course with a gate of stepping blocks between Sh9 and G1: aim at its Target and click; B picks the spacing (BLOCKS-3, -5, -6)
 - `just kitchen` — run the kitchen zone: place 2 at 100×, a plain-box greybox of its first ~775 m
 - `just kitchen-look` — run the look lab: the dressed 10× kitchen, kept to grade the materials against Blender, not a place in the game
 - `just export-course` — rebuild every Blender place from its builder and export its glb + sidecar (needs Blender; see the pipeline section of `CLAUDE.md`)

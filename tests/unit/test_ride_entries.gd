@@ -2,7 +2,7 @@ extends GutTest
 ## The rides list's data (issue #26): which rides, in which order, and that each one opens.
 
 const ORDER: Array[String] = [
-	"kitchen", "kitchen-dressed", "gate-lab", "surf-lab", "obstacle-lab", "pursuit-lab",
+	"first-course-blocks", "kitchen", "kitchen-dressed", "gate-lab", "surf-lab", "obstacle-lab", "pursuit-lab",
 	"first-course",
 ]
 

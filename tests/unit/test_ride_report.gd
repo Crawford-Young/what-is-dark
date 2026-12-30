@@ -20,6 +20,14 @@ func test_the_ride_is_read_off_the_file_s_name() -> void:
 	assert_eq(RideReport.ride_id("holiday.csv"), "")
 
 
+## One id starts the other: the longer one that fits is the ride's.
+func test_the_two_first_courses_are_told_apart() -> void:
+	assert_eq(RideReport.ride_id("first-course_2026-03-07_09-05-02.csv"), "first-course")
+	assert_eq(
+		RideReport.ride_id("first-course-blocks_2026-03-07_09-05-02.csv"), "first-course-blocks"
+	)
+
+
 func test_a_ride_and_its_frames_belong_together() -> void:
 	var pairs := RideReport.pair_up(PackedStringArray([
 		"b_2_frames.csv", "notes.txt", "b_2.csv", "a_1.csv", "c_3_frames.csv", "READ ME.txt",
